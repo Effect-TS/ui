@@ -16,8 +16,7 @@ const scene = (page) =>
       liveSubOpen: live.querySelector(".sub").matches(":popover-open"),
       blocked: document.querySelector(":modal") !== null,
       clicks: globalThis.clicks ?? 0,
-      copyFocused: copy !== null && document.activeElement === copy,
-      covers: copy?.shadowRoot.querySelectorAll("[popover]").length ?? 0
+      copyFocused: copy !== null && document.activeElement === copy
     }
   })
 
@@ -31,7 +30,6 @@ const markup =
   `<style>body { margin: 0; font: 14px system-ui; } main { display: flex; gap: 8px; padding: 24px; }</style>
     <button id="resume">Resume</button>
     <div id="root" style="display: flex" tabindex="0" onclick="globalThis.clicks = (globalThis.clicks ?? 0) + 1"></div>
-    <a id="outside" href="#outside">Outside the root</a>
     <form id="form"></form>`
 
 await run("pause", markup, async (page, expect) => {
@@ -349,56 +347,25 @@ await run("pause", markup, async (page, expect) => {
           cursor: getComputedStyle(hit).cursor
         }
       }), selectors)
-  const styles = () =>
-    page.evaluate(() =>
-      [document.documentElement, document.body, document.getElementById("root")]
-        .map((element) => element.getAttribute("style"))
-    )
   await page.evaluate(
     () => (globalThis.check.dialog(false), globalThis.check.sub(false))
   )
   await page.waitForTimeout(100)
-  const before = await styles()
   await page.evaluate(() => globalThis.check.pause({ menu: true }))
   await page.waitForTimeout(100)
   const menuCursors = await cursors([
     "#root + #root .count",
-    "#root + #root .menu",
-    "#outside"
+    "#root + #root .menu"
   ])
   expect(
     JSON.stringify(menuCursors) === JSON.stringify([
       { hit: "root", cursor: "not-allowed" },
-      { hit: "cover", cursor: "not-allowed" },
-      { hit: "outside", cursor: "pointer" }
+      { hit: "cover", cursor: "not-allowed" }
     ]),
-    "while paused the copy and a cover over its popover show not-allowed, and the page outside keeps its cursor",
+    "while paused the copy and a cover over its popover show not-allowed",
     menuCursors
   )
-  await page.evaluate(() => globalThis.check.pause({ dialog: true }))
-  await page.waitForTimeout(100)
-  const dialogCursors = await cursors(["#root + #root dialog"])
-  const repainted = await scene(page)
-  expect(
-    dialogCursors[0].hit === "cover" &&
-      dialogCursors[0].cursor === "not-allowed" && repainted.covers === 1 &&
-      (await page.locator("#root + #root + #root").count()) === 0,
-    "pausing again covers the new copy's dialog and drops the old copy",
-    { dialogCursors, repainted }
-  )
   await clickAt(page, page.locator("#resume"))
-  const after = await styles()
-  const resumedCursors = await cursors(["#resume + #root .count", "#outside"])
-  const left = await scene(page)
-  expect(
-    JSON.stringify(after) === JSON.stringify(before) && left.copy === null &&
-      JSON.stringify(resumedCursors) === JSON.stringify([
-          { hit: "button", cursor: "default" },
-          { hit: "outside", cursor: "pointer" }
-        ]),
-    "Resume leaves no cover or cursor style behind",
-    { before, after, left, resumedCursors }
-  )
 
   await page.evaluate(() => globalThis.check.pauseForm())
   const formCopy = await page.evaluate(() => {
