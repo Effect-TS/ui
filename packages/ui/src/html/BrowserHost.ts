@@ -1017,11 +1017,11 @@ export interface Recorded {
  * and window listeners don't hear the user's mouse, pointer, touch and key
  * input. So a click on the copy doesn't reach the live tree or light-dismiss
  * its popovers, and nothing it shows blocks the rest of the page. Events
- * that aren't the user's input, and ones code dispatches, still reach it. Pausing again replaces the
- * painted copy. `resume` removes the copy, shows the container again, with
- * whatever happened meanwhile, and shows the modal dialogs and popovers its
- * Model has open. When
- * a paint fails, `pause` removes its copy and leaves the page as it was.
+ * that aren't the user's input, and ones code dispatches, still reach it.
+ * Pausing again replaces the painted copy. `resume` removes the copy, shows
+ * the container again, with whatever happened meanwhile, and shows the modal
+ * dialogs and popovers its Model has open. When a paint fails, `pause`
+ * removes its copy and leaves the page as it was.
  *
  * **Gotchas**
  *
@@ -1188,34 +1188,19 @@ const painting = <
   }
 })
 
-let anchors = 0
-
 // The copy's open dialogs and popovers are inert and in the top layer, outside its box, so the pointer
-// would reach the page under them. Each gets a cover: a manual popover above it, anchored to it.
+// would reach the page under them. Each gets a cover: a manual popover above it, anchored to it as its `source`.
 const cover = (copy: HTMLElement) => {
-  let open: NodeListOf<HTMLElement>
-  try {
-    open = copy.querySelectorAll(":popover-open")
-  } catch {
-    return
-  }
-  for (const popover of open) {
-    const name = "--effect-ui-paused-" + anchors++
-    const names = getComputedStyle(popover).getPropertyValue("anchor-name")
-    // Kept with the popover's own anchor names, which another popover may use.
-    popover.style.setProperty(
-      "anchor-name",
-      (names.startsWith("--") ? names + "," : "") + name
-    )
+  for (const popover of copy.querySelectorAll<HTMLElement>("[popover]")) {
+    if (!dom.matches(popover, ":popover-open")) continue
     const shield = copy.ownerDocument.createElement("div")
     shield.slot = "cover"
     shield.popover = "manual"
     // `all:initial` keeps the page's popover styles off the cover, and leaves it 0×0 without `anchor()`.
     shield.style.cssText =
-      "all:initial;position:fixed;cursor:not-allowed;position-anchor:" + name +
-      ";inset:anchor(inside)"
+      "all:initial;position:fixed;position-anchor:auto;inset:anchor(inside);cursor:not-allowed"
     copy.append(shield)
-    shield.showPopover()
+    shield.showPopover({ source: popover })
   }
 }
 
