@@ -989,8 +989,12 @@ export interface Recorded {
  * `MessageLog` entries carry, while it is mounted. See `ControlledInstance`.
  *
  * `pause` hides the root's container and paints a frozen copy of the tree
- * next to it, in a copy of the container without its children and with the
- * HTML `inert` attribute. Each instance of the copy adopts the state that
+ * next to it, in a copy of the container without its children. The copy's
+ * content sits in an `inert` slot of a shadow root on the copy, and the
+ * copy, and a transparent cover over each of its open dialogs and popovers,
+ * show a `not-allowed` cursor. The copy of a container that can't have a
+ * shadow root, such as a `form` or `ul`, has the HTML `inert` attribute
+ * instead, and no cursor. Each instance of the copy adopts the state that
  * `state` returns for its path, and one it returns nothing for starts from
  * `init`. See `Painted` for what it returns.
  *
@@ -1011,10 +1015,9 @@ export interface Recorded {
  * container. While it's paused, its modal dialogs and auto popovers are
  * closed, without a `toggle` or `close` reaching the Model, and its document
  * and window listeners don't hear the user's mouse, pointer, touch and key
- * input. So a click on the copy, which `inert` passes to the element under
- * it, doesn't reach the live tree or light-dismiss its popovers, and nothing
- * it shows blocks the rest of the page. Events that aren't the user's input,
- * and ones code dispatches, still reach it. Pausing again replaces the
+ * input. So a click on the copy doesn't reach the live tree or light-dismiss
+ * its popovers, and nothing it shows blocks the rest of the page. Events
+ * that aren't the user's input, and ones code dispatches, still reach it. Pausing again replaces the
  * painted copy. `resume` removes the copy, shows the container again, with
  * whatever happened meanwhile, and shows the modal dialogs and popovers its
  * Model has open. When
@@ -1026,6 +1029,11 @@ export interface Recorded {
  * uncontrolled input, scroll positions, focus and media, isn't painted. An
  * element mount of the live root that measures reads zero while it's
  * hidden. Elements of the copy have the same ids as the live ones.
+ *
+ * The covers are manual popovers placed with CSS anchor positioning, added
+ * as the copy's last children. Where anchor positioning isn't supported,
+ * and over content of the copy that paints outside its box without being in
+ * the top layer, the pointer reaches the page under the copy.
  *
  * @stability experimental
  * @category models
@@ -1156,7 +1164,7 @@ export const Controllables: Context.Reference<Controllables> = Context
     { defaultValue: () => defaultControllables }
   )
 
-// `showModal()` makes everything outside the dialog inert, DevTools included, while the copy's own `inert`
+// `showModal()` makes everything outside the dialog inert, DevTools included, while the copy's inertness
 // leaves the dialog unusable, and an auto popover shown in the copy would close the live page's. Both are
 // shown as manual popovers: in the top layer, with no effect on the rest of the page.
 const painting = <
@@ -1179,6 +1187,37 @@ const painting = <
     host.setProp(node, "popoverOpen", true)
   }
 })
+
+let anchors = 0
+
+// The copy's open dialogs and popovers are inert and in the top layer, outside its box, so the pointer
+// would reach the page under them. Each gets a cover: a manual popover above it, anchored to it.
+const cover = (copy: HTMLElement) => {
+  let open: NodeListOf<HTMLElement>
+  try {
+    open = copy.querySelectorAll(":popover-open")
+  } catch {
+    return
+  }
+  for (const popover of open) {
+    const name = "--effect-ui-paused-" + anchors++
+    const names = getComputedStyle(popover).getPropertyValue("anchor-name")
+    // Kept with the popover's own anchor names, which another popover may use.
+    popover.style.setProperty(
+      "anchor-name",
+      (names.startsWith("--") ? names + "," : "") + name
+    )
+    const shield = copy.ownerDocument.createElement("div")
+    shield.slot = "cover"
+    shield.popover = "manual"
+    // `all:initial` keeps the page's popover styles off the cover, and leaves it 0×0 without `anchor()`.
+    shield.style.cssText =
+      "all:initial;position:fixed;cursor:not-allowed;position-anchor:" + name +
+      ";inset:anchor(inside)"
+    copy.append(shield)
+    shield.showPopover()
+  }
+}
 
 const controllable = (
   component: Component.Any,
@@ -1238,7 +1277,13 @@ const controllable = (
         const scope = yield* Scope.fork(owner, "sequential")
         const copy = container.cloneNode(false) as HTMLElement
         show(copy.style, hide())
-        copy.setAttribute("inert", "")
+        try {
+          copy.attachShadow({ mode: "open" }).innerHTML =
+            "<slot inert></slot><slot name=cover></slot>"
+          copy.style.setProperty("cursor", "not-allowed", "important")
+        } catch {
+          copy.inert = true
+        }
         copies.add(copy)
         ;(painted?.copy ?? container).after(copy)
         const result = yield* runtime.paintDom(
@@ -1258,6 +1303,7 @@ const controllable = (
             )
           )
         )
+        if (copy.shadowRoot) cover(copy)
         const was = painted
         painted = { scope, copy }
         yield* unpaint(was)

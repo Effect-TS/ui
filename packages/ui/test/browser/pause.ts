@@ -94,6 +94,17 @@ const Scene = Html.component({
     () => [HtmlSubscription.onDocument("click", Message.HeardClick())]
 })
 
+// A `form` can't have a shadow root.
+const Form = Html.component({
+  name: "Form",
+  model: Schema.Number,
+  message: UiSchema.TaggedEnum({ Sent: {} })
+}).make({
+  init: () => 0,
+  update: ($) => $.model + 1,
+  view: (h, sent) => h.button.children(`Sent ${sent}`)
+})
+
 Effect.runFork(
   Effect.gen(function*() {
     const roots: Array<BrowserHost.Controllable> = []
@@ -106,7 +117,13 @@ Effect.runFork(
         register: (root) => (roots.push(root), () => {})
       })
     )
-    const [pausable] = roots
+    yield* BrowserHost.mountEffect(Form, {}, document.getElementById("form")!)
+      .pipe(
+        Effect.provideService(BrowserHost.Controllables, {
+          register: (root) => (roots.push(root), () => {})
+        })
+      )
+    const [pausable, form] = roots
     document.getElementById("resume")!.addEventListener("click", (event) => {
       event.stopPropagation()
       Effect.runSync(pausable.resume)
@@ -119,11 +136,13 @@ Effect.runFork(
         sub: (open: boolean) =>
           root.send(open ? Message.ClickedSub() : Message.ClosedSub()),
         resume: () => Effect.runSync(pausable.resume),
-        pause: () =>
+        pauseForm: () => Effect.runSync(form.pause(() => ({ model: 3 }))),
+        resumeForm: () => Effect.runSync(form.resume),
+        pause: (model?: Partial<typeof Model.Type>) =>
           Effect.runSync(
             pausable.pause((path) =>
               path === "/Scene"
-                ? { model: { ...initial, count: 5 } }
+                ? { model: { ...initial, count: 5, ...model } }
                 : undefined
             )
           )

@@ -38,6 +38,8 @@ const Counter = Html.component({
       .children(`clicked ${count}`)
 })
 
+const copies = "[style*=not-allowed]"
+
 const register = (roots: Array<BrowserHost.Controllable>) =>
   Effect.provideService(BrowserHost.Controllables, {
     register: (root) => {
@@ -69,7 +71,10 @@ it.effect("pause paints a frozen copy beside the hidden container, and resume sh
     })
     const copy = app.nextElementSibling as HTMLElement
     expect(copy.outerHTML).toBe(
-      "<main class=\"app\" style=\"display: grid;\" inert=\"\"><button>clicked 7</button></main>"
+      "<main class=\"app\" style=\"display: grid; cursor: not-allowed !important;\"><button>clicked 7</button></main>"
+    )
+    expect(copy.shadowRoot!.innerHTML).toBe(
+      "<slot inert=\"\"></slot><slot name=\"cover\"></slot>"
     )
     expect(app.style.getPropertyValue("display")).toBe("none")
     expect(mounts).toBe(mounted)
@@ -81,13 +86,13 @@ it.effect("pause paints a frozen copy beside the hidden container, and resume sh
     expect(copy.textContent).toBe("clicked 7")
 
     yield* pausable.pause(() => undefined)
-    expect(page.querySelectorAll("[inert]").length).toBe(1)
+    expect(page.querySelectorAll(copies).length).toBe(1)
     expect(app.nextElementSibling!.outerHTML).toBe(
-      "<main class=\"app\" style=\"display: grid;\" inert=\"\"><button>clicked 0</button></main>"
+      "<main class=\"app\" style=\"display: grid; cursor: not-allowed !important;\"><button>clicked 0</button></main>"
     )
 
     yield* pausable.resume
-    expect(page.querySelectorAll("[inert]").length).toBe(0)
+    expect(page.querySelectorAll(copies).length).toBe(0)
     expect(app.style.getPropertyValue("display")).toBe("grid")
     expect(app.textContent).toBe("clicked 1")
   }).pipe(Effect.scoped))
@@ -270,13 +275,13 @@ it.effect("a paint that fails removes its copy and leaves the page as it was", (
     }
 
     expect(Exit.isFailure(yield* Effect.exit(roots[0].pause(boom)))).toBe(true)
-    expect(page.querySelectorAll("[inert]").length).toBe(0)
+    expect(page.querySelectorAll(copies).length).toBe(0)
     expect(app.style.getPropertyValue("display")).toBe("grid")
 
     yield* roots[0].pause(() => ({ model: 3 }))
     expect(Exit.isFailure(yield* Effect.exit(roots[0].pause(boom)))).toBe(true)
     expect(
-      Array.from(page.querySelectorAll("[inert]"), (copy) => copy.textContent)
+      Array.from(page.querySelectorAll(copies), (copy) => copy.textContent)
     ).toEqual(["clicked 3"])
     expect(app.style.getPropertyValue("display")).toBe("none")
     yield* roots[0].resume

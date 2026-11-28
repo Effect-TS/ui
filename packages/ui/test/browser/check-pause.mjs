@@ -3,7 +3,7 @@ import { run } from "./run.mts"
 const scene = (page) =>
   page.evaluate(() => {
     const live = document.getElementById("root")
-    const copy = live.nextElementSibling?.hasAttribute("inert")
+    const copy = live.nextElementSibling?.shadowRoot
       ? live.nextElementSibling
       : null
     return {
@@ -27,10 +27,12 @@ const clickAt = async (page, locator) => {
 const markup =
   `<style>body { margin: 0; font: 14px system-ui; } main { display: flex; gap: 8px; padding: 24px; }</style>
     <button id="resume">Resume</button>
-    <div id="root" style="display: flex"></div>`
+    <div id="root" style="display: flex"></div>
+    <a id="outside" href="#outside">Outside the root</a>
+    <form id="form"></form>`
 
 await run("pause", markup, async (page, expect) => {
-  await clickAt(page, page.locator("#root:not([inert]) .count"))
+  await clickAt(page, page.locator("#resume + #root .count"))
   const live = await scene(page)
   expect(
     live.model.count === 1 && live.model.heard === 1,
@@ -39,7 +41,7 @@ await run("pause", markup, async (page, expect) => {
   )
 
   await page.evaluate(() => globalThis.check.pause())
-  await clickAt(page, page.locator("[inert] .count"))
+  await clickAt(page, page.locator("#root + #root .count"))
   const clicked = await scene(page)
   expect(
     clicked.copy === "Count 5" && !clicked.liveShown,
@@ -78,7 +80,7 @@ await run("pause", markup, async (page, expect) => {
     resumed
   )
 
-  await clickAt(page, page.locator("#root:not([inert]) .close"))
+  await clickAt(page, page.locator("#resume + #root .close"))
   const closed = await scene(page)
   expect(
     !closed.model.dialog && !closed.blocked,
@@ -140,8 +142,8 @@ await run("pause", markup, async (page, expect) => {
     escaped
   )
 
-  await clickAt(page, page.locator("#root:not([inert]) .open-menu"))
-  await clickAt(page, page.locator("#root:not([inert]) .open-sub"))
+  await clickAt(page, page.locator("#resume + #root .open-menu"))
+  await clickAt(page, page.locator("#resume + #root .open-sub"))
   const nested = await scene(page)
   expect(
     nested.model.menu && nested.model.sub && nested.liveMenuOpen &&
@@ -151,7 +153,7 @@ await run("pause", markup, async (page, expect) => {
   )
   await page.evaluate(() => globalThis.check.pause())
   await page.waitForTimeout(150)
-  await clickAt(page, page.locator("[inert] .count"))
+  await clickAt(page, page.locator("#root + #root .count"))
   await page.mouse.click(400, 500)
   await page.waitForTimeout(100)
   const nestedPaused = await scene(page)
@@ -192,7 +194,7 @@ await run("pause", markup, async (page, expect) => {
     "a submenu the live Model opens while paused waits",
     waitingSub
   )
-  await clickAt(page, page.locator("[inert] .count"))
+  await clickAt(page, page.locator("#root + #root .count"))
   await clickAt(page, page.locator("#resume"))
   const subOpened = await scene(page)
   expect(
@@ -245,7 +247,7 @@ await run("pause", markup, async (page, expect) => {
   await page.evaluate(() => globalThis.check.dialog(false))
   await page.waitForTimeout(100)
 
-  await clickAt(page, page.locator("#root:not([inert]) .open-menu"))
+  await clickAt(page, page.locator("#resume + #root .open-menu"))
   const beforeSub = await scene(page)
   await page.evaluate(() => {
     const sub = document.querySelector("#root .sub")
@@ -327,5 +329,86 @@ await run("pause", markup, async (page, expect) => {
       around.liveModal && around.model.dialog && around.model.sub,
     "pausing and resuming before the open toggles arrive delivers the same toggles as no pause",
     { baseline, pausedAround, around }
+  )
+
+  // The element the pointer hits at the center of each selected element, and its cursor.
+  const cursors = (selectors) =>
+    page.evaluate((selectors) =>
+      selectors.map((selector) => {
+        const box = document.querySelector(selector).getBoundingClientRect()
+        const hit = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2
+        )
+        return {
+          hit: hit.slot === "cover" ? "cover" : hit.id || hit.localName,
+          cursor: getComputedStyle(hit).cursor
+        }
+      }), selectors)
+  const styles = () =>
+    page.evaluate(() =>
+      [document.documentElement, document.body, document.getElementById("root")]
+        .map((element) => element.getAttribute("style"))
+    )
+  await page.evaluate(
+    () => (globalThis.check.dialog(false), globalThis.check.sub(false))
+  )
+  await page.waitForTimeout(100)
+  const before = await styles()
+  await page.evaluate(() => globalThis.check.pause({ menu: true }))
+  await page.waitForTimeout(100)
+  const menuCursors = await cursors([
+    "#root + #root .count",
+    "#root + #root .menu",
+    "#outside"
+  ])
+  expect(
+    JSON.stringify(menuCursors) === JSON.stringify([
+      { hit: "root", cursor: "not-allowed" },
+      { hit: "cover", cursor: "not-allowed" },
+      { hit: "outside", cursor: "pointer" }
+    ]),
+    "while paused the copy and a cover over its popover show not-allowed, and the page outside keeps its cursor",
+    menuCursors
+  )
+  await page.evaluate(() => globalThis.check.pause({ dialog: true }))
+  await page.waitForTimeout(100)
+  const dialogCursors = await cursors(["#root + #root dialog"])
+  const covers = await page.locator("[slot=cover]").count()
+  expect(
+    dialogCursors[0].hit === "cover" &&
+      dialogCursors[0].cursor === "not-allowed" && covers === 1,
+    "pausing again covers the new copy's dialog and drops the old copy's cover",
+    { dialogCursors, covers }
+  )
+  await clickAt(page, page.locator("#resume"))
+  const after = await styles()
+  const resumedCursors = await cursors(["#resume + #root .count", "#outside"])
+  const left = await page.locator("[slot=cover]").count()
+  expect(
+    JSON.stringify(after) === JSON.stringify(before) && left === 0 &&
+      JSON.stringify(resumedCursors) === JSON.stringify([
+          { hit: "button", cursor: "default" },
+          { hit: "outside", cursor: "pointer" }
+        ]),
+    "Resume leaves no cover or cursor style behind",
+    { before, after, left, resumedCursors }
+  )
+
+  await page.evaluate(() => globalThis.check.pauseForm())
+  const formCopy = await page.evaluate(() => {
+    const copy = document.querySelector("#form + #form")
+    return {
+      inert: copy?.hasAttribute("inert"),
+      shadow: copy?.shadowRoot !== null,
+      text: copy?.textContent
+    }
+  })
+  await page.evaluate(() => globalThis.check.resumeForm())
+  expect(
+    formCopy.inert && !formCopy.shadow && formCopy.text === "Sent 3" &&
+      (await page.locator("#form + #form").count()) === 0,
+    "a container that can't have a shadow root gets an inert copy",
+    formCopy
   )
 })
