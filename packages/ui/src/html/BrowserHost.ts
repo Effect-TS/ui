@@ -990,7 +990,9 @@ export interface Recorded {
  *
  * `pause` hides the root's container and paints a frozen copy of the tree
  * next to it. The copy keeps its content inert while showing a `not-allowed`
- * cursor over its box and open dialogs and popovers. Each instance of the
+ * cursor over its box and open dialogs and popovers, and drops the
+ * container's `tabindex`, `contenteditable`, `accesskey`, `draggable`,
+ * `autofocus` and event handler attributes. Each instance of the
  * copy adopts the state that `state` returns for its path, or starts from
  * `init` when `state` returns nothing. See `Painted` for what it returns.
  *
@@ -1212,7 +1214,7 @@ const freeze = (copy: HTMLElement) => {
     if (!dom.matches(popover, ":popover-open")) continue
     const cover = shadow.appendChild(document.createElement("div"))
     cover.popover = "manual"
-    // Reset the browser's popover styles; without `anchor()`, the cover stays 0×0.
+    // `all:initial` keeps the page's popover styles off the cover, and leaves it 0×0 without `anchor()`.
     cover.style.cssText =
       "all:initial;position:fixed;position-anchor:auto;inset:anchor(inside);cursor:not-allowed"
     cover.showPopover({ source: popover })
