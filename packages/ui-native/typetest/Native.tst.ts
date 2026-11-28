@@ -1,5 +1,5 @@
 import type { Native } from "@effect/ui-native"
-import { Css } from "@effect/ui-native/kit"
+import { Animation, Css } from "@effect/ui-native/kit"
 import { describe, expect, it } from "tstyche"
 
 declare const h: Native.H<never>
@@ -40,5 +40,12 @@ describe("Native.Element", () => {
     expect(h.view.style).type.toBeCallableWith({
       transform: Css.transform("rotate(45deg)")
     })
+  })
+
+  it("pipes a root's builder, keeping its class", () => {
+    expect(h.scroll.pipe(Animation.stickyHeaders([0]))).type.toBe<
+      Native.ScrollElement<never, never, Native.ScrollEvents, "scroll">
+    >()
+    expect(h.view.pipe).type.not.toBeCallableWith(Animation.stickyHeaders([0]))
   })
 })

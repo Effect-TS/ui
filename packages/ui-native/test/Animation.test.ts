@@ -210,8 +210,7 @@ const Headers = Native.component({
     Pressed: ($) => $.evolve({ presses: (n) => n + 1 })
   },
   view: (h, model) =>
-    pipe(
-      h.scroll.prop("contentInset", { top: model.inset }),
+    h.scroll.prop("contentInset", { top: model.inset }).pipe(
       model.sticky
         ? Animation.stickyHeaders([0, 2], {
           hiddenOnScroll: model.hiddenOnScroll,
@@ -243,9 +242,8 @@ const Nested = Native.component({
   init: () => ({ inner: true }),
   update: { Flip: ($) => $.evolve({ inner: (inner) => !inner }) },
   view: (h, model) =>
-    pipe(h.scroll, Animation.stickyHeaders([0])).children(
-      pipe(
-        h.scroll.style({ height: 50, zIndex: 3 }),
+    h.scroll.pipe(Animation.stickyHeaders([0])).children(
+      h.scroll.style({ height: 50, zIndex: 3 }).pipe(
         model.inner ? Animation.stickyHeaders([0]) : identity
       ).children(h.view.style({ height: 20 })),
       h.view.style({ height: 600 })

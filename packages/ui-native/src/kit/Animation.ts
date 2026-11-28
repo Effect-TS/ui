@@ -23,17 +23,15 @@
  *
  * Apps that don't import this module bundle none of it.
  *
- * **Example** (A sticky header, and a panel that fades in)
+ * **Example** (A collapsing header, docked section headers, and a fade)
  *
  * ```ts
  * import { Animation } from "@effect/ui-native/kit"
- * import { pipe } from "effect/Function"
  *
  * // A header that scrolls away with the list, then stops.
  * const list = h.id("list")
  * h.view(
- *   pipe(
- *     h.view.style({ height: 80 }),
+ *   h.view.style({ height: 80 }).pipe(
  *     Animation.style({
  *       transform: [{
  *         translateY: Animation.interpolate(
@@ -45,12 +43,19 @@
  *       }]
  *     })
  *   ),
- *   pipe(h.scroll, Animation.source(list)).children(rows)
+ *   h.scroll.pipe(Animation.source(list)).children(rows)
+ * )
+ *
+ * // Section titles that dock at the top as the list scrolls past them.
+ * h.scroll.pipe(Animation.stickyHeaders([0, 2])).children(
+ *   h.text("Fruit"),
+ *   fruit,
+ *   h.text("Vegetables"),
+ *   vegetables
  * )
  *
  * // A panel that fades in when it mounts, and out when `open` turns false.
- * pipe(
- *   h.view,
+ * h.view.pipe(
  *   Animation.style({ opacity: model.open ? 1 : 0 }, Animation.spring(), {
  *     opacity: 0
  *   })
