@@ -333,7 +333,6 @@ await run("pause", markup, async (page, expect) => {
     { baseline, pausedAround, around }
   )
 
-  // The element the pointer hits at the center of each selected element, and its cursor.
   const cursors = (selectors) =>
     page.evaluate((selectors) =>
       selectors.map((selector) => {
@@ -408,6 +407,6 @@ await run("pause", markup, async (page, expect) => {
     { failed, rolledBack }
   )
 }, {
-  // The copy is built without HTML parsing sinks.
+  // Reject HTML parsing sinks during pause, even without a Trusted Types default policy.
   "content-security-policy": "require-trusted-types-for 'script'"
 })

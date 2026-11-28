@@ -989,16 +989,10 @@ export interface Recorded {
  * `MessageLog` entries carry, while it is mounted. See `ControlledInstance`.
  *
  * `pause` hides the root's container and paints a frozen copy of the tree
- * next to it, in a copy of the container without its children. The copy's
- * content, whatever its `slot`, sits in an `inert` slot of a shadow root
- * on the copy, which has the container's attributes except `tabindex`,
- * `contenteditable`, `accesskey`, `draggable`, `autofocus` and event
- * handler attributes. The copy, and a transparent cover over each of its
- * open dialogs and popovers, show a `not-allowed` cursor. The copy of a
- * container that can't have a shadow root, such as a `form` or `ul`, has
- * the HTML `inert` attribute instead, and no cursor. Each instance of the
- * copy adopts the state that `state` returns for its path, and one it
- * returns nothing for starts from `init`. See `Painted` for what it returns.
+ * next to it. The copy keeps its content inert while showing a `not-allowed`
+ * cursor over its box and open dialogs and popovers. Each instance of the
+ * copy adopts the state that `state` returns for its path, or starts from
+ * `init` when `state` returns nothing. See `Painted` for what it returns.
  *
  * The frozen copy runs nothing: no Command, `init`'s included, no
  * Subscription, query watch or fetch, element mount or provided Layer, and
@@ -1032,10 +1026,11 @@ export interface Recorded {
  * element mount of the live root that measures reads zero while it's
  * hidden. Elements of the copy have the same ids as the live ones.
  *
- * The covers are manual popovers in the copy's shadow root, placed with CSS
- * anchor positioning. Where anchor positioning isn't supported,
- * and over content of the copy that paints outside its box without being in
- * the top layer, the pointer reaches the page under the copy.
+ * Containers that cannot have a shadow root, such as `form` and `ul`, get
+ * an inert copy without the cursor override. Dialog and popover cursor
+ * covers require CSS anchor positioning. Without it, the pointer reaches
+ * the page underneath those elements. The pointer also passes through
+ * content painted outside the copy's box unless it is in the top layer.
  *
  * @stability experimental
  * @category models
@@ -1190,13 +1185,10 @@ const painting = <
   }
 })
 
-// Replaces the painted copy's `inert` attribute so the copy's own box takes the pointer and shows the cursor.
-// Its children, whatever their `slot`, go to an inert slot, and it drops the container's focus, editing and
-// handler attributes. Its open dialogs and popovers are in the top layer, outside its box, so each gets a
-// cover: a manual popover above it, anchored to it as its `source`.
 const interactive =
   /^on|^(tabindex|contenteditable|accesskey|draggable|autofocus)$/
 
+// An inert element cannot supply the cursor. Keep only the content inert so the copy can be hit-tested.
 const freeze = (copy: HTMLElement) => {
   const document = copy.ownerDocument
   const slot = document.createElement("slot")
@@ -1208,18 +1200,19 @@ const freeze = (copy: HTMLElement) => {
   }
   slot.inert = true
   shadow.append(slot)
-  // The renderer writes no comments, so the copy's children are elements and text.
+  // Manual assignment keeps named children visible too. The renderer writes only elements and text.
   slot.assign(...(copy.childNodes as NodeListOf<Element | Text>))
   for (const { name } of Array.from(copy.attributes)) {
     if (interactive.test(name)) copy.removeAttribute(name)
   }
   copy.inert = false
   copy.style.setProperty("cursor", "not-allowed", "important")
+  // Top-layer content needs its own hit target, even outside the copy's box.
   for (const popover of copy.querySelectorAll<HTMLElement>("[popover]")) {
     if (!dom.matches(popover, ":popover-open")) continue
     const cover = shadow.appendChild(document.createElement("div"))
     cover.popover = "manual"
-    // `all:initial` keeps the page's popover styles off the cover, and leaves it 0×0 without `anchor()`.
+    // Reset the browser's popover styles; without `anchor()`, the cover stays 0×0.
     cover.style.cssText =
       "all:initial;position:fixed;position-anchor:auto;inset:anchor(inside);cursor:not-allowed"
     cover.showPopover({ source: popover })

@@ -25,7 +25,6 @@ const scene = (page) =>
     const x = Math.max(panel.left, dialog.left) + 4
     const y = Math.max(panel.top, dialog.top) + 4
     const hit = document.elementFromPoint(x, y)
-    // The element the pointer hits at the center of a box, and its cursor.
     const cursor = (element) => {
       const box = element.getBoundingClientRect()
       const at = [box.x + box.width / 2, box.y + box.height / 2]
