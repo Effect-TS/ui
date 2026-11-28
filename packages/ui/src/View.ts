@@ -1457,7 +1457,9 @@ export class ElementBuilder<
    *
    * @since 0.1.0
    */
-  declare readonly pipe: Pipe<this>
+  get pipe(): Pipe<this> {
+    return pipe as Pipe<this>
+  }
   /**
    * The key set with `key`, if any.
    *
@@ -1875,14 +1877,11 @@ interface Pipe<A> {
   <B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U>(ab: (_: A) => B, bc: (_: B) => C, cd: (_: C) => D, de: (_: D) => E, ef: (_: E) => F, fg: (_: F) => G, gh: (_: G) => H, hi: (_: H) => I, ij: (_: I) => J, jk: (_: J) => K, kl: (_: K) => L, lm: (_: L) => M, mn: (_: M) => N, no: (_: N) => O, op: (_: O) => P, pq: (_: P) => Q, qr: (_: Q) => R, rs: (_: R) => S, st: (_: S) => T, tu: (_: T) => U): U
 }
 
-// Not enumerable, so `copyBuilder` still counts only the fields.
-Object.defineProperty(ElementBuilder.prototype, "pipe", {
-  value: function(this: unknown) {
-    return Pipeable.pipeArguments(this, arguments)
-  },
-  writable: true,
-  configurable: true
-})
+// A getter on the class, so it isn't enumerable and `copyBuilder` still
+// counts only the fields.
+const pipe = function(this: unknown) {
+  return Pipeable.pipeArguments(this, arguments)
+}
 
 type HostNodeOf<B> = B extends
   { readonly "~HostNode"?: (_: infer HostNode) => unknown } ? HostNode
