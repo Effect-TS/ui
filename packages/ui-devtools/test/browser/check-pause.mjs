@@ -36,13 +36,14 @@ const scene = (page) =>
         element === frame || x < panel.left || x > panel.right ||
         y < panel.top || y > panel.bottom
       )
-      const hit = at && document.elementFromPoint(...at)
+      let hit = at && document.elementFromPoint(...at)
       if (!hit) return null
+      if (hit === copy) hit = copy.shadowRoot.elementFromPoint(...at)
       return (hit === frame
         ? "frame"
         : hit === copy
         ? "copy"
-        : hit.slot === "cover"
+        : hit.popover
         ? "cover"
         : hit.localName) + " " + getComputedStyle(hit).cursor
     }
@@ -54,7 +55,7 @@ const scene = (page) =>
         cursor(shown.querySelector("[popover]:not(dialog)")),
         cursor(frame)
       ],
-      covers: document.querySelectorAll("[slot=cover]").length,
+      covers: copy?.shadowRoot.querySelectorAll("[popover]").length ?? 0,
       styles: [
         document.documentElement.getAttribute("style"),
         document.body.getAttribute("style"),

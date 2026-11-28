@@ -11,7 +11,8 @@ export const run = async (
   check: (
     page: Page,
     expect: (ok: unknown, what: string, detail: unknown) => void
-  ) => Promise<void>
+  ) => Promise<void>,
+  headers?: Record<string, string>
 ): Promise<void> => {
   const at = process.argv.indexOf("--executable")
   const executablePath = at >= 0 ? process.argv[at + 1] : process.env.CHROMIUM
@@ -50,7 +51,8 @@ export const run = async (
     )
     await page.route(
       "http://check.test/",
-      (route) => route.fulfill({ contentType: "text/html", body: html })
+      (route) =>
+        route.fulfill({ contentType: "text/html", body: html, headers })
     )
     await page.goto("http://check.test/")
     await page.waitForSelector("body[data-ready]", { state: "attached" })

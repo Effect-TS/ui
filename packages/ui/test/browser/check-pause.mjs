@@ -14,7 +14,10 @@ const scene = (page) =>
       copy: copy?.querySelector(".count").textContent ?? null,
       liveMenuOpen: live.querySelector(".menu").matches(":popover-open"),
       liveSubOpen: live.querySelector(".sub").matches(":popover-open"),
-      blocked: document.querySelector(":modal") !== null
+      blocked: document.querySelector(":modal") !== null,
+      clicks: globalThis.clicks ?? 0,
+      copyFocused: copy !== null && document.activeElement === copy,
+      covers: copy?.shadowRoot.querySelectorAll("[popover]").length ?? 0
     }
   })
 
@@ -27,7 +30,7 @@ const clickAt = async (page, locator) => {
 const markup =
   `<style>body { margin: 0; font: 14px system-ui; } main { display: flex; gap: 8px; padding: 24px; }</style>
     <button id="resume">Resume</button>
-    <div id="root" style="display: flex"></div>
+    <div id="root" style="display: flex" tabindex="0" onclick="globalThis.clicks = (globalThis.clicks ?? 0) + 1"></div>
     <a id="outside" href="#outside">Outside the root</a>
     <form id="form"></form>`
 
@@ -49,9 +52,10 @@ await run("pause", markup, async (page, expect) => {
     clicked
   )
   expect(
-    clicked.model.count === 1 && clicked.model.heard === 1,
-    "a physical click on the copy reaches no live listener",
-    clicked.model
+    clicked.model.count === 1 && clicked.model.heard === 1 &&
+      clicked.clicks === live.clicks && !clicked.copyFocused,
+    "a physical click on the copy reaches no live listener, and doesn't focus the copy or run the container's handler",
+    clicked
   )
 
   await page.evaluate(() => document.dispatchEvent(new MouseEvent("click")))
@@ -336,12 +340,12 @@ await run("pause", markup, async (page, expect) => {
     page.evaluate((selectors) =>
       selectors.map((selector) => {
         const box = document.querySelector(selector).getBoundingClientRect()
-        const hit = document.elementFromPoint(
-          box.x + box.width / 2,
-          box.y + box.height / 2
-        )
+        const at = [box.x + box.width / 2, box.y + box.height / 2]
+        const hit = document.elementFromPoint(...at)
         return {
-          hit: hit.slot === "cover" ? "cover" : hit.id || hit.localName,
+          hit: hit.shadowRoot?.elementFromPoint(...at).popover
+            ? "cover"
+            : hit.id || hit.localName,
           cursor: getComputedStyle(hit).cursor
         }
       }), selectors)
@@ -374,19 +378,20 @@ await run("pause", markup, async (page, expect) => {
   await page.evaluate(() => globalThis.check.pause({ dialog: true }))
   await page.waitForTimeout(100)
   const dialogCursors = await cursors(["#root + #root dialog"])
-  const covers = await page.locator("[slot=cover]").count()
+  const repainted = await scene(page)
   expect(
     dialogCursors[0].hit === "cover" &&
-      dialogCursors[0].cursor === "not-allowed" && covers === 1,
-    "pausing again covers the new copy's dialog and drops the old copy's cover",
-    { dialogCursors, covers }
+      dialogCursors[0].cursor === "not-allowed" && repainted.covers === 1 &&
+      (await page.locator("#root + #root + #root").count()) === 0,
+    "pausing again covers the new copy's dialog and drops the old copy",
+    { dialogCursors, repainted }
   )
   await clickAt(page, page.locator("#resume"))
   const after = await styles()
   const resumedCursors = await cursors(["#resume + #root .count", "#outside"])
-  const left = await page.locator("[slot=cover]").count()
+  const left = await scene(page)
   expect(
-    JSON.stringify(after) === JSON.stringify(before) && left === 0 &&
+    JSON.stringify(after) === JSON.stringify(before) && left.copy === null &&
       JSON.stringify(resumedCursors) === JSON.stringify([
           { hit: "button", cursor: "default" },
           { hit: "outside", cursor: "pointer" }
@@ -411,4 +416,31 @@ await run("pause", markup, async (page, expect) => {
     "a container that can't have a shadow root gets an inert copy",
     formCopy
   )
+
+  const failed = await page.evaluate(() => {
+    const show = HTMLElement.prototype.showPopover
+    HTMLElement.prototype.showPopover = function(options) {
+      // Only a cover is shown anchored to another popover.
+      if (options?.source) throw new Error("no cover")
+      return show.call(this, options)
+    }
+    try {
+      globalThis.check.pause({ menu: true })
+      return false
+    } catch {
+      return true
+    } finally {
+      HTMLElement.prototype.showPopover = show
+    }
+  })
+  const rolledBack = await scene(page)
+  expect(
+    failed && rolledBack.liveShown &&
+      (await page.locator("#root + #root").count()) === 0,
+    "a cover that fails to show fails the pause and leaves the page as it was",
+    { failed, rolledBack }
+  )
+}, {
+  // The copy is built without HTML parsing sinks.
+  "content-security-policy": "require-trusted-types-for 'script'"
 })

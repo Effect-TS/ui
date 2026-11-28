@@ -74,7 +74,7 @@ it.effect("pause paints a frozen copy beside the hidden container, and resume sh
       "<main class=\"app\" style=\"display: grid; cursor: not-allowed !important;\"><button>clicked 7</button></main>"
     )
     expect(copy.shadowRoot!.innerHTML).toBe(
-      "<slot inert=\"\"></slot><slot name=\"cover\"></slot>"
+      "<slot inert=\"\"></slot>"
     )
     expect(app.style.getPropertyValue("display")).toBe("none")
     expect(mounts).toBe(mounted)

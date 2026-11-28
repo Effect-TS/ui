@@ -59,7 +59,8 @@ const Scene = Html.component({
       $.evolve({ sub: open, subToggles: $.model.subToggles + 1 })
   },
   view: (h, model) =>
-    h.main(
+    // A `slot` does nothing in the live container, so the copy must show this too.
+    h.main.attr("slot", "cover").children(
       h.button.class("count").on("click", Message.ClickedCount()).children(
         `Count ${model.count}`
       ),

@@ -990,13 +990,15 @@ export interface Recorded {
  *
  * `pause` hides the root's container and paints a frozen copy of the tree
  * next to it, in a copy of the container without its children. The copy's
- * content sits in an `inert` slot of a shadow root on the copy, and the
- * copy, and a transparent cover over each of its open dialogs and popovers,
- * show a `not-allowed` cursor. The copy of a container that can't have a
- * shadow root, such as a `form` or `ul`, has the HTML `inert` attribute
- * instead, and no cursor. Each instance of the copy adopts the state that
- * `state` returns for its path, and one it returns nothing for starts from
- * `init`. See `Painted` for what it returns.
+ * content, whatever its `slot`, sits in an `inert` slot of a shadow root
+ * on the copy, which has the container's attributes except `tabindex`,
+ * `contenteditable`, `accesskey`, `draggable`, `autofocus` and event
+ * handler attributes. The copy, and a transparent cover over each of its
+ * open dialogs and popovers, show a `not-allowed` cursor. The copy of a
+ * container that can't have a shadow root, such as a `form` or `ul`, has
+ * the HTML `inert` attribute instead, and no cursor. Each instance of the
+ * copy adopts the state that `state` returns for its path, and one it
+ * returns nothing for starts from `init`. See `Painted` for what it returns.
  *
  * The frozen copy runs nothing: no Command, `init`'s included, no
  * Subscription, query watch or fetch, element mount or provided Layer, and
@@ -1030,8 +1032,8 @@ export interface Recorded {
  * element mount of the live root that measures reads zero while it's
  * hidden. Elements of the copy have the same ids as the live ones.
  *
- * The covers are manual popovers placed with CSS anchor positioning, added
- * as the copy's last children. Where anchor positioning isn't supported,
+ * The covers are manual popovers in the copy's shadow root, placed with CSS
+ * anchor positioning. Where anchor positioning isn't supported,
  * and over content of the copy that paints outside its box without being in
  * the top layer, the pointer reaches the page under the copy.
  *
@@ -1188,19 +1190,39 @@ const painting = <
   }
 })
 
-// The copy's open dialogs and popovers are inert and in the top layer, outside its box, so the pointer
-// would reach the page under them. Each gets a cover: a manual popover above it, anchored to it as its `source`.
-const cover = (copy: HTMLElement) => {
+// Replaces the painted copy's `inert` attribute so the copy's own box takes the pointer and shows the cursor.
+// Its children, whatever their `slot`, go to an inert slot, and it drops the container's focus, editing and
+// handler attributes. Its open dialogs and popovers are in the top layer, outside its box, so each gets a
+// cover: a manual popover above it, anchored to it as its `source`.
+const interactive =
+  /^on|^(tabindex|contenteditable|accesskey|draggable|autofocus)$/
+
+const freeze = (copy: HTMLElement) => {
+  const document = copy.ownerDocument
+  const slot = document.createElement("slot")
+  let shadow: ShadowRoot
+  try {
+    shadow = copy.attachShadow({ mode: "open", slotAssignment: "manual" })
+  } catch {
+    return
+  }
+  slot.inert = true
+  shadow.append(slot)
+  // The renderer writes no comments, so the copy's children are elements and text.
+  slot.assign(...(copy.childNodes as NodeListOf<Element | Text>))
+  for (const { name } of Array.from(copy.attributes)) {
+    if (interactive.test(name)) copy.removeAttribute(name)
+  }
+  copy.inert = false
+  copy.style.setProperty("cursor", "not-allowed", "important")
   for (const popover of copy.querySelectorAll<HTMLElement>("[popover]")) {
     if (!dom.matches(popover, ":popover-open")) continue
-    const shield = copy.ownerDocument.createElement("div")
-    shield.slot = "cover"
-    shield.popover = "manual"
+    const cover = shadow.appendChild(document.createElement("div"))
+    cover.popover = "manual"
     // `all:initial` keeps the page's popover styles off the cover, and leaves it 0×0 without `anchor()`.
-    shield.style.cssText =
+    cover.style.cssText =
       "all:initial;position:fixed;position-anchor:auto;inset:anchor(inside);cursor:not-allowed"
-    copy.append(shield)
-    shield.showPopover({ source: popover })
+    cover.showPopover({ source: popover })
   }
 }
 
@@ -1262,13 +1284,7 @@ const controllable = (
         const scope = yield* Scope.fork(owner, "sequential")
         const copy = container.cloneNode(false) as HTMLElement
         show(copy.style, hide())
-        try {
-          copy.attachShadow({ mode: "open" }).innerHTML =
-            "<slot inert></slot><slot name=cover></slot>"
-          copy.style.setProperty("cursor", "not-allowed", "important")
-        } catch {
-          copy.inert = true
-        }
+        copy.inert = true
         copies.add(copy)
         ;(painted?.copy ?? container).after(copy)
         const result = yield* runtime.paintDom(
@@ -1280,6 +1296,7 @@ const controllable = (
           [Html.name],
           root.path
         ).pipe(
+          Effect.tap(() => Effect.sync(() => freeze(copy))),
           Effect.provideContext(Context.add(context, Scope.Scope, scope)),
           Effect.onError(() =>
             Effect.andThen(
@@ -1288,7 +1305,6 @@ const controllable = (
             )
           )
         )
-        if (copy.shadowRoot) cover(copy)
         const was = painted
         painted = { scope, copy }
         yield* unpaint(was)
