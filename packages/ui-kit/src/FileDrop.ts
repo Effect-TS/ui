@@ -57,7 +57,7 @@
  * import { UiSchema } from "@effect/ui"
  * import { Html, HtmlServer } from "@effect/ui/html"
  * import { Field, FileDrop } from "@effect/ui-kit"
- * import { Effect, Schema } from "effect"
+ * import { ByteSize, Effect, Schema } from "effect"
  *
  * const Message = UiSchema.TaggedEnum({
  *   PickedImages: { names: Schema.Array(Schema.String) },
@@ -79,7 +79,12 @@
  *       props: { invalid: model.error !== null },
  *       view: (field) =>
  *         FileDrop(h, {
- *           props: { accept: ["image/*"], multiple: true, disabled: field.disabled },
+ *           props: {
+ *             accept: ["image/*"],
+ *             multiple: true,
+ *             maxSize: ByteSize.mebibytes(5),
+ *             disabled: field.disabled
+ *           },
  *           onEmit: {
  *             Picked: ({ files }) => Message.PickedImages({ names: files.map((file) => file.name) }),
  *             Rejected: ({ reason }) => Message.RejectedImages({ reason })
@@ -122,7 +127,8 @@ import { flag } from "./internal/attributes.ts"
  *   empty allows every file.
  * - `multiple`: allows more than one file per drop or pick (`false` by
  *   default).
- * - `maxSize`: inclusive per-file byte limit. No limit when omitted.
+ * - `maxSize`: inclusive per-file limit as a `ByteSize`, such as
+ *   `ByteSize.mebibytes(5)`. No limit when omitted.
  * - `disabled`: disables `trigger`, sets `data-disabled`, hides
  *   `data-drag-over` and ignores drags, drops and picks. `root` keeps its drop
  *   target so the browser does not open a dropped file in the tab.
@@ -134,7 +140,7 @@ import { flag } from "./internal/attributes.ts"
 export const FileDropProps = Schema.Struct({
   accept: Schema.optional(Schema.Array(Schema.String)),
   multiple: Schema.optional(Schema.Boolean),
-  maxSize: Schema.optional(Schema.Number),
+  maxSize: Schema.optional(Schema.ByteSize),
   disabled: Schema.optional(Schema.Boolean)
 })
 
@@ -247,11 +253,11 @@ const classify = (
     return tokens.length === 0 ||
       tokens.some((token) => matches(name, mime, token))
   }
-  const maxSize = props.maxSize ?? Infinity
+  const maxSize = props.maxSize
   const reasons = files.map((file) =>
     !allowed(file)
       ? "invalid-type"
-      : file.size > maxSize
+      : maxSize !== undefined && BigInt(file.size) > maxSize
       ? "file-too-large"
       : undefined
   )

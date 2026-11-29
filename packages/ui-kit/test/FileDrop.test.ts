@@ -9,7 +9,7 @@ import {
 } from "@effect/ui/html/testing"
 import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Schema } from "effect"
+import { ByteSize, Effect, Layer, Schema } from "effect"
 
 const standIn = {
   elements: Html,
@@ -109,7 +109,11 @@ describe("FileDrop", () => {
       const fits = new File(["a".repeat(100)], "fits.txt")
       const over = new File(["a".repeat(101)], "over.txt")
       const bigPdf = new File(["a".repeat(101)], "big.pdf")
-      scene.props({ multiple: true, accept: [".txt"], maxSize: 100 })
+      scene.props({
+        multiple: true,
+        accept: [".txt"],
+        maxSize: ByteSize.bytes(100)
+      })
         .drop(zone, { files: [over, bigPdf, fits] })
         .emitted(
           { _tag: "Picked", files: [fits] },
