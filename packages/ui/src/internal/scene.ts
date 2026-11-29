@@ -12,6 +12,7 @@ import type * as Feature from "../Feature.ts"
 import * as Mount from "../Mount.ts"
 import * as Locator from "../testing/Locator.ts"
 import type * as View from "../View.ts"
+import { matches, own } from "./attrs.ts"
 import * as match from "./match.ts"
 import { noop } from "./noop.ts"
 import type { SlotResult } from "./slotStatus.ts"
@@ -65,11 +66,6 @@ export const single = (
     ? check(nodes[0]!, root)
     : `${nodes.length} elements match`
 
-const matches = (value: string, expected: string | RegExp): boolean =>
-  typeof expected === "string"
-    ? value === expected
-    : new RegExp(expected).test(value)
-
 const compare = (
   value: string | undefined,
   expected: string | RegExp | false | undefined,
@@ -89,9 +85,6 @@ const compare = (
 
 /** @internal */
 export type Expected = { readonly [name: string]: string | RegExp | false }
-
-const own = (values: Locator.Node["attrs"], name: string) =>
-  values !== undefined && Object.hasOwn(values, name) ? values[name] : undefined
 
 /**
  * `key` normalizes expected names for both lookup and failure messages.
