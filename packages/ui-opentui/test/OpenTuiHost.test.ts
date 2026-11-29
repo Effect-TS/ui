@@ -696,50 +696,19 @@ describe("OpenTuiHost", () => {
       expect(app.captureFrame()).not.toContain("┌")
     }))
 
-  it.effect("supports custom renderables via renderables option and h.el", () =>
+  it.effect("constructs custom renderables from the element's props via renderables and h.el", () =>
     Effect.gen(function*() {
-      class CustomBox extends OT.BoxRenderable {
-        constructor(ctx: OT.RenderContext, options: OT.BoxOptions) {
-          super(ctx, { ...options, title: "CustomTag" })
-        }
-      }
-
-      const App = OpenTui.component({
-        name: "CustomEl",
-        model: Schema.Void,
-        message: Schema.Never
-      }).make({
-        init: () => undefined,
-        update: () => undefined,
-        view: (h) =>
-          h.el("custom-box").prop("border", true).prop("width", 18).children(
-            h.text("custom!")
-          )
-      })
-
-      const app = yield* OpenTuiTest.mount(App, {}, {
-        width: 22,
-        height: 5,
-        renderables: { "custom-box": CustomBox }
-      })
-      const frame = app.captureFrame()
-      expect(frame).toContain("CustomTag")
-      expect(frame).toContain("custom!")
-    }))
-
-  it.effect("constructs custom renderables with the element's props", () =>
-    Effect.gen(function*() {
-      const gauges: Array<Gauge> = []
+      const boxes: Array<CustomBox> = []
       // `segments` is read only when the renderable is constructed.
-      class Gauge extends OT.BoxRenderable {
+      class CustomBox extends OT.BoxRenderable {
         readonly #segments: number | undefined
         constructor(
           ctx: OT.RenderContext,
           options: OT.BoxOptions & { readonly segments?: number }
         ) {
-          super(ctx, options)
+          super(ctx, { ...options, title: "CustomTag" })
           this.#segments = options.segments
-          gauges.push(this)
+          boxes.push(this)
         }
         get segments() {
           return this.#segments
@@ -748,7 +717,7 @@ describe("OpenTuiHost", () => {
       const Message = UiSchema.TaggedEnum({ ToggledBorder: {} })
 
       const App = OpenTui.component({
-        name: "GaugeEl",
+        name: "CustomEl",
         model: Schema.Boolean,
         message: Message
       }).make({
@@ -756,27 +725,29 @@ describe("OpenTuiHost", () => {
         update: { ToggledBorder: ($) => !$.model },
         view: (h, bordered) =>
           h.box.children(
-            h.el("gauge").prop("segments", 3).prop(
+            h.el("custom-box").prop("segments", 3).prop("width", 18).prop(
               "border",
               bordered ? true : undefined
-            ),
+            ).children(h.text("custom!")),
             // An alias of a built-in keeps its defaults.
             h.el("altSlider")
           )
       })
 
       const app = yield* OpenTuiTest.mount(App, {}, {
-        width: 10,
+        width: 22,
         height: 6,
-        renderables: { gauge: Gauge, altSlider: OT.SliderRenderable }
+        renderables: { "custom-box": CustomBox, altSlider: OT.SliderRenderable }
       })
-      const [gauge] = gauges
-      expect(gauge?.segments).toBe(3)
-      expect(gauge?.border).toBe(true)
+      const frame = app.captureFrame()
+      expect(frame).toContain("CustomTag")
+      expect(frame).toContain("custom!")
+      const [box] = boxes
+      expect(box?.segments).toBe(3)
 
       app.root.send(Message.ToggledBorder())
       yield* app.settle
-      expect(gauge?.border).toBe(false)
+      expect(box?.border).toBe(false)
     }))
 
   it.effect("supports controlled and uncontrolled tabSelect and slider", () =>
