@@ -218,6 +218,23 @@ describe("NativeHost", () => {
     assert.strictEqual(red(), undefined)
   })
 
+  it("processes a colour string once, even when it has no native value", () => {
+    const colors: Array<unknown> = []
+    const fabric = FakeFabric.make()
+    const { host, root } = NativeHost.make({
+      ui: fabric.ui,
+      rootTag: 1,
+      device: FakeFabric.device({ color: (c) => void colors.push(c) })
+    })
+    for (let i = 0; i < 3; i++) {
+      const view = host.createElement("view")
+      host.setProp(view, "backgroundColor", "oklch(0.6 0.2 250)")
+      host.insertBefore(root, view, undefined)
+    }
+    host.commit!()
+    assert.deepStrictEqual(colors, ["oklch(0.6 0.2 250)"])
+  })
+
   it("holds a scroll view's children in its styled content view and maps scroll events", async () => {
     const { fabric, find, printed, root, settle } = await setup()
     assert.include(
