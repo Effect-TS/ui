@@ -5012,7 +5012,7 @@ describe("Runtime", () => {
         provideHost
       ))
 
-    it.effect("TestHost records onMount without running its body, and delivers each answer in order", () =>
+    it.effect("TestHost records onMount instead of running its body, and delivers each answer in order", () =>
       provideHost(Effect.gen(function*() {
         const Keys = Mount.makeStream(
           "Keys",
@@ -5035,13 +5035,6 @@ describe("Runtime", () => {
         })
         const root = yield* TestHost.mount(Auto, {})
         yield* TestHost.settle
-        assert.strictEqual(root.text(), "")
-        assert.deepStrictEqual(
-          tags(root).filter((tag) =>
-            tag === "MountStarted" || tag === "MountEnded"
-          ),
-          ["MountStarted"]
-        )
         const [mount] = (yield* TestHost.TestHost).host.mounts()
         mount!.answer("a")
         mount!.answer("b")

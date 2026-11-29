@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { type Component, Mount, UiSchema } from "@effect/ui"
+import { type Component, Mount } from "@effect/ui"
 import { BrowserHost, Html, HtmlSubscription } from "@effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
 import { Case, Locator, TestHost } from "@effect/ui/testing"
@@ -93,38 +93,17 @@ const Focus = Mount.make(
   (element: HTMLElement) => Effect.succeed(element.tagName)
 )
 
-const CounterMessage = UiSchema.TaggedEnum({
-  Clicked: {},
-  Focused: { tag: Schema.String }
-})
-
-// A button with a Focus mount; a click counts and emits the new count.
+// A button with a Focus mount, which shows the tag the mount sends.
 const Counter = Html.component({
   name: "Counter",
   props: Schema.Struct({ label: Schema.String }),
-  model: Schema.Struct({ count: Schema.Number, focused: Schema.String }),
-  message: CounterMessage,
-  events: Schema.Number
+  model: Schema.String,
+  message: Schema.String
 }).make({
-  init: () => ({ count: 0, focused: "" }),
-  update: ($, message) =>
-    CounterMessage.match(message, {
-      Clicked: () => {
-        const count = $.model.count + 1
-        return $.set({ ...$.model, count }).emit(count)
-      },
-      Focused: ({ tag }) => ({ ...$.model, focused: tag })
-    }),
-  view: (h, model) =>
-    h.div(
-      h.button
-        .onMount(
-          Focus({}).pipe(Mount.map((tag) => CounterMessage.Focused({ tag })))
-        )
-        .on("click", CounterMessage.Clicked())
-        .children(`${h.props.label} ${model.count}`),
-      h.p(`${h.props.label}:${model.focused}`)
-    )
+  init: () => "",
+  update: (_, tag) => tag,
+  view: (h, tag) =>
+    h.p(h.button.onMount(Focus({})).children(h.props.label), `:${tag}`)
 })
 
 describe("HtmlPlay", () => {
@@ -553,30 +532,7 @@ describe("HtmlPlay", () => {
         .toExist()
     }).pipe(play))
 
-  it.effect("mounted ends a child's mount and sends its message to the child", () =>
-    Effect.gen(function*() {
-      const Page = Html.component({
-        name: "Page",
-        model: Schema.Number,
-        message: Schema.Number
-      }).make({
-        init: () => 0,
-        update: (_, count) => count,
-        view: (h, count) =>
-          h.main(
-            Counter(h, { props: { label: "add" }, onEmit: (n) => n }),
-            h.output(String(count))
-          )
-      })
-      const p = yield* HtmlPlay.make(Page, {})
-      yield* p.click("add 0")
-      yield* p.expect(HtmlLocator.role("button")).toHaveText("add 1")
-      yield* p.expect(log).toHaveText("1")
-      yield* p.mounted(Focus, "BUTTON")
-      yield* p.expect(Locator.tag("p")).toHaveText("add:BUTTON")
-    }).pipe(play))
-
-  it.effect("mounted refuses several matching mounts, and a locator picks one", () =>
+  it.effect("mounted answers a child's mount, and a locator picks one of several", () =>
     Effect.gen(function*() {
       const Pair = Html.component({
         name: "Pair",
@@ -594,14 +550,15 @@ describe("HtmlPlay", () => {
       const p = yield* HtmlPlay.make(Pair, {})
       const exit = yield* Effect.exit(p.mounted(Focus, "BUTTON"))
       const failure = Exit.isFailure(exit) ? Cause.pretty(exit.cause) : ""
-      assert.match(failure, /Counter\[a\]/)
-      assert.match(failure, /Counter\[b\]/)
+      assert.match(failure, /Counter\[a\].*Counter\[b\]/)
       yield* p.mounted(
-        HtmlLocator.role("button", { name: "b 0" }),
+        HtmlLocator.role("button", { name: "b" }),
         Focus,
         "BUTTON"
       )
-      yield* p.expect(Locator.text("a:")).toExist()
-      yield* p.expect(Locator.text("b:BUTTON")).toExist()
+      yield* p.expect(Locator.tag("main")).toHaveText("a:b:BUTTON")
+      // b's mount ended with its result, so only a's matches now.
+      yield* p.mounted(Focus, "BUTTON")
+      yield* p.expect(Locator.tag("main")).toHaveText("a:BUTTONb:BUTTON")
     }).pipe(play))
 })
