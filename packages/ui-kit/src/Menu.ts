@@ -2026,9 +2026,7 @@ const watch = (
       }
     }
 
-    const escaped = () =>
-      send(MenuMessage.PressedKey({ key: "Escape", action: null }))
-    const opened = () =>
+    const open = () =>
       current.open
 
     const controller = new AbortController()
@@ -2037,8 +2035,7 @@ const watch = (
     return Effect.acquireRelease(
       Effect.sync(() => {
         listenOutside(node, signal, {
-          open: () =>
-            current.open,
+          open,
           anyButton: () =>
             current.context,
           inside,
@@ -2059,15 +2056,22 @@ const watch = (
           passive: true,
           signal
         })
-        // A root menu opened by hover leaves focus elsewhere, so it hears
-        // Escape on the document. Its popup handles keys from inside first.
-        if (!current.nested) joinEscape(node, signal, escaped, opened)
-        // The window sees the capture phase before the document, where the host delegates item handlers.
         if (current.nested) {
+          // The window sees the capture phase before the document, where the host delegates item handlers.
           view?.addEventListener("pointerenter", onPointerEnter, {
             capture: true,
             signal
           })
+        } else {
+          // A root menu opened by hover leaves focus elsewhere, so it hears
+          // Escape on the document. Its popup handles keys from inside first.
+          joinEscape(
+            node,
+            signal,
+            () =>
+              send(MenuMessage.PressedKey({ key: "Escape", action: null })),
+            open
+          )
         }
         document.addEventListener("mouseout", onTriggerLeave, {
           capture: true,

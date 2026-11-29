@@ -161,7 +161,7 @@ export const listenEscape = (
 }
 
 // A popup only Escape dismisses, such as a tooltip. It takes no close
-// watcher, so it skips `join` and needs no rewatch.
+// watcher, so it skips `join`, which keeps that code out of its bundle.
 export const joinEscape = (
   node: HTMLElement,
   signal: AbortSignal,
