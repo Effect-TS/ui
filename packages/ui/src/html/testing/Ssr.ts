@@ -676,11 +676,10 @@ export const ssr = <
     }
     // Every server node outside a deferred instance is judged: one whose instance never adopted under
     // the path its markers carry was not adopted either.
-    for (
-      const path of new Set(unjudged.map(({ paths }) =>
-        ownerOf(paths)
-      ))
-    ) {
+    const unadopted = new Set(unjudged.map(({ paths }) =>
+      ownerOf(paths)
+    ))
+    for (const path of unadopted) {
       problems.push(
         `${path}: no instance adopted the server's nodes under this path`
       )
