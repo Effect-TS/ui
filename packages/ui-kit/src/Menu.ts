@@ -2253,7 +2253,7 @@ const triggerAttrs = <B extends Attributed<B>>(
   builder
     .attrs({
       "aria-haspopup": "menu",
-      "aria-expanded": String(open),
+      "aria-expanded": `${open}`,
       "data-popup-open": flag(open),
       "data-menu-trigger": popupId,
       "data-menu-active": flag(active)
@@ -3477,7 +3477,7 @@ export const Menu = Html.component({
       )
       const attrs = b.attrs({
         id: itemId(value),
-        role: checks ? "menuitem" + kind : "menuitem",
+        role: checks ? `menuitem${kind}` : "menuitem",
         "aria-disabled": off ? "true" : undefined,
         tabindex: open && !filtering && (active || submenuOpen) ? "0" : "-1",
         "data-highlighted": flag(active),
@@ -3524,7 +3524,7 @@ export const Menu = Html.component({
     ): B =>
       builder
         .attrs({
-          "aria-checked": String(checked),
+          "aria-checked": `${checked}`,
           "data-checked": flag(checked),
           "data-unchecked": flag(!checked)
         })

@@ -848,7 +848,7 @@ export const NavigationMenu = Html.component({
         const button = b
           .attrs({
             type: "button",
-            "aria-expanded": String(expanded),
+            "aria-expanded": `${expanded}`,
             "aria-controls": expanded ? popupId : undefined,
             "aria-disabled": undefined,
             "data-popup-open": flag(expanded),

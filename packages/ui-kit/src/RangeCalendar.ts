@@ -304,7 +304,7 @@ export const RangeCalendar = Html.component({
     const cellPart = p.part(
       "td",
       (b, date: DateTime.Utc) =>
-        b.attr("aria-selected", String(inRange(date, selected)))
+        b.attr("aria-selected", `${inRange(date, selected)}`)
     )
 
     const min = normalizeOptional(props.min)

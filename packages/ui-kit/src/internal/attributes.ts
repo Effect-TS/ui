@@ -1,3 +1,4 @@
+import type * as Html from "@effect/ui/html/Html"
 import type * as View from "@effect/ui/View"
 
 // A data attribute is present, with an empty value, or absent.
@@ -57,11 +58,13 @@ export type Keyed<Tag extends string> = View.PartTarget<Tag> & {
   readonly key: (key: string) => View.PartTarget<Tag>
 }
 
+// Checked like Html builders; `attrs` skips their unknown-`aria-*` key check.
 export interface Attributed<B> {
-  readonly attr: (name: string, value: string | undefined) => B
-  readonly attrs: (
-    attributes: Readonly<Record<string, string | undefined>>
-  ) => B
+  attr<Name extends string>(
+    name: Name extends `aria-${string}` ? keyof Html.AriaAttributes : Name,
+    value: Html.Attributes[Name]
+  ): B
+  attrs(attributes: Html.Attributes): B
 }
 
 export type Named = { readonly elementAttrs: Readonly<Record<string, string>> }
@@ -153,7 +156,7 @@ export const pressedAttrs = <
   button
     .attrs({
       type: "button",
-      "aria-pressed": String(pressed),
+      "aria-pressed": `${pressed}`,
       "aria-disabled": undefined,
       "data-pressed": flag(pressed),
       "data-disabled": flag(disabled)

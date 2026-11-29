@@ -24,7 +24,7 @@ const standIn = {
         h.button.class("open").attrs({
           "aria-expanded": "mixed",
           "data-popup-open": ""
-        })
+        } as Record<string, string>)
       ).children(
         "Open"
       ),

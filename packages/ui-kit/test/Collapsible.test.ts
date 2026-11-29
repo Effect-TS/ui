@@ -250,7 +250,7 @@ describe("Collapsible", () => {
             .attr("type", "submit")
             .attr("disabled", "")
             .attr("aria-disabled", "true")
-            .attr("aria-expanded", "mixed")
+            .attr("aria-expanded" as string, "mixed")
             .attr("aria-controls", "elsewhere")
             .attr("data-panel-open", "x")
             .attr("data-disabled", "x")

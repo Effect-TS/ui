@@ -46,6 +46,11 @@
  * reports it, and the Model must follow. Position a popover next to its
  * trigger with CSS anchor positioning.
  *
+ * `attr` and `attrs` check `role` against `AriaRole`, and `aria-*` names
+ * and values against `AriaAttributes`, so `role="tab-panel"` or
+ * `aria-checked="yes"` doesn't compile. Other names take any string. Write a
+ * boolean state as `${open}`.
+ *
  * SVG tags have builders of their own, such as `h.svg`, `h.path` and
  * `h.circle`, with `id`, `class`, `style`, events and children as on HTML
  * elements. `attr` and `attrs` check SVG's case-sensitive attribute names
@@ -845,6 +850,236 @@ export type EventsOf<K extends string> =
   & (K extends "slot" ? { readonly slotchange: {} } : {})
 
 // ---------------------------------------------------------------------------
+// attributes
+// ---------------------------------------------------------------------------
+
+/**
+ * The concrete WAI-ARIA 1.2 roles and the Graphics ARIA roles, accepted by
+ * `attr("role", role)` and `HtmlLocator` role queries.
+ *
+ * @stability experimental
+ * @category attributes
+ * @since 0.1.0
+ */
+export type AriaRole =
+  | "alert"
+  | "alertdialog"
+  | "application"
+  | "article"
+  | "banner"
+  | "blockquote"
+  | "button"
+  | "caption"
+  | "cell"
+  | "checkbox"
+  | "code"
+  | "columnheader"
+  | "combobox"
+  | "complementary"
+  | "contentinfo"
+  | "definition"
+  | "deletion"
+  | "dialog"
+  | "document"
+  | "emphasis"
+  | "feed"
+  | "figure"
+  | "form"
+  | "generic"
+  | "graphics-document"
+  | "graphics-object"
+  | "graphics-symbol"
+  | "grid"
+  | "gridcell"
+  | "group"
+  | "heading"
+  | "img"
+  | "insertion"
+  | "link"
+  | "list"
+  | "listbox"
+  | "listitem"
+  | "log"
+  | "main"
+  | "marquee"
+  | "math"
+  | "menu"
+  | "menubar"
+  | "menuitem"
+  | "menuitemcheckbox"
+  | "menuitemradio"
+  | "meter"
+  | "navigation"
+  | "none"
+  | "note"
+  | "option"
+  | "paragraph"
+  | "presentation"
+  | "progressbar"
+  | "radio"
+  | "radiogroup"
+  | "region"
+  | "row"
+  | "rowgroup"
+  | "rowheader"
+  | "scrollbar"
+  | "search"
+  | "searchbox"
+  | "separator"
+  | "slider"
+  | "spinbutton"
+  | "status"
+  | "strong"
+  | "subscript"
+  | "superscript"
+  | "switch"
+  | "tab"
+  | "table"
+  | "tablist"
+  | "tabpanel"
+  | "term"
+  | "textbox"
+  | "time"
+  | "timer"
+  | "toolbar"
+  | "tooltip"
+  | "tree"
+  | "treegrid"
+  | "treeitem"
+
+type AriaBoolean = "true" | "false"
+type AriaTristate = AriaBoolean | "mixed"
+
+/**
+ * The WAI-ARIA states and properties, and their values. Token values are
+ * listed; ID references, numbers and text are any string. Write a boolean
+ * as `${open}`; `undefined` removes the attribute.
+ *
+ * @stability experimental
+ * @category attributes
+ * @since 0.1.0
+ */
+export interface AriaAttributes {
+  readonly "aria-activedescendant"?: string | undefined
+  readonly "aria-atomic"?: AriaBoolean | undefined
+  readonly "aria-autocomplete"?: "none" | "inline" | "list" | "both" | undefined
+  readonly "aria-braillelabel"?: string | undefined
+  readonly "aria-brailleroledescription"?: string | undefined
+  readonly "aria-busy"?: AriaBoolean | undefined
+  readonly "aria-checked"?: AriaTristate | undefined
+  readonly "aria-colcount"?: string | undefined
+  readonly "aria-colindex"?: string | undefined
+  readonly "aria-colindextext"?: string | undefined
+  readonly "aria-colspan"?: string | undefined
+  readonly "aria-controls"?: string | undefined
+  readonly "aria-current"?:
+    | AriaBoolean
+    | "page"
+    | "step"
+    | "location"
+    | "date"
+    | "time"
+    | undefined
+  readonly "aria-describedby"?: string | undefined
+  readonly "aria-description"?: string | undefined
+  readonly "aria-details"?: string | undefined
+  readonly "aria-disabled"?: AriaBoolean | undefined
+  readonly "aria-errormessage"?: string | undefined
+  readonly "aria-expanded"?: AriaBoolean | undefined
+  readonly "aria-flowto"?: string | undefined
+  readonly "aria-haspopup"?:
+    | AriaBoolean
+    | "menu"
+    | "listbox"
+    | "tree"
+    | "grid"
+    | "dialog"
+    | undefined
+  readonly "aria-hidden"?: AriaBoolean | undefined
+  readonly "aria-invalid"?: AriaBoolean | "grammar" | "spelling" | undefined
+  readonly "aria-keyshortcuts"?: string | undefined
+  readonly "aria-label"?: string | undefined
+  readonly "aria-labelledby"?: string | undefined
+  readonly "aria-level"?: string | undefined
+  readonly "aria-live"?: "off" | "polite" | "assertive" | undefined
+  readonly "aria-modal"?: AriaBoolean | undefined
+  readonly "aria-multiline"?: AriaBoolean | undefined
+  readonly "aria-multiselectable"?: AriaBoolean | undefined
+  readonly "aria-orientation"?: "horizontal" | "vertical" | undefined
+  readonly "aria-owns"?: string | undefined
+  readonly "aria-placeholder"?: string | undefined
+  readonly "aria-posinset"?: string | undefined
+  readonly "aria-pressed"?: AriaTristate | undefined
+  readonly "aria-readonly"?: AriaBoolean | undefined
+  readonly "aria-relevant"?: string | undefined
+  readonly "aria-required"?: AriaBoolean | undefined
+  readonly "aria-roledescription"?: string | undefined
+  readonly "aria-rowcount"?: string | undefined
+  readonly "aria-rowindex"?: string | undefined
+  readonly "aria-rowindextext"?: string | undefined
+  readonly "aria-rowspan"?: string | undefined
+  readonly "aria-selected"?: AriaBoolean | undefined
+  readonly "aria-setsize"?: string | undefined
+  readonly "aria-sort"?:
+    | "ascending"
+    | "descending"
+    | "none"
+    | "other"
+    | undefined
+  readonly "aria-valuemax"?: string | undefined
+  readonly "aria-valuemin"?: string | undefined
+  readonly "aria-valuenow"?: string | undefined
+  readonly "aria-valuetext"?: string | undefined
+}
+
+/**
+ * Attribute values for HTML builders, including custom attributes.
+ *
+ * An attribute object declared before the call needs `satisfies
+ * Html.Attributes` or `as const` to keep its literal values. For a value
+ * outside these types, pass `attrs` a `Record<string, string>`. A name from
+ * a generic type parameter needs widening, as in `attr(name as string, value)`.
+ *
+ * Names are checked as written, so write them in lowercase: HTML treats
+ * `Role` as `role`, but the check takes it for a custom attribute.
+ *
+ * @stability experimental
+ * @category attributes
+ * @since 0.1.0
+ */
+export interface Attributes extends AriaAttributes {
+  readonly role?: AriaRole | undefined
+  readonly [name: string]: string | undefined
+}
+
+type AttributeName<Name extends string> = Name extends `aria-${string}`
+  ? keyof AriaAttributes
+  : Name
+
+/**
+ * Index `Attributes` only for `role` and `aria-*` so custom names such as
+ * `constructor` accept strings rather than inherited `Object` member types.
+ */
+type AttributeValue<Name extends string> = Name extends
+  keyof AriaAttributes | "role" ? Attributes[Name]
+  : string | undefined
+
+type AttributeValues<A> = {
+  readonly [K in keyof A]: AttributeValue<K & string>
+}
+
+/** The keys of every member of `A`, where `keyof` keeps the shared ones. */
+type Keys<A> = A extends unknown ? keyof A : never
+
+type UnknownAria<A> = {
+  readonly [
+    K in Keys<A> as K extends keyof AriaAttributes ? never
+      : K extends `aria-${string}` ? K
+      : never
+  ]: never
+}
+
+// ---------------------------------------------------------------------------
 // elements
 // ---------------------------------------------------------------------------
 
@@ -877,6 +1112,7 @@ export type ValueNode =
  * @category models
  * @since 0.1.0
  */
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class VoidElement<
   out Msg,
   out R = never,
@@ -1205,6 +1441,38 @@ export class VoidElement<
       eventOptions: { ...View.ownFields(this).eventOptions, drop: target }
     })
   }
+}
+
+/**
+ * Adds compile-time attribute checks; runtime methods are inherited from
+ * `View.ElementBuilder`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface VoidElement<
+  out Msg,
+  out R = never,
+  in out E = Record<string, unknown>,
+  in out Node = unknown,
+  out Tag extends string = string
+> {
+  /**
+   * Sets an attribute, or removes it with `undefined`.
+   *
+   * @since 0.1.0
+   */
+  attr<Name extends string>(
+    name: AttributeName<Name>,
+    value: AttributeValue<Name>
+  ): this
+  /**
+   * Sets several attributes, removing any whose value is `undefined`.
+   *
+   * @since 0.1.0
+   */
+  attrs<A extends Attributes>(attributes: A & UnknownAria<A>): this
 }
 
 /**
@@ -1537,7 +1805,7 @@ type SvgGlobalAttribute =
   | "lang"
   | "tabindex"
   | "role"
-  | `aria-${string}`
+  | keyof AriaAttributes
   | `data-${string}`
 
 type SvgPresentationAttribute =
@@ -1721,14 +1989,21 @@ export interface SvgElement<
    *
    * @since 0.1.0
    */
-  attr(name: SvgAttribute<Tag>, value: string | undefined): this
+  attr<Name extends string>(
+    name: Name extends SvgAttribute<Tag> ? Name : SvgAttribute<Tag>,
+    value: AttributeValue<Name>
+  ): this
   /**
-   * Sets several attributes; `undefined` removes one.
+   * Sets several attributes; `undefined` removes one. A key outside the
+   * tag's attributes fails, unless `attributes` is a `Record<string, string>`.
    *
    * @since 0.1.0
    */
-  attrs(
-    attributes: { readonly [K in SvgAttribute<Tag>]?: string | undefined }
+  attrs<A extends AttributeValues<A>>(
+    attributes:
+      & A
+      & (string extends keyof A ? unknown
+        : { readonly [K in Exclude<Keys<A>, SvgAttribute<Tag>>]: never })
   ): this
   /**
    * Sets the `id` attribute.

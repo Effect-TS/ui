@@ -1689,7 +1689,7 @@ export const make = <P, E, V extends string = string>(
         .value(displayed)
         .attrs({
           role: "combobox",
-          "aria-expanded": String(navigable),
+          "aria-expanded": `${navigable}`,
           "aria-haspopup": grid ? "grid" : "listbox",
           "aria-controls": navigable ? listId : undefined,
           "aria-autocomplete": readOnly ? "none" : props.mode ?? "list",
@@ -1783,7 +1783,7 @@ export const make = <P, E, V extends string = string>(
           "data-combobox-trigger": owner,
           "data-required": flag(required),
           "data-placeholder": flag(placeholding),
-          "aria-expanded": String(open),
+          "aria-expanded": `${open}`,
           "aria-haspopup": inPopup ? "dialog" : grid ? "grid" : "listbox",
           "aria-controls": open ? (inPopup ? popupId : listId) : undefined,
           "aria-disabled": undefined
@@ -1995,7 +1995,7 @@ export const make = <P, E, V extends string = string>(
         .attrs({
           id: popupId,
           role: inPopup ? "dialog" : "presentation",
-          "aria-modal": inPopup ? String(modal) : undefined,
+          "aria-modal": inPopup ? `${modal}` : undefined,
           tabindex: "-1",
           "data-anchor-hidden": flag(shown && model.placement?.anchorHidden),
           "data-empty": flag(listEmpty)
@@ -2052,7 +2052,7 @@ export const make = <P, E, V extends string = string>(
         .attrs({
           id: itemId(value),
           role: grid ? "gridcell" : "option",
-          "aria-selected": selectable ? String(selected) : undefined,
+          "aria-selected": selectable ? `${selected}` : undefined,
           "aria-disabled": off ? "true" : undefined,
           "data-selected": flag(selected),
           "data-highlighted": flag(active),

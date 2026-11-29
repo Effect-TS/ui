@@ -550,6 +550,24 @@ describe("Html", () => {
         expect(h.use.attr).type.not.toBeCallableWith("xlink:href", "#shape")
         expect(h.use.attr).type.toBeCallableWith("href", "#shape")
         expect(h.circle.attrs).type.not.toBeCallableWith({ d: "M0 0" })
+        expect(h.path.attr).type.not.toBeCallableWith("aria-checked", "yes")
+        // A key outside the tag's set fails in any union member.
+        const outline = {} as { d: string } | {
+          d: string
+          "aria-expaned": string
+        }
+        expect(h.path.attrs).type.not.toBeCallableWith(outline)
+        // An interface has no string index signature.
+        interface PathAttrs {
+          readonly d: string
+          readonly [key: `data-${string}`]: string
+        }
+        expect(h.path.attrs).type.toBeCallableWith({} as PathAttrs)
+        const shape = (wide: boolean) => wide ? h.circle : h.path
+        expect(shape(true).attr("fill", "red")).type.toBe<
+          | Html.SvgElement<Msg, never, SVGCircleElement, "circle">
+          | Html.SvgElement<Msg, never, SVGPathElement, "path">
+        >()
         expect(h.svg).type.not.toHaveProperty("disabled")
         return h.div(icon)
       }
@@ -842,6 +860,30 @@ describe("Html", () => {
     >()
   })
 
+  it("role and ARIA attributes are checked by name and value, other names take any string", () => {
+    const panel = new Html.Element<Msg>("div")
+    const open = false as boolean
+    const name = "data-x" as string
+    expect(
+      panel
+        .attr("role", "tabpanel")
+        .attr("aria-expanded", `${open}`)
+        .attr("aria-label", "Settings")
+        .attr("data-state", "open")
+        .attr(name, "x")
+        .attr("constructor", "widget")
+        .attrs({ role: "switch", "aria-checked": undefined, "x-custom": "1" })
+        .attrs({} as Record<string, string>)
+    ).type.toBe<Html.Element<Msg>>()
+    expect(panel.attr).type.not.toBeCallableWith("role", "tab-panel")
+    expect(panel.attr).type.not.toBeCallableWith("aria-expaned", "true")
+    expect(panel.attr).type.not.toBeCallableWith("aria-checked", "yes")
+    expect(panel.attrs).type.not.toBeCallableWith({ "aria-checked": "yes" })
+    expect(panel.attrs).type.not.toBeCallableWith(
+      {} as { id: string } | { id: string; "aria-expaned": string }
+    )
+  })
+
   it("ref Commands add nothing to a component's requirements", () => {
     const Form = Html.component({
       name: "Form",
@@ -887,6 +929,7 @@ describe("HtmlLocator", () => {
 
   it("DOM queries return elements", () => {
     expect(HtmlLocator.getByRole(document, "button")).type.toBe<HTMLElement>()
+    expect(HtmlLocator.getByRole).type.not.toBeCallableWith(document, "buton")
     expect(HtmlLocator.queryAllByRole(document.body, "button")).type.toBe<
       ReadonlyArray<HTMLElement>
     >()

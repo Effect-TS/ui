@@ -262,7 +262,7 @@ const SearchForm = AppDef.fragment((h, model: AppModel) => {
       type: "search",
       name: "q",
       "aria-label": "Search domains",
-      "aria-invalid": String(invalid),
+      "aria-invalid": `${invalid}`,
       placeholder: "Search for a domain",
       autocomplete: "off",
       autocapitalize: "none",
@@ -538,7 +538,7 @@ const FilterChoice = AppDef.fragment((
 ) =>
   h.button.key(label).attrs({
     type: "button",
-    "aria-pressed": String(selected)
+    "aria-pressed": `${selected}`
   })
     .class("filter-choice")
     .on("click", message)
@@ -829,7 +829,7 @@ const Results = AppDef.fragment((h, model: AppModel) => {
     (search._tag === "Ready" && search.loading)
   return h.section.class("results").attr("aria-label", "Domain results")
     .children(
-      h.div.class("results-content").attr("aria-busy", String(loading))
+      h.div.class("results-content").attr("aria-busy", `${loading}`)
         .children(
           h.div.class("top-results-heading").children(
             h.h2("Top Results"),
