@@ -146,6 +146,7 @@ import * as domHost from "../internal/domHost.ts"
 import type * as hydrateRun from "../internal/hydrateRun.ts"
 import * as Kernel from "../internal/kernel.ts"
 import * as messageLog from "../internal/messageLog.ts"
+import * as owners from "../internal/owners.ts"
 import * as runtime from "../internal/runtime.ts"
 import * as Renderer from "../Renderer.ts"
 import type * as View from "../View.ts"
@@ -650,8 +651,7 @@ export const mountRoot = (
       () => hold(container, true),
       () => hold(container, false)
     )
-    mounted.set(controlled, [root, container])
-    containers.add(container)
+    mounted.set(controlled, root)
     const currentControllables = Context.get(outer, Controllables)
     const activeControllables =
       attached !== undefined && currentControllables === defaultControllables
@@ -660,10 +660,7 @@ export const mountRoot = (
     const unregister = activeControllables.register(controlled)
     yield* Effect.addFinalizer(() =>
       Effect.andThen(
-        Effect.sync(() => {
-          unregister()
-          containers.delete(container)
-        }),
+        Effect.sync(unregister),
         controlled.resume
       )
     )
@@ -1073,12 +1070,7 @@ export interface Controllable {
  * @category models
  * @since 0.1.0
  */
-export interface ControlledInstance {
-  /** The number the instance's `MessageLog` entries carry. */
-  readonly instance: number
-  readonly path: string
-  /** The component's name. */
-  readonly component: string
+export interface ControlledInstance extends Renderer.Instance {
   /** The component's `message` Schema. */
   readonly message: Schema.Top
   /** Sends a message to the instance as a dispatch, and tells what happened. */
@@ -1292,11 +1284,7 @@ const controlledInstance = (
     dispatch: (message) => root.dispatch(inst, message)
   }
 
-const mounted = new WeakMap<
-  Controllable,
-  readonly [runtime.Root, globalThis.Node]
->()
-const containers = new WeakSet<globalThis.Node>()
+const mounted = new WeakMap<Controllable, runtime.Root>()
 const copies = new WeakSet<globalThis.Node>()
 
 /**
@@ -1326,51 +1314,13 @@ export const instancesAt = (
   root: Controllable,
   nodes: Iterable<globalThis.Node>
 ): Array<ControlledInstance | undefined> => {
-  const [live, container] = mounted.get(root) ?? []
-  const top = (live?.instance as Kernel.Instance | undefined)?.rendered
-  const levels = new Map<unknown, Map<unknown, Kernel.Rec>>()
-  const level = (recs: unknown) => {
-    let byNode = levels.get(recs)
-    if (byNode === undefined) {
-      levels.set(recs, byNode = new Map())
-      byNodeOf(recs as Kernel.Rec | ReadonlyArray<Kernel.Rec>, byNode)
-    }
-    return byNode
-  }
+  const live = mounted.get(root)
+  // Painted copies don't fall back to this root's elements.
+  const ownerOf = live &&
+    owners.lookup(live, (node) => copies.has(node as globalThis.Node))
   return Array.from(nodes, (node) => {
-    if (live === undefined || top === undefined) return undefined
-    const path: Array<globalThis.Node> = []
-    for (
-      let at: globalThis.Node | null = node;
-      at !== container;
-      at = at.parentNode
-    ) {
-      if (at === null) return undefined
-      path.push(at)
-    }
-    let found: Kernel.Rec | undefined
-    for (let recs: unknown = top; recs !== undefined; recs = found!.kids) {
-      const byNode = level(recs)
-      const hit = path.find((at) => byNode.has(at))
-      if (hit === undefined) break
-      found = byNode.get(hit)!
-    }
-    if (found === undefined) return undefined
-    for (const at of path) {
-      if (at === found.node) break
-      // Another root's nodes, and painted copies, don't fall back to this root's elements.
-      if (copies.has(at) || containers.has(at.parentNode!)) return undefined
-    }
-    // Composed parts each add a layer; the outermost owner is the one the view used.
-    const layers = (found.v as View.Element<any, any>).owned
-    const owner = (layers?.length
-      ? layers.reduce(
-        (outer, layer) =>
-          layer.owner.path.length < outer.path.length ? layer.owner : outer,
-        layers[0]!.owner
-      )
-      : found.inst) as unknown as runtime.Instance
-    return controlledInstance(live, owner, live.numberOf(owner))
+    const owner = ownerOf?.(node) as runtime.Instance | undefined
+    return owner && controlledInstance(live!, owner, live!.numberOf(owner))
   })
 }
 
@@ -1387,17 +1337,6 @@ export const instanceAt = (
   node: globalThis.Node
 ): ControlledInstance | undefined => instancesAt(root, [node])[0]
 
-const byNodeOf = (
-  recs: Kernel.Rec | ReadonlyArray<Kernel.Rec>,
-  byNode: Map<unknown, Kernel.Rec>
-): void => {
-  for (const rec of Array.isArray(recs) ? recs : [recs]) {
-    const inner = rec.kids ?? rec.inst?.rendered
-    if (rec.node !== undefined) byNode.set(rec.node, rec)
-    else if (inner !== undefined) byNodeOf(inner, byNode)
-  }
-}
-
 /**
  * Returns an instance's top-level rendered nodes that are connected to a
  * document, in render order. Returns an empty array if the instance number
@@ -1411,7 +1350,7 @@ export const nodesOf = (
   root: Controllable,
   instance: number
 ): ReadonlyArray<globalThis.Node> => {
-  const rendered = (mounted.get(root)?.[0].find(instance) as
+  const rendered = (mounted.get(root)?.find(instance) as
     | Kernel.Instance
     | undefined)?.rendered
   return rendered === undefined ? [] : (Kernel.nodesOf(rendered, []) as Array<

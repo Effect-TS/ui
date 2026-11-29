@@ -25,6 +25,7 @@ import type * as hydrateRun from "./hydrateRun.ts"
 import * as Kernel from "./kernel.ts"
 import * as lazy from "./lazy.ts"
 import * as messageLog from "./messageLog.ts"
+import * as owners from "./owners.ts"
 import type * as partsRun from "./partsRun.ts"
 import { childName, rootPath, segment, slotSegment } from "./paths.ts"
 import * as queryCore from "./queryCore.ts"
@@ -61,6 +62,7 @@ export interface Load {
 export interface Root {
   readonly path: string
   readonly session: string
+  readonly container: unknown
   readonly instance: Instance
   readonly model: () => unknown
   readonly send: (message: unknown) => void
@@ -424,7 +426,10 @@ const mountCore = (
         let ready = false
         let waiters: Array<() => void> | undefined
         scopeAddFinalizerUnsafe(owner, {}, () => {
-          const close = Effect.suspend(() => made?.close ?? Effect.void)
+          const close = Effect.suspend(() => {
+            owners.containers.delete(container)
+            return made?.close ?? Effect.void
+          })
           return Effect.suspend(() =>
             ready
               ? close
@@ -449,6 +454,7 @@ const mountCore = (
             undefined,
             decoded && [path, decoded]
           )
+          owners.containers.add(container)
         } finally {
           ready = true
           if (waiters !== undefined) {
@@ -759,6 +765,7 @@ const start = (
   const root = {
     path: instance.path,
     session,
+    container,
     instance: instance as unknown as Instance,
     model: () => instance.failure === undefined ? instance.model : undefined,
     send: (message: unknown) => recording.step(() => mounted.send(message)),
