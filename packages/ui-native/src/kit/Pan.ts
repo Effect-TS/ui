@@ -189,7 +189,6 @@ export const Pan = <
 
 const none: PanProps = {}
 
-// The pan that owns the touch.
 let owner: NativeNode | undefined
 let t = 0
 const g = {
