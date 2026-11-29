@@ -518,13 +518,14 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), 4000)
     }))
 
-  it.effect("glides to the end of a list that keeps growing with a smooth followEnd", () =>
+  it.effect("glides to the end of a list that keeps growing with a smooth followEnd until something else scrolls it", () =>
     Effect.gen(function*() {
       const followEnd = { behavior: "smooth" } as const
       const { next, scrollTo, scrollTop } = yield* Steps([
         { followEnd },
         { followEnd, count: 1002 },
-        { followEnd, count: 1004 }
+        { followEnd, count: 1004 },
+        { followEnd, count: 1006 }
       ])
       const { settle } = yield* frames
       scrollTo(1000 * itemSize - 100)
@@ -537,5 +538,38 @@ describe("VirtualList in a document", { concurrent: false }, () => {
 
       yield* settle
       assert.strictEqual(scrollTop(), 1004 * itemSize - 100)
+
+      yield* next
+      scrollTo(4000)
+      yield* tick
+      yield* settle
+      assert.strictEqual(scrollTop(), 4000)
+    }))
+
+  it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>
+    Effect.gen(function*() {
+      const followEnd = { behavior: "smooth" } as const
+      const scrollTo = { target: VirtualListScrollTarget.End() }
+      const reduced = { matches: false }
+      const { matchMedia } = window
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          window.matchMedia = () => reduced as MediaQueryList
+        }),
+        () => Effect.sync(() => (window.matchMedia = matchMedia))
+      )
+      yield* frames
+      const { next, scrollTop } = yield* Steps([
+        { followEnd, scrollTo },
+        { followEnd, scrollTo, count: 1004, dataset: "other" },
+        { followEnd, scrollTo, count: 1008, dataset: "other" }
+      ])
+      assert.strictEqual(scrollTop(), 1000 * itemSize - 100)
+      yield* next
+      assert.strictEqual(scrollTop(), 1004 * itemSize - 100)
+
+      reduced.matches = true
+      yield* next
+      assert.strictEqual(scrollTop(), 1008 * itemSize - 100)
     }))
 })

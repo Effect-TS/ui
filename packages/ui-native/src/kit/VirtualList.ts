@@ -37,7 +37,8 @@
  * are measured or `keys` are passed, the scroll keeps the first visible item
  * in place as the items before it change, with
  * `maintainVisibleContentPosition`. `followEnd` scrolls to the end when the
- * content grows while the user is there.
+ * content grows while the user is there, without animation whatever its
+ * `behavior`.
  *
  * `scrolling` turns `true` when a drag begins and `false` when the
  * momentum after it ends, or 100ms after a drag that has none.
