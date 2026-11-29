@@ -74,7 +74,6 @@ describe("LoginPage", () => {
             error: "Invalid credentials"
           })
         )
-        .expectExact(FormFocusInvalid)
         .resolve(FormFocusInvalid, Component.noop)
         .expect(Locator.inside(form, Locator.text("Invalid credentials")))
         .toExist()

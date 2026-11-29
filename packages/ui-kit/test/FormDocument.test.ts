@@ -168,7 +168,7 @@ const type = (input: HTMLInputElement, value: string) => {
 }
 
 describe("Form in a document", { concurrent: false }, () => {
-  it.effect("focuses the first invalid control on submit, outside the form too, and leaves focus alone when valid or invalidated later", () =>
+  it.effect("focuses the first invalid control on submit, outside the form too, and after a rejected save, and leaves focus alone when valid or invalidated later", () =>
     Effect.gen(function*() {
       yield* focusability
       const app = yield* container
@@ -213,25 +213,9 @@ describe("Form in a document", { concurrent: false }, () => {
       yield* tick
       assert.strictEqual(email.getAttribute("aria-invalid"), "true")
       assert.strictEqual(document.activeElement, submit)
-    }).pipe(Effect.scoped))
 
-  it.effect("focuses the control a failed save rejects once the rejection commits", () =>
-    Effect.gen(function*() {
-      yield* focusability
-      const app = yield* container
-      yield* BrowserHost.mountEffect(Signup, {}, app)
-      yield* tick
-      const submit = app.querySelector<HTMLButtonElement>(
-        "button[type=submit]"
-      )!
-      const email = app.querySelector<HTMLInputElement>("input[name=email]")!
-      app.querySelector<HTMLInputElement>("input[value=monthly]")!.click()
-      app.querySelector<HTMLButtonElement>("[data-plan=team]")!.click()
       type(email, "taken@example.com")
-      type(app.querySelector<HTMLInputElement>("input[name=name]")!, "Ada")
-      submit.focus()
-      submit.click()
-      yield* tick
+      yield* submitForm
       assert.strictEqual(document.activeElement, email)
     }).pipe(Effect.scoped))
 })
