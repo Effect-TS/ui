@@ -103,17 +103,16 @@ const selectionOf = (target: EventTarget | null) => {
  * as none without losing the other.
  */
 const pastePayload = (event: Event): Html.PastePayload => {
-  let clipboard: DataTransfer | null = null
+  const e = event as ClipboardEvent
   let text = ""
   let files = noFiles
   try {
-    clipboard = (event as ClipboardEvent).clipboardData
-    text = clipboard?.getData("text/plain") ?? ""
+    text = e.clipboardData?.getData("text/plain") ?? ""
   } catch {
     // No text.
   }
   try {
-    if (clipboard?.files) files = Array.from(clipboard.files)
+    files = Array.from(e.clipboardData?.files ?? noFiles)
   } catch {
     // No files.
   }
