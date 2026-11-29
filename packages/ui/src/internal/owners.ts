@@ -68,6 +68,7 @@ export const lookup = (
       path.push(at)
     }
     let found: Kernel.Rec | undefined
+    let depth = -1
     for (
       let recs: Kernel.Rec | ReadonlyArray<Kernel.Rec> | undefined =
         inst.rendered;
@@ -75,13 +76,13 @@ export const lookup = (
       recs = found!.kids
     ) {
       const byNode = level(recs)
-      const hit = path.find((at) => byNode.has(at))
-      if (hit === undefined) break
-      found = byNode.get(hit)!
+      const hit = path.findIndex((at) => byNode.has(at))
+      if (hit < 0) break
+      found = byNode.get(path[depth = hit])!
     }
     if (found === undefined) return undefined
     // Another root's nodes don't fall back to this root's elements.
-    for (let i = 0; path[i] !== found.node; i++) {
+    for (let i = 0; i < depth; i++) {
       if (exclude?.(path[i]) || root.mounts.has(path[i + 1])) return undefined
     }
     // Composed parts each add a layer; the outermost owner is the one the view used.
