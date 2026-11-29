@@ -33,5 +33,6 @@ describe("DevToolsHeadless", () => {
           "wss://devtools.test/log"
         ]
       )
+      assert.throws(() => Control.socketUrl("http://", "/log"))
     }))
 })

@@ -149,5 +149,8 @@ export const serverUrl = (port: number = defaultPort): string =>
 
 // Avoids `URL`, which hosts such as a bare JavaScriptCore context lack.
 // `path` is root-relative, so it replaces the server's path, query and hash.
-export const socketUrl = (server: string, path: string) =>
-  server.replace(/^(?:http|ws)(s?)(:\/\/[^/?#]*).*/is, "ws$1$2") + path
+export const socketUrl = (server: string, path: string) => {
+  const match = /^(?:http|ws)(s?):\/\/([^/?#]+)/i.exec(server)
+  if (match === null) throw new TypeError("Invalid DevTools server: " + server)
+  return "ws" + match[1] + "://" + match[2] + path
+}
