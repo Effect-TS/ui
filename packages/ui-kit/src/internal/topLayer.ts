@@ -1,4 +1,4 @@
-import { flag } from "./attributes.ts"
+import { flag, withStyle } from "./attributes.ts"
 
 const kept = new Set<HTMLElement>()
 
@@ -79,17 +79,22 @@ export const layered = <
 // The box of a portal drawn in place: no box of its own, and no containing
 // block, so what it holds is laid out and positioned against the element
 // the view put it in.
-export const inPlaceBox = "position:static;inset:auto;width:auto;height:auto;" +
+const inPlaceBox = "position:static;inset:auto;width:auto;height:auto;" +
   boxReset
 
-// The box of a positioned popup's portal: in place, or in the top layer, at
-// the document's origin for `positionMethod: "absolute"`.
+// Apply box defaults first so consumers can override sizing. Keep document-origin
+// placement last: absolute popup coordinates depend on the portal's origin.
 export const portalStyle = (
+  consumer: string | undefined,
   topLayer: boolean,
-  positionMethod: string | undefined
-): string =>
-  !topLayer
-    ? inPlaceBox
-    : positionMethod === "absolute"
-    ? portalBox + ";" + atDocumentOrigin
-    : portalBox
+  topLayerBox: string,
+  positionMethod?: string
+): string => {
+  const box = topLayer ? topLayerBox : inPlaceBox
+  const style = consumer === undefined || consumer.trim() === ""
+    ? box
+    : box + ";" + consumer
+  return topLayer && positionMethod === "absolute"
+    ? withStyle(style, atDocumentOrigin)
+    : style
+}

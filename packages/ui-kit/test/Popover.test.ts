@@ -12,6 +12,7 @@ import { HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
+import { declared } from "./utils/style.ts"
 
 type Parts = Component.Headless.Parts<typeof Popover>
 type H = View.Helper<never, PopoverProps> & View.Tags<Html.Elements, never>
@@ -118,10 +119,11 @@ describe("Popover", () => {
         "data-pressed": ""
       })
       assert.strictEqual(scene.get(hover).attrs?.["aria-expanded"], "false")
-      assert.match(
-        scene.get(portal).attrs?.style ?? "",
-        /^z-index:2;position:fixed;inset:0;.*;position:absolute;inset:0 auto auto 0$/
-      )
+      assert.deepInclude(declared(scene.get(portal).attrs?.style), {
+        "z-index": "2",
+        position: "absolute",
+        inset: "0 auto auto 0"
+      })
       assert.strictEqual(scene.get(popup).attrs?.role, "dialog")
       assert.isUndefined(scene.get(popup).attrs?.["aria-modal"])
       assert.deepInclude(scene.get(positioner).attrs, {

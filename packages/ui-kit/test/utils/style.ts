@@ -1,4 +1,3 @@
-// What an inline style sets each property to: its last declaration wins.
 export const declared = (style: string | undefined): Record<string, string> => {
   const values: Record<string, string> = {}
   for (const declaration of (style ?? "").split(";")) {

@@ -916,9 +916,10 @@ export const PopoverTrigger = <Msg, R = never>(
  * backdrop, positioner, popup, viewport and arrow; and what a `Dialog` owns on
  * the popup, title, description, close, `initialFocus` and `finalFocus` parts.
  * The viewport's children are drawn inside its `data-current` container.
- * The portal's box, the positioner's and the arrow's position and the
- * backdrop's `pointer-events` are added after the consumer's inline style. A
- * handler the consumer adds to a part runs after the popover's own.
+ * Consumer inline styles override the portal's box defaults. The portal's
+ * document-origin placement, the positioner's and arrow's position and the
+ * backdrop's `pointer-events` are added after consumer styles. A handler the
+ * consumer adds to a part runs after the popover's own.
  *
  * It emits `RequestedOpen`, `RequestedClose` and `Settled`.
  *

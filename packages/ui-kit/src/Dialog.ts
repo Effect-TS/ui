@@ -255,7 +255,6 @@ import {
   flag,
   idOf,
   noSelect,
-  ownStyle,
   withStyle,
   withTokens
 } from "./internal/attributes.ts"
@@ -297,8 +296,8 @@ import {
   dialogBox,
   dialogPortal,
   inKept,
-  inPlaceBox,
   layered,
+  portalStyle,
   raiseAboveShown
 } from "./internal/topLayer.ts"
 import {
@@ -1209,10 +1208,11 @@ export const DialogTrigger = <Msg, R = never>(
  * The title and description keep an `id` the consumer gives them, and get a
  * generated one otherwise. The popup's `aria-labelledby` and `aria-describedby`
  * point at the title and description that are drawn, after the consumer's
- * own. The portal's box, the backdrop's `user-select`, the `pointer-events` of
- * the closing backdrop and viewport, and the popup's `--nested-dialogs` are added
- * after the consumer's inline style. A handler the consumer adds to a part
- * runs after the dialog's own.
+ * own. Consumer inline styles override the portal's box defaults. The
+ * backdrop's `user-select`, the closing backdrop's and viewport's
+ * `pointer-events`, and the popup's `--nested-dialogs` are added after
+ * consumer styles. A handler the consumer adds to a part runs after the
+ * dialog's own.
  *
  * On a host that doesn't run mounts, such as `TestHost`, an open dialog
  * shows, so `HtmlPlay` finds it. On the server, an open dialog in place
@@ -1376,7 +1376,12 @@ export const Dialog = Html.component({
         topLayer,
         shown
       )
-        .forward(ownStyle(topLayer ? dialogBox : inPlaceBox))
+        .forward((node) =>
+          node.attr(
+            "style",
+            portalStyle(node.elementAttrs.style, topLayer, dialogBox)
+          )
+        )
         .children(modal === true && (open ? blocker.open : blocker.closed))
       if (!shown) return dialog
       return dialog.onMount(

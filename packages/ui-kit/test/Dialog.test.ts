@@ -166,7 +166,6 @@ describe("Dialog", () => {
         labelled?.["aria-describedby"],
         "extra " + scene.get(Locator.tag("p")).attrs?.id
       )
-      // The consumer's size wins over the top layer's reset, which fills in the rest.
       assert.deepInclude(declared(dialog.attrs?.style), {
         "z-index": "2",
         width: "100%",

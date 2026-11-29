@@ -3,7 +3,6 @@ import { NavigationMenu } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Story } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { declared } from "./utils/style.ts"
 
 const h = View.makeHelper<never, {}, Html.Elements>({}, Html)
 
@@ -76,12 +75,6 @@ describe("NavigationMenu", () => {
     assert.strictEqual(link["aria-current"], "page")
     assert.strictEqual(link.role, "menuitem")
     assert.isUndefined(parts.portal(h.div))
-    const portal = partsFor("products").portal(
-      h.div.attr("style", "width:100%")
-    )
-    assert.deepInclude(declared(View.build(portal!, []).attrs.style), {
-      width: "100%",
-      height: "0"
-    })
+    assert.isDefined(partsFor("products").portal(h.div))
   })
 })

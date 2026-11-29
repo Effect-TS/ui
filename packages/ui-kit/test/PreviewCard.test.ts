@@ -31,7 +31,10 @@ const standIn = {
         closeDelay: 50
       }).children("Kerning"),
       previewCard.portal(
-        h.div.class("portal").attr("style", "z-index:2;width:100%")
+        h.div.class("portal").attr(
+          "style",
+          "z-index:2;width:100%;position:fixed"
+        )
       )
         ?.children(
           previewCard.backdrop(h.div.class("backdrop")),
