@@ -456,28 +456,23 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
 
         const root = inner.documentElement
         raise(frame)
-        // Whatever opens later, a page dialog or a painted copy's, joins above the frame, so it re-joins
-        // once the opening is done. One re-join covers a paint that opens several.
-        let raising = false
+        // A popover or dialog that opens later, a page's or a painted copy's, joins above the frame, so
+        // the frame re-joins once the show is done. Any inspector's own frame or highlight is skipped, so
+        // two inspectors on one page don't keep raising each other.
         const opened = (event: Event) => {
           if (
-            raising || event.target === frame ||
-            event.target === highlight.box ||
-            (event as ToggleEvent).newState !== "open"
+            !(event.target as Element).matches(
+              ":popover-open:not([data-effect-ui-devtools],[data-effect-ui-devtools-highlight])"
+            ) || !frame.isConnected
           ) return
-          raising = true
-          queueMicrotask(() => {
-            raising = false
-            if (!frame.isConnected) return
-            // Chromium can leave parts of the panel unhittable if the frame re-joins with layout pending.
-            root.getBoundingClientRect()
-            raise(frame)
-          })
+          // Chromium can leave parts of the panel unhittable if the frame re-joins with layout pending.
+          root.getBoundingClientRect()
+          raise(frame)
         }
-        document.addEventListener("beforetoggle", opened, true)
+        document.addEventListener("toggle", opened, true)
         yield* Effect.addFinalizer(() =>
           Effect.sync(() =>
-            document.removeEventListener("beforetoggle", opened, true)
+            document.removeEventListener("toggle", opened, true)
           )
         )
         const place = (next: Position) => {

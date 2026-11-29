@@ -26,7 +26,8 @@ const Scene = Html.component({
           dialog.portal(h.dialog)?.children(
             dialog.backdrop(h.div),
             dialog.popup(h.div).children(
-              dialog.title(h.h2).children("Settings")
+              dialog.title(h.h2).children("Settings"),
+              h.button.attr("popovertarget", "menu").children("Menu")
             )
           )
         )
@@ -39,4 +40,8 @@ const Main = BrowserHost.mount(Scene, {}, document.getElementById("root")!)
   )
 
 Layer.launch(Main).pipe(Effect.runFork)
+// A second, independent inspector on the same page.
+Layer.launch(DevTools.layer({ position: "TopLeft", webMcp: false })).pipe(
+  Effect.runFork
+)
 document.body.setAttribute("data-ready", "")
