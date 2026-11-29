@@ -184,6 +184,37 @@ const toKey = (key: string, id?: string): VirtualListScrollTo => ({
 const span = (start: number, end: number) =>
   Array.from({ length: end - start + 1 }, (_, i) => start + i)
 
+/** Holds animation frames. `settle` runs them 16ms apart until none is requested. */
+const frames = Effect.acquireRelease(
+  Effect.sync(() => {
+    const { cancelAnimationFrame, requestAnimationFrame } = window
+    const queued = new Map<number, FrameRequestCallback>()
+    let last = 0
+    let time = performance.now()
+    window.requestAnimationFrame = (callback) => {
+      queued.set(++last, callback)
+      return last
+    }
+    window.cancelAnimationFrame = (id) => void queued.delete(id)
+    const settle = Effect.promise(async () => {
+      for (let frame = 0; frame < 300 && queued.size > 0; frame++) {
+        const run = Array.from(queued.values())
+        queued.clear()
+        time = Math.max(time + 16, performance.now())
+        for (const callback of run) callback(time)
+        // The scroll events of the frame.
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+    })
+    return { settle, cancelAnimationFrame, requestAnimationFrame }
+  }),
+  ({ cancelAnimationFrame, requestAnimationFrame }) =>
+    Effect.sync(() => {
+      window.cancelAnimationFrame = cancelAnimationFrame
+      window.requestAnimationFrame = requestAnimationFrame
+    })
+)
+
 describe("VirtualList in a document", { concurrent: false }, () => {
   it.effect("keeps the focused item rendered while the list scrolls away from it", () =>
     Effect.gen(function*() {
@@ -485,5 +516,26 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* tick
       yield* next
       assert.strictEqual(scrollTop(), 4000)
+    }))
+
+  it.effect("glides to the end of a list that keeps growing with a smooth followEnd", () =>
+    Effect.gen(function*() {
+      const followEnd = { behavior: "smooth" } as const
+      const { next, scrollTo, scrollTop } = yield* Steps([
+        { followEnd },
+        { followEnd, count: 1002 },
+        { followEnd, count: 1004 }
+      ])
+      const { settle } = yield* frames
+      scrollTo(1000 * itemSize - 100)
+      yield* tick
+
+      yield* next
+      assert.isBelow(scrollTop(), 1002 * itemSize - 100)
+      yield* next
+      assert.isBelow(scrollTop(), 1004 * itemSize - 100)
+
+      yield* settle
+      assert.strictEqual(scrollTop(), 1004 * itemSize - 100)
     }))
 })
