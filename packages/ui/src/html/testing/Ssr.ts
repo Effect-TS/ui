@@ -644,11 +644,15 @@ export const ssr = <
         problems.push(`${path}: the client didn't adopt the server's Model`)
         continue
       }
+      // A waiting instance adopts at its `Waiting`: a `beforeCommit` mount can update it before `Mounted`.
+      const at = log.find((waiting): waiting is MessageLog.Waiting =>
+        waiting._tag === "Waiting" && waiting.instance === entry.instance
+      ) ?? entry
       const encoded = yield* Effect.option(
         Effect.provideService(
           runtime.stateCodecOf(entry.component).encode(
-            entry.model,
-            entry.queries
+            at.model,
+            at.queries
           ),
           queryCore.Shipped,
           shipped
@@ -672,7 +676,11 @@ export const ssr = <
     }
     // Every server node outside a deferred instance is judged: one whose instance never adopted under
     // the path its markers carry was not adopted either.
-    for (const path of new Set(unjudged.map(({ paths }) => ownerOf(paths)))) {
+    for (
+      const path of new Set(unjudged.map(({ paths }) =>
+        ownerOf(paths)
+      ))
+    ) {
       problems.push(
         `${path}: no instance adopted the server's nodes under this path`
       )
