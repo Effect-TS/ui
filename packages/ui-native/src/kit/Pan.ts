@@ -104,6 +104,7 @@ export interface PanProps {
  * - `dx`, `dy`: how far it moved since it started. A finger going down
  *   or lifting doesn't move it.
  * - `vx`, `vy`: its speed at the last move, in points per millisecond.
+ *   A touch that ends over 100 ms after its last move ends at 0.
  * - `numberActiveTouches`: the fingers down.
  *
  * @stability experimental
@@ -189,6 +190,9 @@ export const Pan = <
 
 const none: PanProps = {}
 
+// A touch that ends this many milliseconds after its last move rested.
+const rest = 100
+
 let owner: NativeNode | undefined
 let t = 0
 const g = {
@@ -205,6 +209,11 @@ const g = {
 
 const props = (n: NativeNode): PanProps =>
   (n.events!.options.pan as PanProps | undefined) ?? none
+
+// A lifted finger is only in `changedTouches`.
+const timeOf = (payload: TouchPayload): number =>
+  (payload?.touches?.[0] ?? payload?.changedTouches?.[0])?.timestamp ??
+    Date.now()
 
 const responder = (n: NativeNode, is: boolean) => {
   if (n.shadow !== undefined) {
@@ -271,7 +280,7 @@ const ask = (
 const pan: Recognizer = (phase, n, payload) => {
   if (phase < 2) {
     const { x, y } = pointOf(payload)
-    const now = payload?.touches?.[0]?.timestamp ?? Date.now()
+    const now = timeOf(payload)
     const count = payload?.touches?.length ?? 0
     if (phase === 0) {
       g.x0 = x
@@ -301,7 +310,10 @@ const pan: Recognizer = (phase, n, payload) => {
     }
   } else if (owner !== undefined) {
     if (phase === 4 && props(owner).cancelable === false) return false
-    if (phase === 2) g.numberActiveTouches = 0
+    if (phase === 2) {
+      g.numberActiveTouches = 0
+      if (timeOf(payload) - t > rest) g.vx = g.vy = 0
+    }
     return end(phase === 2 ? "panEnd" : "panCancel")
   }
   return touch.press(phase, n, payload)
