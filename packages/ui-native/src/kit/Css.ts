@@ -7,6 +7,9 @@
  * plain colours, into `Native` style values. Only helpers you use are bundled.
  * They target React Native 0.88.1's default `enableNativeCSSParsing: false`;
  * enabling the flag changes how native reads filter drop shadows and gradients.
+ * Helpers that return a list give `[]` for an invalid value, including a
+ * colour React Native can't parse such as `oklch()`, as a browser drops an
+ * invalid declaration.
  *
  * @example
  * ```ts
@@ -131,9 +134,8 @@ export interface ColorStopInput {
 
 /**
  * Converts a colour for a field that takes a `Native.ProcessedColor`, such
- * as the `color` of a `Native.BoxShadow`. Returns `undefined` for a colour
- * React Native can't parse, such as `oklch()` or `color-mix()`, and `null`
- * for a native colour it can't process.
+ * as the `color` of a `Native.BoxShadow`. Returns `null` or `undefined`
+ * for a colour React Native can't process, such as `oklch()`.
  *
  * @stability experimental
  * @category constructors
@@ -167,8 +169,6 @@ export const transformOrigin: (
 
 /**
  * Parses a CSS `box-shadow`, or converts React Native's object form.
- * An invalid value, including a colour React Native can't parse such as
- * `oklch()`, gives `[]`, as a browser drops an invalid declaration.
  *
  * @stability experimental
  * @category constructors
@@ -180,9 +180,7 @@ export const boxShadow: (
 
 /**
  * Parses a CSS `filter`, such as `"blur(4px) drop-shadow(0 2px 4px #000)"`,
- * or converts React Native's object form. An invalid value, including a
- * colour React Native can't parse such as `oklch()`, gives `[]`, as a
- * browser drops an invalid declaration.
+ * or converts React Native's object form.
  *
  * @stability experimental
  * @category constructors
@@ -194,9 +192,7 @@ export const filter: (
 
 /**
  * Parses CSS `linear-gradient(...)` and `radial-gradient(...)` images, or
- * converts React Native's object form. An invalid value, including a colour
- * React Native can't parse such as `oklch()`, gives `[]`, as a browser
- * drops an invalid declaration.
+ * converts React Native's object form.
  *
  * @stability experimental
  * @category constructors
