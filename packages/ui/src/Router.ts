@@ -98,6 +98,7 @@ import * as Stream from "effect/Stream"
 import type * as Types from "effect/Types"
 import * as Command from "./Command.ts"
 import type * as Component from "./Component.ts"
+import { navigate } from "./internal/navigate.ts"
 import * as prefetchWalk from "./internal/prefetch.ts"
 import * as queryCore from "./internal/queryCore.ts"
 import * as routeRun from "./internal/routeRun.ts"
@@ -371,6 +372,9 @@ export const replace = <U extends Routes>(
   route: U["Type"]
 ): Command.Issued<Outcome, Replace, Outcome, "Effect"> =>
   Replace.make({ route })
+
+navigate.push = (route) => Push.make({ route })
+navigate.replace = (route) => Replace.make({ route })
 
 /** A search patch: the args Schema of `PatchSearch`. The log encodes it structurally. */
 const SearchPatchValue = Schema.declare(

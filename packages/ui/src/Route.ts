@@ -78,12 +78,13 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import type * as Command from "./Command.ts"
 import { setters } from "./internal/base.ts"
+import { navigate } from "./internal/navigate.ts"
 import {
   decodeComponent,
   decodeSearchComponent,
   encodeSearchComponent
 } from "./internal/url.ts"
-import * as Router from "./Router.ts"
+import type * as Router from "./Router.ts"
 
 /**
  * Marks a route definition.
@@ -985,9 +986,8 @@ const build = (
     const make = union.cases[tag]!.make
     const constructor = (args?: object) => make((args ?? {}) as any)
     result[tag] = Object.assign(constructor, {
-      push: (args?: object) => Router.Push.make({ route: constructor(args) }),
-      replace: (args?: object) =>
-        Router.Replace.make({ route: constructor(args) }),
+      push: (args?: object) => navigate.push!(constructor(args)),
+      replace: (args?: object) => navigate.replace!(constructor(args)),
       href: (args?: object) => result.print(constructor(args))
     })
   }
