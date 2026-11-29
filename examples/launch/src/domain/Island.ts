@@ -34,6 +34,8 @@ export const Islands = {
     example: Schema.optional(Schema.Literal("counter"))
   }),
   // The components of the UI kit.
+  PerformanceChart: Schema.Struct({}),
+  AllResults: Schema.Struct({}),
   Kit: Schema.Struct({}),
   PlayTest: Schema.Struct({}),
   // Text that an arrow to the DevTools button goes with.

@@ -19,6 +19,7 @@ import { Architecture } from "./diagram/Architecture.ts"
 import { Diagram } from "./diagram/Diagram.ts"
 import { Kit } from "./kit/Kit.ts"
 import { Nav } from "./nav/Nav.ts"
+import { AllResults, PerformanceChart } from "./performance/Chart.ts"
 import { PlayTest } from "./playtest/PlayTest.ts"
 import { AgentPrompts } from "./prompt/AgentPrompts.ts"
 
@@ -434,6 +435,8 @@ export const LaunchPage = Html.component({
                   ]
                 }
               }),
+            PerformanceChart: (h) => PerformanceChart(h),
+            AllResults: (h) => AllResults(h, {}),
             Kit: (h) => Kit(h, {}),
             LauncherPointer: (h, _attributes, content) =>
               LauncherPointer(h, content),
