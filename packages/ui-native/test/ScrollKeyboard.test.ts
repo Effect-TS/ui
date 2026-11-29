@@ -68,6 +68,13 @@ const setup = async (os: string, version = 34) => {
     KeyboardObserver: FakeDevice.module().module,
     PlatformConstants: FakeDevice.module({
       getConstants: () => ({ Version: version })
+    }).module,
+    DeviceInfo: FakeDevice.module({
+      getConstants: () => ({
+        Dimensions: {
+          window: { width: 390, height: 844, scale: 3, fontScale: 1 }
+        }
+      })
     }).module
   })
   const mounted = await FakeFabric.mount(
@@ -225,6 +232,24 @@ describe("scroll keyboardShouldPersistTaps", { concurrent: false }, () => {
     t.fabric.emit(scroller, "topScroll", { contentOffset: { y: 10 } })
     t.fabric.emit(t.row, "topTouchEnd", { changedTouches: [{}] })
     await t.settle()
+    assert.deepStrictEqual([t.presses(), t.blurs()], [1, 1])
+    t.emit("keyboardDidHide", {})
+    await t.close()
+  })
+
+  it("follows iOS frame changes, which can dismiss the keyboard without a hide", async () => {
+    const t = await setup("ios")
+    t.focus()
+    t.emit("keyboardDidShow", shown)
+    // Dismissed interactively: the frame moves off the screen.
+    t.emit("keyboardDidChangeFrame", {
+      endCoordinates: { screenY: 844, height: 300 }
+    })
+    await t.tap(t.row)
+    assert.deepStrictEqual([t.presses(), t.blurs()], [1, 0])
+    // Dragged back up instead: the frame returns on screen.
+    t.emit("keyboardWillChangeFrame", shown)
+    await t.tap(t.row)
     assert.deepStrictEqual([t.presses(), t.blurs()], [1, 1])
     t.emit("keyboardDidHide", {})
     await t.close()

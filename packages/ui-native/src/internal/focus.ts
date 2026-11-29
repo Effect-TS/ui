@@ -1,3 +1,4 @@
+import { dimensions } from "../kit/internal/dimensions.ts"
 import type { Device } from "../Native.ts"
 import type { NativeNode } from "../NativeHost.ts"
 import { mounted } from "./node.ts"
@@ -27,6 +28,19 @@ export const blurFocused = (): void => {
   if (node !== undefined && mounted(node)) node.host.command(node, "blur")
 }
 
+/**
+ * Whether a keyboard frame is off the screen. iOS reports a keyboard
+ * dismissed interactively, or moved off the screen, as a frame change
+ * rather than a hide.
+ *
+ * @internal
+ */
+export const offScreen = (device: Device, frame: any): boolean => {
+  const screen = dimensions(device).get().screen.height
+  return frame == null || frame.height <= 0 ||
+    (screen > 0 && frame.screenY >= screen)
+}
+
 const tracked = new WeakSet<Device>()
 
 /** Follows the device's keyboard events. @internal */
@@ -37,13 +51,22 @@ export const trackKeyboard = (device: Device): void => {
     const event of [
       "keyboardWillShow",
       "keyboardDidShow",
+      "keyboardWillChangeFrame",
+      "keyboardDidChangeFrame",
       "keyboardWillHide",
       "keyboardDidHide"
     ]
   ) {
     const shown = event.endsWith("Show")
+    const moved = event.endsWith("Frame")
     observe(device, "KeyboardObserver", event, (e) => {
-      focus.keyboard = shown ? e?.endCoordinates?.height ?? 0 : undefined
+      const frame = e?.endCoordinates
+      // A shown keyboard of height 0 is detached, so it stays shown.
+      focus.keyboard = shown
+        ? frame?.height ?? 0
+        : moved && !offScreen(device, frame)
+        ? frame.height
+        : undefined
     })
   }
   if (device.os === "android") {
