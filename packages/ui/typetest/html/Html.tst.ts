@@ -554,6 +554,17 @@ describe("Html", () => {
         // Keys outside the tag's set fail on an object from a variable too.
         const drawing = { d: "M0 0", "aria-expaned": "true" }
         expect(h.path.attrs).type.not.toBeCallableWith(drawing)
+        const outline = {} as { d: string } | {
+          d: string
+          "aria-expaned": string
+        }
+        expect(h.path.attrs).type.not.toBeCallableWith(outline)
+        // An interface has no string index signature.
+        interface PathAttrs {
+          readonly d: string
+          readonly [key: `data-${string}`]: string
+        }
+        expect(h.path.attrs).type.toBeCallableWith({} as PathAttrs)
         const shape = (wide: boolean) => wide ? h.circle : h.path
         expect(shape(true).attr("fill", "red")).type.toBe<
           | Html.SvgElement<Msg, never, SVGCircleElement, "circle">
@@ -874,6 +885,9 @@ describe("Html", () => {
     expect(panel.attrs).type.not.toBeCallableWith({ "aria-expaned": "true" })
     expect(panel.attrs).type.not.toBeCallableWith({ "aria-checked": "yes" })
     expect(panel.attr).type.not.toBeCallableWith("toString", () => "x")
+    expect(panel.attrs).type.not.toBeCallableWith(
+      {} as { id: string } | { id: string; "aria-expaned": string }
+    )
   })
 
   it("ref Commands add nothing to a component's requirements", () => {

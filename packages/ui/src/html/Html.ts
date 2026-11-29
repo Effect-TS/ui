@@ -1067,10 +1067,18 @@ type AttributeValue<Name extends string> = Name extends
   keyof AriaAttributes | "role" ? Attributes[Name]
   : string | undefined
 
+/** Checks each value of an `attrs` record by its name. */
+type AttributeValues<A> = {
+  readonly [K in keyof A]: AttributeValue<K & string>
+}
+
+/** The keys of every member of `A`, where `keyof` keeps the shared ones. */
+type Keys<A> = A extends unknown ? keyof A : never
+
 /** Maps each unknown `aria-*` key of an `attrs` record to `never`. */
 type UnknownAria<A> = {
   readonly [
-    K in keyof A as K extends keyof AriaAttributes ? never
+    K in Keys<A> as K extends keyof AriaAttributes ? never
       : K extends `aria-${string}` ? K
       : never
   ]: never
@@ -1998,11 +2006,11 @@ export interface SvgElement<
    *
    * @since 0.1.0
    */
-  attrs<A extends Attributes>(
+  attrs<A extends AttributeValues<A>>(
     attributes:
       & A
       & (string extends keyof A ? unknown
-        : { readonly [K in Exclude<keyof A, SvgAttribute<Tag>>]: never })
+        : { readonly [K in Exclude<Keys<A>, SvgAttribute<Tag>>]: never })
   ): this
   /**
    * Sets the `id` attribute.
