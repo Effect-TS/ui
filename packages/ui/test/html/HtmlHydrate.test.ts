@@ -495,15 +495,49 @@ describe("HtmlHydrate", () => {
       }).make({
         init: () => null,
         update: ($) => $.model,
-        view: (h) => h.div.prop("className", "note").prop("tabIndex", -1)
+        view: (h) =>
+          h.div.prop("className", "note").prop("tabIndex", -1).children(
+            h.input.attr("type", "checkbox").prop("checked", false)
+          )
+      })
+      const { html, state } = yield* HtmlServer.renderToHtml(Page, {})
+      // A stale attribute the view doesn't set goes, though a controlled property is set.
+      const app = yield* container(
+        html.replace("type=\"checkbox\"", "type=\"checkbox\" hidden")
+      )
+      yield* HtmlHydrate.hydrateEffect(Page, {}, app, state)
+      assert.strictEqual(
+        app.firstElementChild!.outerHTML,
+        "<div class=\"note\" tabindex=\"-1\"><input type=\"checkbox\"></div>"
+      )
+    }).pipe(Effect.scoped))
+
+  it.effect("sets an adopted element's properties before its handlers, as a mount does", () =>
+    Effect.gen(function*() {
+      customElements.define(
+        "x-clicks-when-set",
+        class extends HTMLElement {
+          set foo(_: number) {
+            this.dispatchEvent(new Event("click", { bubbles: true }))
+          }
+        }
+      )
+      const Page = Html.component({
+        name: "Page",
+        model: Schema.Number,
+        message: Bumped
+      }).make({
+        init: () => 0,
+        update: ($) => $.model + 1,
+        view: (h, clicks) =>
+          h.el("x-clicks-when-set").prop("foo", 1)
+            .on("click", Bumped.Bumped()).children(String(clicks))
       })
       const { html, state } = yield* HtmlServer.renderToHtml(Page, {})
       const app = yield* container(html)
       yield* HtmlHydrate.hydrateEffect(Page, {}, app, state)
-      assert.strictEqual(
-        app.firstElementChild!.outerHTML,
-        "<div class=\"note\" tabindex=\"-1\"></div>"
-      )
+      yield* tick
+      assert.strictEqual(app.textContent, "0")
     }).pipe(Effect.scoped))
 
   describe("children whose state decodes asynchronously", () => {
