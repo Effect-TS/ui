@@ -1,5 +1,6 @@
 import type { Native } from "@effect/ui-native"
 import { Animation, Css } from "@effect/ui-native/kit"
+import * as Option from "effect/Option"
 import { describe, expect, it } from "tstyche"
 
 declare const h: Native.H<never>
@@ -28,19 +29,16 @@ describe("Native.Element", () => {
     expect(h.view.style).type.not.toBeCallableWith({
       boxShadow: [{ offsetX: 0, offsetY: 2, color: "red" }]
     })
+    expect(Css.color("red")).type.toBe<Option.Option<Native.ProcessedColor>>()
     expect(h.view.style).type.toBeCallableWith({
       boxShadow: [{
         offsetX: 0,
         offsetY: 2,
-        color: Css.color("red") ?? undefined
+        color: Option.getOrUndefined(Css.color("red"))
       }]
     })
-    // Css.color returns null or undefined for a colour it can't process.
     expect(h.view.style).type.not.toBeCallableWith({
-      boxShadow: [{ offsetX: 0, offsetY: 2, color: Css.color("red") }]
-    })
-    expect(h.view.style).type.not.toBeCallableWith({
-      backgroundColor: Css.color("red") ?? undefined
+      backgroundColor: Option.getOrUndefined(Css.color("red"))
     })
     expect(h.view.style).type.not.toBeCallableWith({
       transform: "rotate(45deg)"

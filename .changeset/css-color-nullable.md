@@ -1,5 +1,5 @@
 ---
-"@effect/ui-native": patch
+"@effect/ui-native": minor
 ---
 
-`Css.color` is now typed `Native.ProcessedColor | null | undefined`, matching what React Native returns for colours it can't process, such as `oklch()`.
+`Css.color` now returns an `Option`, which is `None` for a colour React Native can't process, such as `oklch()`.

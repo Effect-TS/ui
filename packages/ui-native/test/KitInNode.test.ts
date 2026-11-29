@@ -4,6 +4,7 @@ import { Locator, Play, Scene, TestHost } from "@effect/ui/testing"
 import * as UiSchema from "@effect/ui/UiSchema"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { registerAsset } from "react-native/asset-registry"
 
@@ -32,7 +33,9 @@ describe("the kit in Node", () => {
   it.effect("processes colours and renders a registered image in a Scene", () =>
     Effect.gen(function*() {
       // iOS's processColor, as NativeVitest loads React Native's iOS files.
-      assert.strictEqual<unknown>(Css.color("red"), 0xffff0000)
+      assert.deepStrictEqual<unknown>(Css.color("red"), Option.some(0xffff0000))
+      assert.deepStrictEqual<unknown>(Css.color("transparent"), Option.some(0))
+      assert.deepStrictEqual(Css.color("oklch(0.6 0.1 250)"), Option.none())
       const scene = yield* Scene.make(Logo, {})
       assert.deepInclude(scene.get(Locator.tag("image")).props, {
         width: 24,

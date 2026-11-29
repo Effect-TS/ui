@@ -26,6 +26,7 @@
  * @stability experimental
  * @since 0.1.0
  */
+import * as Option from "effect/Option"
 import type * as Native from "../Native.ts"
 // One module per parser, so an unused helper leaves no import of React
 // Native behind in the pre-bundle.
@@ -134,16 +135,17 @@ export interface ColorStopInput {
 
 /**
  * Converts a colour for a field that takes a `Native.ProcessedColor`, such
- * as the `color` of a `Native.BoxShadow`. Returns `null` or `undefined`
- * for a colour React Native can't process, such as `oklch()`.
+ * as the `color` of a `Native.BoxShadow`. Returns `None` for a colour
+ * React Native can't process, such as `oklch()`.
  *
  * @stability experimental
  * @category constructors
  * @since 0.1.0
  */
-export const color: (
+export const color = (
   color: Native.Color
-) => Native.ProcessedColor | null | undefined = processColor
+): Option.Option<Native.ProcessedColor> =>
+  Option.fromNullishOr(processColor(color))
 
 /**
  * Parses a CSS `transform`, such as `"translateX(10px) rotate(45deg)"`.

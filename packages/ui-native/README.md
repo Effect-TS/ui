@@ -218,7 +218,7 @@ Views support W3C pointer events (`pointerDown`, `pointerUp`, `pointerMove`, `po
 
 `.style()` takes React Native's style names and `.prop()` its other props, such as `testID`, `role`, `accessibilityLabel` or a `text`'s `numberOfLines`. Both are typed, and `.prop()` takes any value for a name without a type.
 
-Styles take structured values: `transform` is `[{ rotate: "45deg" }]` rather than `"rotate(45deg)"`. To parse CSS strings, use `Css` from `@effect/ui-native/kit`. Nested colours, such as a `boxShadow`'s `color`, must be processed with `Css.color` or another `Css` helper. `Css.color` returns `null` or `undefined` for a colour React Native can't process, such as `oklch()`, and `Css.boxShadow`, `Css.filter` and `Css.backgroundImage` return `[]` for an invalid value.
+Styles take structured values: `transform` is `[{ rotate: "45deg" }]` rather than `"rotate(45deg)"`. To parse CSS strings, use `Css` from `@effect/ui-native/kit`. Nested colours, such as a `boxShadow`'s `color`, must be processed with `Css.color` or another `Css` helper. `Css.color` returns an `Option` that is `None` for a colour React Native can't process, such as `oklch()`, and `Css.boxShadow`, `Css.filter` and `Css.backgroundImage` return `[]` for an invalid value.
 
 These forms target React Native 0.88.1's default `enableNativeCSSParsing: false`. Enabling the flag changes how native reads `filter` drop shadows and `backgroundImage`; keep it off when using those forms or their `Css` helpers.
 

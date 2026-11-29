@@ -42,7 +42,7 @@ export interface NativeColor {
 
 /**
  * A colour already converted for Fabric, as `Css.color` from
- * `@effect/ui-native/kit` returns it.
+ * `@effect/ui-native/kit` returns it in a `Some`.
  *
  * **Details**
  *
