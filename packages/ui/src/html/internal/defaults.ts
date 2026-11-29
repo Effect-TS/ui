@@ -294,40 +294,49 @@ const isInteractive = (node: Locator.Node): boolean => {
   }
 }
 
-/** The label a click at `path` activates: the innermost one, unless interactive content is nearer. */
-const activatedLabel = (
-  path: ReadonlyArray<Locator.Node>
-): Locator.Node | undefined => {
-  const at = path.find(isInteractive)
-  return at?.tag === "label" ? at : undefined
-}
-
-/**
- * The enabled control a click at `path` activates through its label, with
- * its ancestors innermost first: the one the label's `for` names, else its
- * first labelable descendant, unless the click is on the control.
- *
- * @internal
- */
-export const labelledControl = (
+/** The control `label` names with `for`, else its first labelable descendant. */
+const controlOf = (
   root: Locator.Node,
-  path: ReadonlyArray<Locator.Node>
-): ReadonlyArray<Locator.Node> | undefined => {
-  const label = activatedLabel(path)
-  if (label === undefined) return undefined
+  label: Locator.Node
+): Locator.Node | undefined => {
   const id = label.attrs?.for
   const control = id === undefined
     ? Locator.elements(label).find((node) =>
       node !== label && isLabelable(node)
     )
     : Locator.elements(root).find((node) => node.attrs?.id === id)
-  if (
-    control === undefined || !isLabelable(control) || path.includes(control)
-  ) {
-    return undefined
-  }
-  const controlPath = [...pathIn(root, control)!].reverse()
-  return isClickDisabled(controlPath) ? undefined : controlPath
+  return control !== undefined && isLabelable(control) ? control : undefined
+}
+
+/**
+ * The label a click at `path` activates: the innermost one, unless
+ * interactive content is nearer or the click is on its control.
+ *
+ * @internal
+ */
+export const activatedLabel = (
+  root: Locator.Node,
+  path: ReadonlyArray<Locator.Node>
+): Locator.Node | undefined => {
+  const label = path.find(isInteractive)
+  if (label?.tag !== "label") return undefined
+  const control = controlOf(root, label)
+  return control !== undefined && path.includes(control) ? undefined : label
+}
+
+/**
+ * The enabled control `label` clicks, with its ancestors innermost first.
+ *
+ * @internal
+ */
+export const labelledControl = (
+  root: Locator.Node,
+  label: Locator.Node
+): ReadonlyArray<Locator.Node> | undefined => {
+  const control = controlOf(root, label)
+  if (control === undefined) return undefined
+  const path = [...pathIn(root, control)!].reverse()
+  return isClickDisabled(path) ? undefined : path
 }
 
 /** @internal */
@@ -367,7 +376,7 @@ export const planClickDefaults = (
   description: string
 ): ReadonlyArray<ClickEvent> => {
   // A label is the activation target; `labelledControl` runs its default.
-  if (activatedLabel(path) !== undefined) return []
+  if (activatedLabel(root, path) !== undefined) return []
   const events: Array<ClickEvent> = []
   const later = (
     other: Locator.Node,

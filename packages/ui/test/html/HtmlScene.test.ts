@@ -660,13 +660,19 @@ describe("HtmlScene", () => {
               ),
               h.button.attrs({ type: "button", id: "b" }).on("click", "b")
                 .children("B"),
+              h.label.attr("for", "b").children(
+                // Its click replaces it.
+                h.span.key(String(model.includes("text"))).on("pointerup", "up")
+                  .on("click", "text").children("Text")
+              ),
               h.output(model.join("|"))
             )
         })
         const scene = yield* HtmlScene.make(Late, {})
         scene.click("Disable")
           .click(Locator.attr("usemap"))
-          .expect(log).toHaveText("off|map")
+          .click("Text")
+          .expect(log).toHaveText("off|map|up|text|b")
       }))
 
     it.effect("skips child-only press handlers when the parent handles click, and honors unconditional child cancellation", () =>

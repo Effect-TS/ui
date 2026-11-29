@@ -306,12 +306,15 @@ class HtmlPlayCursor extends internal.PlayCursor {
                 send(element, event, sent)
               }
             }
+            const label = defaults.activatedLabel(container, path)
             if (!send(node, "click")) {
               apply(plan)
-              const path = defaults.labelledControl(
-                container,
-                internal.ancestors(node)
-              )
+              const path = label !== undefined &&
+                  internal.ancestors(label as TestHost.TestElement).includes(
+                    container
+                  )
+                ? defaults.labelledControl(container, label)
+                : undefined
               if (path !== undefined) {
                 const control = path[0] as TestHost.TestElement
                 const plan = defaults.planClickDefaults(
