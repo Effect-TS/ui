@@ -206,7 +206,8 @@ export const make = (options: Options): {
   const color = (value: unknown) => {
     if (typeof value !== "string") return processColor(value)
     let out = colors.get(value)
-    if (out === undefined) {
+    // A colour with no native value is cached too.
+    if (out === undefined && !colors.has(value)) {
       if (colors.size > 255) colors.clear()
       colors.set(value, out = processColor(value))
     }
