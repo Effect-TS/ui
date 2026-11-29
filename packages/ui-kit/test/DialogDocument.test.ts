@@ -423,7 +423,7 @@ const Hinted = Html.component({
                 )
               )
           }),
-          dialog.portal(h.dialog)?.children(
+          dialog.portal(h.div)?.children(
             dialog.popup(h.div).children(
               Tooltip(h, {
                 props: { open: model.hint },

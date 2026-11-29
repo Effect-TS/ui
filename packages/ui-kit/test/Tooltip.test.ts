@@ -14,10 +14,10 @@ import {
   TooltipProvider
 } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
-import { HtmlScene, TestGlobalEvents } from "@effect/ui/html/testing"
+import { HtmlScene } from "@effect/ui/html/testing"
 import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 
 const standIn = {
@@ -657,7 +657,7 @@ describe("Tooltip", () => {
       assert.isUndefined(instant("italic"))
     }).pipe(Effect.provide(TestHost.layer())))
 
-  it.effect("Escape closes a tooltip that Back brought back open", () => {
+  it.effect("activating the trigger closes a tooltip that Back brought back open", () => {
     const history = Router.memoryHistory("/")
     return Effect.gen(function*() {
       const root = yield* TestHost.mount(Pages, Router.props(PageRoute))
@@ -676,12 +676,12 @@ describe("Tooltip", () => {
       yield* TestHost.settle
       assert.strictEqual(Locator.textOf(open()!), "bold")
 
-      yield* TestGlobalEvents.fire("document", "keydown", { key: "Escape" })
+      Locator.fire(root.get(Locator.attr("aria-label", "bold")), "click")
       yield* TestHost.settle
       assert.isUndefined(open())
     }).pipe(
       Effect.provide(Router.make({ routes: PageRoute, history })),
-      Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer))
+      Effect.provide(TestHost.layer())
     )
   })
 
