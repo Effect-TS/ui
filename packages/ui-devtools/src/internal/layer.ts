@@ -71,7 +71,6 @@ const corners: { readonly [P in Position]: string } = {
 const raise = (element: HTMLElement) => {
   if (typeof element.showPopover !== "function") return
   if (element.matches(":popover-open")) element.hidePopover()
-  element.setAttribute("popover", "manual")
   element.showPopover()
 }
 
@@ -95,6 +94,7 @@ const rectOf = (node: Node): DOMRect | undefined => {
 const makeHighlight = (document: Document) => {
   const box = document.createElement("div")
   box.setAttribute("data-effect-ui-devtools-highlight", "")
+  box.setAttribute("popover", "manual")
   box.setAttribute("aria-hidden", "true")
   const label = box.appendChild(document.createElement("span"))
   const clear = () => box.remove()
@@ -431,6 +431,7 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
         })
         const frame = document.createElement("iframe")
         frame.setAttribute("data-effect-ui-devtools", "")
+        frame.setAttribute("popover", "manual")
         frame.title = "Effect UI inspector"
         frame.setAttribute(
           "style",
@@ -450,6 +451,10 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           })
           document.body.appendChild(frame)
         })
+        const inner = frame.contentDocument!
+        const container = inner.getElementById("root")!
+
+        const root = inner.documentElement
         raise(frame)
         // Whatever opens later, a page dialog or a painted copy's, joins above the frame, so it re-joins
         // once the opening is done. One re-join covers a paint that opens several.
@@ -465,7 +470,7 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
             raising = false
             if (!frame.isConnected) return
             // Chromium can leave parts of the panel unhittable if the frame re-joins with layout pending.
-            frame.contentDocument?.documentElement.getBoundingClientRect()
+            root.getBoundingClientRect()
             raise(frame)
           })
         }
@@ -475,10 +480,6 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
             document.removeEventListener("beforetoggle", opened, true)
           )
         )
-        const inner = frame.contentDocument!
-        const container = inner.getElementById("root")!
-
-        const root = inner.documentElement
         const place = (next: Position) => {
           position = next
           frame.style.top = next.startsWith("Top") ? "12px" : "auto"
