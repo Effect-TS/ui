@@ -267,16 +267,6 @@ const isLabelable = (node: Locator.Node): boolean =>
     ? inputType(node) !== "hidden"
     : labelable.has(node.tag!)
 
-const interactive: ReadonlySet<string> = new Set([
-  "button",
-  "details",
-  "embed",
-  "iframe",
-  "label",
-  "select",
-  "textarea"
-])
-
 /** Interactive content, whose clicks a label around it leaves alone. */
 const isInteractive = (node: Locator.Node): boolean => {
   switch (node.tag) {
@@ -287,10 +277,17 @@ const isInteractive = (node: Locator.Node): boolean => {
       return node.attrs?.controls !== undefined
     case "img":
       return node.attrs?.usemap !== undefined
-    case "input":
-      return inputType(node) !== "hidden"
+    case "meter":
+    case "output":
+    case "progress":
+      return false
+    case "details":
+    case "embed":
+    case "iframe":
+    case "label":
+      return true
     default:
-      return interactive.has(node.tag!)
+      return isLabelable(node)
   }
 }
 
@@ -325,18 +322,33 @@ export const activatedLabel = (
 }
 
 /**
- * The enabled control `label` clicks, with its ancestors innermost first.
+ * The click `label` forwards to its enabled control, with that control's
+ * defaults.
  *
  * @internal
  */
-export const labelledControl = (
+export const labelledClick = (
   root: Locator.Node,
-  label: Locator.Node
-): ReadonlyArray<Locator.Node> | undefined => {
-  const control = controlOf(root, label)
-  if (control === undefined) return undefined
-  const path = [...pathIn(root, control)!].reverse()
-  return isClickDisabled(path) ? undefined : path
+  label: Locator.Node,
+  description: string
+):
+  | {
+    readonly node: Locator.Node
+    readonly description: string
+    readonly plan: ReadonlyArray<ClickEvent>
+  }
+  | undefined =>
+{
+  const node = controlOf(root, label)
+  if (node === undefined) return undefined
+  const path = [...pathIn(root, node)!].reverse()
+  if (isClickDisabled(path)) return undefined
+  const labelled = `the control labelled by ${description}`
+  return {
+    node,
+    description: labelled,
+    plan: planClickDefaults(root, node, path, labelled)
+  }
 }
 
 /** @internal */
@@ -375,8 +387,6 @@ export const planClickDefaults = (
   path: ReadonlyArray<Locator.Node>,
   description: string
 ): ReadonlyArray<ClickEvent> => {
-  // A label is the activation target; `labelledControl` runs its default.
-  if (activatedLabel(root, path) !== undefined) return []
   const events: Array<ClickEvent> = []
   const later = (
     other: Locator.Node,

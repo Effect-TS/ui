@@ -483,24 +483,22 @@ class StepsImpl extends internal.SceneCursor {
           const label = defaults.activatedLabel(clicked, pathOf(released))
           prevented = send(released, "click")
           if (prevented) return
-          apply(root, plan)
-          if (label === undefined) return
+          if (label === undefined) return apply(root, plan)
           // The label's click may have changed or removed its control.
           const now = follow(clicked, label, out)
-          const path = now && defaults.labelledControl(out.root, now)
-          if (path === undefined) return
           const at = out.root
-          const control = path[0]!
-          const labelled = `the control labelled by ${description}`
-          const controlPlan = defaults.planClickDefaults(
-            at,
-            control,
-            path,
-            labelled
-          )
-          if (send(control, "click", internal.pointer, labelled)) {
+          const forwarded = now && defaults.labelledClick(at, now, description)
+          if (forwarded === undefined) return
+          if (
+            send(
+              forwarded.node,
+              "click",
+              internal.pointer,
+              forwarded.description
+            )
+          ) {
             prevented = true
-          } else apply(at, controlPlan)
+          } else apply(at, forwarded.plan)
         }
         const apply = (
           root: Locator.Node,

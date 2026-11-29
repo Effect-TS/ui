@@ -282,12 +282,15 @@ class HtmlPlayCursor extends internal.PlayCursor {
             path.includes(container) && !defaults.isClickDisabled(path) &&
             !HtmlLocator.isInert(path)
           ) {
-            const plan = defaults.planClickDefaults(
-              container,
-              node,
-              path,
-              locator.description
-            )
+            const label = defaults.activatedLabel(container, path)
+            const plan = label === undefined
+              ? defaults.planClickDefaults(
+                container,
+                node,
+                path,
+                locator.description
+              )
+              : []
             send(node, "pointerup")
             if (!skipMouse) send(node, "mouseup", () => scene.mouse)
             const apply = (plan: ReadonlyArray<defaults.ClickEvent>) => {
@@ -306,25 +309,18 @@ class HtmlPlayCursor extends internal.PlayCursor {
                 send(element, event, sent)
               }
             }
-            const label = defaults.activatedLabel(container, path)
             if (!send(node, "click")) {
               apply(plan)
-              const path = label !== undefined &&
+              const forwarded = label !== undefined &&
                   internal.ancestors(label as TestHost.TestElement).includes(
                     container
                   )
-                ? defaults.labelledControl(container, label)
+                ? defaults.labelledClick(container, label, locator.description)
                 : undefined
-              if (path !== undefined) {
-                const control = path[0] as TestHost.TestElement
-                const plan = defaults.planClickDefaults(
-                  container,
-                  control,
-                  path,
-                  `the control labelled by ${locator.description}`
-                )
-                if (!send(control, "click")) apply(plan)
-              }
+              if (
+                forwarded !== undefined &&
+                !send(forwarded.node as TestHost.TestElement, "click")
+              ) apply(forwarded.plan)
             }
           }
           if (!reached) {
