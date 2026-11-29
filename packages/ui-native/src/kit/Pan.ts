@@ -105,7 +105,7 @@ export interface PanProps {
  * - `dx`, `dy`: how far it moved since it started. A finger going down
  *   or lifting doesn't move it.
  * - `vx`, `vy`: its speed at the last move, in points per millisecond.
- *   A touch that ends over 100 ms after its last move ends at 0.
+ *   Both are zero on release if the last velocity sample is over 100 ms old.
  * - `numberActiveTouches`: the fingers down.
  *
  * @stability experimental
@@ -191,11 +191,10 @@ export const Pan = <
 
 const none: PanProps = {}
 
-// A touch that ends this many milliseconds after its last move rested.
 const rest = 100
 
 let owner: NativeNode | undefined
-// The last event's time, and the time `vx` and `vy` were measured.
+// Finger-count changes advance `t` without updating the velocity sample.
 let t = 0
 let measured = 0
 const g = {
