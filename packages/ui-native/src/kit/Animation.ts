@@ -512,7 +512,8 @@ export const set = (
     const shown = plain.get(n)
     if (shown === undefined) return
     // Match the driver: update numeric style leaves by position, and update
-    // targets only with a transition. Fabric flattens transforms to one item per leaf.
+    // targets only with a transition. Fabric flattens transforms to one item
+    // per leaf.
     const was = n.props.transform as ReadonlyArray<object> | undefined
     const targets: Record<string, Layer> | undefined = transition &&
       { ...shown }
