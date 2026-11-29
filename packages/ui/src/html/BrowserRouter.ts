@@ -23,8 +23,12 @@
  *
  * Once a navigation settles (the first flush after the root received it in
  * which no Layer build begun since is still pending), the router scrolls,
- * announces the page in a live region and moves focus. A push goes to the top
- * or to its `#hash` element, and back and forward restore the saved position.
+ * announces the page in a polite live region and moves focus. A push goes to
+ * the top or to its `#hash` element, and back and forward restore the saved
+ * position. Focus goes to the page's `[autofocus]` element, else to the
+ * `#hash` element of a push. Otherwise it is reset to the top of the document
+ * when it is still on the followed link, such as one in a persistent nav, and
+ * stays where the page moved it while rendering.
  * An initial `#hash` element that renders after load is scrolled to and
  * focused once it appears, unless the reader interacts or navigates first.
  * A quiet navigation (see `Router.Settled`), such as `Router.patchSearch`,
@@ -269,7 +273,7 @@ const make = (
     let region: HTMLElement | undefined
     if (announce) {
       const live = document.createElement("div")
-      live.setAttribute("aria-live", "assertive")
+      live.setAttribute("aria-live", "polite")
       live.setAttribute("aria-atomic", "true")
       live.setAttribute(
         "style",
@@ -300,10 +304,17 @@ const make = (
       }
       focusOn(element)
     }
+    /** The link of the last followed click, until a navigation settles. */
+    let followed: Element | undefined
     const resetFocus = () => {
       const body = document.body
+      // Focus is deliberate anywhere but on the link whose click left it there. The link's own root
+      // is asked, as the document only sees the host of a shadow root.
       if (
-        document.activeElement !== null && document.activeElement !== body
+        document.activeElement !== null && document.activeElement !== body &&
+        (followed === undefined ||
+          (followed.getRootNode() as Document | ShadowRoot).activeElement !==
+            followed)
       ) return
       const tabindex = body.getAttribute("tabindex")
       body.setAttribute("tabindex", "-1")
@@ -347,6 +358,7 @@ const make = (
         else if (hashTarget !== null) focusTarget(hashTarget)
         else resetFocus()
       }
+      followed = undefined
       if (region !== undefined) {
         const live = region
         const text = (settled.title ?? "").trim() ||
@@ -475,9 +487,10 @@ const make = (
         ? url.hash
         : undefined
     }
-    const follow = (event: Event, href: string | undefined) => {
+    const follow = (event: Event, href: string | undefined, link?: Element) => {
       if (href === undefined || Option.isNone(routes.parse(href))) return
       event.preventDefault()
+      followed = link
       Effect.runSync(router.navigate(href))
     }
     /** The nearest anchor with an `href` on the event's path. */
@@ -509,7 +522,7 @@ const make = (
       const anchor = anchorOf(event)
       if (anchor === undefined) return
       flushHistory()
-      follow(event, hrefOf(anchor))
+      follow(event, hrefOf(anchor), anchor)
     }
 
     // --- intent ------------------------------------------------------------

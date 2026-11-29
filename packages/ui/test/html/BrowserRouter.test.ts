@@ -259,7 +259,7 @@ const intentsOf = (router: Router.Router) => {
   }
   return intents
 }
-const region = () => document.querySelector("[aria-live=assertive]")
+const region = () => document.querySelector("[aria-live=polite]")
 const description = () =>
   document.head.querySelector("meta[name=description]")?.getAttribute("content")
 
@@ -808,6 +808,27 @@ describe("BrowserRouter", { concurrent: false }, () => {
       expect(window.location.href).toBe(`${window.location.origin}/people/2#`)
       expect(window.scrollY).toBe(0)
     }).pipe(Effect.scoped))
+
+  for (const shadow of [undefined, "closed"] as const) {
+    it.effect(`takes focus off the link that started a navigation, unless the page moved it (shadow root: ${shadow})`, () =>
+      Effect.gen(function*() {
+        const { app } = yield* start("/", undefined, shadow)
+        const person = link(app, "Person 1") as HTMLElement
+        person.focus()
+        clickReporting(person)
+        yield* tick
+        expect(document.activeElement).toBe(document.body)
+
+        const home = link(app, "Home") as HTMLElement
+        home.focus()
+        clickReporting(home)
+        // As the new page would while it renders.
+        const field = app.querySelector("input")!
+        field.focus()
+        yield* tick
+        expect((app.getRootNode() as Document).activeElement).toBe(field)
+      }).pipe(Effect.scoped))
+  }
 
   /** Appends `<h2 id="late">` to `app`, as data arriving after load would render it. */
   const renderLate = (app: Element) => {
