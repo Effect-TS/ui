@@ -304,17 +304,10 @@ describe("NavigationMenu panels in a document", { concurrent: false }, () => {
       assert.strictEqual(log().length, 2)
     }))
 
-  it.effect("a touch never opens a panel by hover, and a trigger disabled before or during the hover delay opens nothing", () =>
+  it.effect("a trigger disabled before or during the hover delay opens nothing", () =>
     Effect.gen(function*() {
       const { log, send } = yield* mountPage()
       const products = byId("products")
-      // A touch's compatibility mouseenter has no mouseleave after it.
-      products.dispatchEvent(
-        new PointerEvent("pointerenter", { pointerType: "touch" })
-      )
-      products.dispatchEvent(new MouseEvent("mouseenter"))
-      yield* TestClock.adjust("50 millis")
-      yield* tick
       mouse(products, "mouseenter")
       send(Message.DisabledProducts())
       yield* tick

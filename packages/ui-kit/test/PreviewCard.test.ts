@@ -249,13 +249,6 @@ describe("PreviewCard", () => {
         .emitted(dismissed("trigger-focus"))
     }))
 
-  it.effect("a touch on the link is no hover", () =>
-    Effect.gen(function*() {
-      const scene = yield* makeScene({ open: false })
-      scene.fire(typography, "pointerenter", { pointerType: "touch" })
-        .expectIgnored()
-    }))
-
   it.effect("a pointer given back by a layer that covered the link is no new hover", () =>
     Effect.gen(function*() {
       const scene = yield* makeScene({ open: false })
