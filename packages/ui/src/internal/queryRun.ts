@@ -524,7 +524,7 @@ const writeResult = (
     follows(inst, state)
   }
   if (entry.onChange === undefined || inst.closed) return
-  let message: { readonly value: unknown } | undefined
+  let message: unknown
   try {
     message = bound.context(
       inst.model,
@@ -538,7 +538,7 @@ const writeResult = (
     return failWith(inst, error, key)
   }
   if (message !== undefined) {
-    Kernel.send(inst, message.value, {
+    Kernel.send(inst, message, {
       _tag: "Query",
       name: entry.name,
       seq

@@ -1231,6 +1231,51 @@ describe("Query results", () => {
     )
   })
 
+  it.effect("an onChange that returns undefined sends nothing: update doesn't run and no Update is logged", () => {
+    const app = makeApp()
+    const Message = UiSchema.TaggedEnum({ Failed: {} })
+    const Profile = Component.define({
+      name: "Profile",
+      props: Schema.Struct({ id: Schema.String }),
+      model: Schema.Struct({}),
+      message: Message,
+      queries: {
+        user: {
+          query: app.GetUser,
+          args: ({ props }) => ({ id: props.id }),
+          onChange: (result) =>
+            AsyncResult.isFailure(result) ? Message.Failed() : undefined
+        }
+      }
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) => h.el("p", h.queries.user._tag)
+    })
+    return run(
+      app.layer,
+      Effect.gen(function*() {
+        const root = yield* TestHost.mount(Profile, { id: "1" })
+        const tags = () =>
+          root.log().flatMap((entry) =>
+            entry._tag === "QueryChanged" || entry._tag === "Update"
+              ? [entry._tag]
+              : []
+          )
+        yield* load
+        assert.deepStrictEqual(tags(), ["QueryChanged"])
+        // User "3" is absent from the fixture, so the query fails.
+        root.setProps({ id: "3" })
+        yield* load
+        assert.deepStrictEqual(tags(), [
+          "QueryChanged",
+          "QueryChanged",
+          "Update"
+        ])
+      })
+    )
+  })
+
   it.effect("the watcher count drops when instances unmount and when the root closes", () => {
     const app = makeApp()
     return run(

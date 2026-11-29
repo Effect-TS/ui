@@ -324,12 +324,13 @@ export interface Context {
   readonly argsOf: (name: string) => Current
   /**
    * The message a query's `onChange` returns for its result as these views open
-   * it, or `undefined` without `onChange`. A keyed query's also gets `changes`.
+   * it, or `undefined` without `onChange` or when it returns none. A keyed
+   * query's also gets `changes`.
    */
   readonly changed: (
     name: string,
     changes: ReadonlyArray<KeyedChange>
-  ) => { readonly value: unknown } | undefined
+  ) => unknown
 }
 
 /**
@@ -555,12 +556,9 @@ export const bind = (
       watches: () => watchesOf(state),
       changed: (name, changes) => {
         const entry = byName.get(name)!
-        if (entry.onChange === undefined) return undefined
-        return {
-          value: entry.keyed
-            ? entry.onChange(queries[name], changes)
-            : entry.onChange(queries[name])
-        }
+        return entry.keyed
+          ? entry.onChange?.(queries[name], changes)
+          : entry.onChange?.(queries[name])
       }
     }
   }
