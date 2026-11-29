@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-`Locator.inside(container)` returns a function that takes the locator to scope, so `pipe(button, Locator.inside(form))` works.
+Add pipe support to `Locator.inside`: `pipe(button, Locator.inside(form))` matches buttons inside forms, equivalent to `Locator.inside(form, button)`.

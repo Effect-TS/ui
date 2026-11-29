@@ -198,8 +198,8 @@ export const tag = (tag: string): Locator =>
   make(`<${tag}>`, (root) => elements(root).filter((node) => node.tag === tag))
 
 /**
- * What `locator` finds inside the elements `container` finds. The container
- * comes first in both forms: `pipe(button, Locator.inside(form))` is
+ * Matches of `locator` that are descendants of elements matched by `container`.
+ * `pipe(button, Locator.inside(form))` scopes buttons to forms, just like
  * `Locator.inside(form, button)`.
  *
  * @stability experimental
