@@ -205,7 +205,7 @@ interface Building {
   /** The properties set on the node, as name/value pairs, written once its stale attributes are gone. */
   props: Array<unknown> | undefined
   /** Whether `made` has written the queued properties, so later ones are written directly. */
-  made: boolean
+  written: boolean
   last: Node | undefined
   readonly rangeDepth: number
 }
@@ -233,7 +233,7 @@ const between = (
     node: container,
     names: undefined,
     props: undefined,
-    made: false,
+    written: false,
     last: edges[0],
     rangeDepth: 0
   }]
@@ -411,7 +411,7 @@ const between = (
         node,
         names: undefined,
         props: undefined,
-        made: false,
+        written: false,
         last: undefined,
         rangeDepth: ranges.length
       })
@@ -473,12 +473,11 @@ const between = (
     },
     setProp(node, name, value) {
       const entry = building(node)
-      if (entry === undefined || entry.made) return writeProp(node, name, value)
-      // A controlled property keeps the attribute the server wrote for it.
-      if (base.controlled?.has(name) === true) {
-        const names = entry.names ??= []
-        if (!names.includes(name)) names.push(name)
+      if (entry === undefined || entry.written) {
+        return writeProp(node, name, value)
       }
+      // A controlled property keeps the attribute the server wrote for it.
+      if (base.controlled?.has(name) === true) (entry.names ??= []).push(name)
       ;(entry.props ??= []).push(name, value)
     },
     made(node, inst) {
@@ -486,7 +485,7 @@ const between = (
       const entry = building(node)
       // As on a mount, stale attributes go and properties are written before handlers.
       if (entry !== undefined) {
-        entry.made = true
+        entry.written = true
         const { names, props } = entry
         const element = node as Element
         if (element.hasAttributes()) {
