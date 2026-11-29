@@ -303,12 +303,6 @@
     text-rendering: optimizeLegibility;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    html {
-      scroll-behavior: smooth;
-    }
-  }
-
   /* Everything that can be pressed or dragged shows a pointer. */
   a[href],
   button:not(:disabled, [aria-disabled="true"]),
