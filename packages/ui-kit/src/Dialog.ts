@@ -867,8 +867,8 @@ const TrackDialog = Mount.makeStream(
       const observer = new MutationObserver(recover)
 
       const opening = (from: Element | null) => {
-        // Focus moved inside before the frame stays where it went. Read it
-        // after the commit, which can show the portal and autofocus it.
+        // Keep focus that moved inside before the frame. Snapshot it after the
+        // commit, so the commit's autofocus doesn't count as a move.
         let at = focusedNow()
         queueMicrotask(() => (at = focusedNow()))
         frame(() => {
