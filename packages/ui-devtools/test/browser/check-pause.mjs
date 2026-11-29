@@ -125,11 +125,6 @@ await run("pause", async ({ browser, expect, failures, url }) => {
     "Resume restores the live root",
     resumed
   )
-  expect(
-    !resumed.frameInTopLayer,
-    "Resume takes the panel out of the top layer",
-    resumed
-  )
 
   await page.getByRole("button", { name: "Count 2" }).click({ timeout: 5_000 })
   await page.getByRole("button", { name: "Count 3" }).waitFor({

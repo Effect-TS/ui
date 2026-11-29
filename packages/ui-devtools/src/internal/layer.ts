@@ -66,23 +66,11 @@ const corners: { readonly [P in Position]: string } = {
   BottomRight: "bottom:12px;right:12px"
 }
 
-// A painted copy's dialogs and popovers sit in the top layer, above any z-index. While paused the frame
-// joins the top layer after them, so the copy never covers the panel. Leaving the top layer takes the frame
-// out of the page for a moment, so it only re-joins when something opened since it last joined.
-const raise = (frame: HTMLElement | undefined, covered: boolean) => {
-  if (typeof frame?.showPopover !== "function") return
-  if (frame.matches(":popover-open")) {
-    if (!covered) return
-    frame.hidePopover()
-  }
-  frame.setAttribute("popover", "manual")
-  frame.showPopover()
-}
-
-const lower = (frame: HTMLIFrameElement | undefined) => {
-  if (frame?.hasAttribute("popover") !== true) return
-  if (frame.matches(":popover-open")) frame.hidePopover()
-  frame.removeAttribute("popover")
+// Top-layer order, not z-index, determines whether a backdrop covers the inspector.
+const raise = (element: HTMLElement) => {
+  if (typeof element.showPopover !== "function") return
+  if (element.matches(":popover-open")) element.hidePopover()
+  element.showPopover()
 }
 
 const boxStyle =
@@ -105,6 +93,7 @@ const rectOf = (node: Node): DOMRect | undefined => {
 const makeHighlight = (document: Document) => {
   const box = document.createElement("div")
   box.setAttribute("data-effect-ui-devtools-highlight", "")
+  box.setAttribute("popover", "manual")
   box.setAttribute("aria-hidden", "true")
   const label = box.appendChild(document.createElement("span"))
   const clear = () => box.remove()
@@ -133,7 +122,7 @@ const makeHighlight = (document: Document) => {
     label.textContent = text
     if (box.isConnected) return
     document.body.appendChild(box)
-    raise(box, false)
+    raise(box)
   }
   return { box, show, clear }
 }
@@ -261,7 +250,6 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           Effect.sync(() => {
             if (paused !== was) return
             paused = undefined
-            lower(shown)
             changed()
           })
         )
@@ -290,8 +278,6 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
                     skipped: painted.skipped
                   }
                 }
-                raise(shown, covered)
-                covered = false
                 changed()
                 return painted
               })
@@ -303,17 +289,12 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           PubSub.publishUnsafe(states, undefined)
           return () => {
             if (roots.get(root.session) === root) roots.delete(root.session)
-            if (paused?.root === root) {
-              paused = undefined
-              lower(shown)
-            }
+            if (paused?.root === root) paused = undefined
             changed()
           }
         }
       }
 
-      let shown: HTMLIFrameElement | undefined
-      let covered = true
       if (options.panel !== false) {
         const savedPosition = load(positionKey)
         let position: Position = isPosition(savedPosition)
@@ -449,6 +430,7 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
         })
         const frame = document.createElement("iframe")
         frame.setAttribute("data-effect-ui-devtools", "")
+        frame.setAttribute("popover", "manual")
         frame.title = "Effect UI inspector"
         frame.setAttribute(
           "style",
@@ -461,7 +443,6 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           "<!doctype html><html><head><meta charset=\"utf-8\"><style>" +
           styles +
           "</style></head><body><div id=\"root\"></div></body></html>"
-        shown = frame
         yield* Effect.addFinalizer(() => Effect.sync(() => frame.remove()))
         yield* Effect.callback<void>((resume) => {
           frame.addEventListener("load", () => resume(Effect.void), {
@@ -469,24 +450,28 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           })
           document.body.appendChild(frame)
         })
-        const opened = (event: Event) => {
-          if (
-            event.target !== frame && event.target !== highlight.box &&
-            (event as ToggleEvent).newState === "open"
-          ) {
-            covered = true
-          }
-        }
-        document.addEventListener("beforetoggle", opened, true)
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() =>
-            document.removeEventListener("beforetoggle", opened, true)
-          )
-        )
         const inner = frame.contentDocument!
         const container = inner.getElementById("root")!
 
         const root = inner.documentElement
+        raise(frame)
+        // Wait until opening finishes, and ignore inspector elements to avoid a raise loop between inspectors.
+        const opened = (event: Event) => {
+          if (
+            !(event.target as Element).matches(
+              ":popover-open:not([data-effect-ui-devtools],[data-effect-ui-devtools-highlight])"
+            ) || !frame.isConnected
+          ) return
+          // Flush layout before raising the frame or Chromium can leave parts of the panel unclickable.
+          root.getBoundingClientRect()
+          raise(frame)
+        }
+        document.addEventListener("toggle", opened, true)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() =>
+            document.removeEventListener("toggle", opened, true)
+          )
+        )
         const place = (next: Position) => {
           position = next
           frame.style.top = next.startsWith("Top") ? "12px" : "auto"
