@@ -219,12 +219,13 @@ export const make = (options: Options): {
   const wrapDefaultsOf = (n: NativeNode) =>
     n.outer === undefined ? undefined : wrapOf(n.outer).props
   const setNative = (n: NativeNode, name: string, value: unknown) => {
-    // A wrapper holds the outer props of the node it wraps.
-    const outer = n.outer
-    if (outer !== undefined && wrapOf(outer).outer.test(name)) n = outer
     // Kind defaults are already processed for Fabric, including colours.
     if (value === undefined) value = defaultsOf(n)?.[name]
     else if (isColor.test(name)) value = color(value)
+    // A wrapper holds the outer props of the node it wraps, with that node's
+    // defaults rather than its own.
+    const outer = n.outer
+    if (outer !== undefined && wrapOf(outer).outer.test(name)) n = outer
     put(n, name, value)
   }
   const put = (n: NativeNode, name: string, value: unknown) => {

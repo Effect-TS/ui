@@ -10,7 +10,8 @@ const Message = UiSchema.TaggedEnum({
   Pulled: {},
   Loaded: {},
   Rekeyed: {},
-  Toggled: {}
+  Toggled: {},
+  Moved: {}
 })
 
 const Feed = Native.component({
@@ -19,22 +20,35 @@ const Feed = Native.component({
     pulls: Schema.Number,
     loading: Schema.Boolean,
     key: Schema.String,
-    refreshable: Schema.Boolean
+    refreshable: Schema.Boolean,
+    relative: Schema.Boolean
   }),
   message: Message
 }).make({
-  init: () => ({ pulls: 0, loading: false, key: "a", refreshable: true }),
+  init: () => ({
+    pulls: 0,
+    loading: false,
+    key: "a",
+    refreshable: true,
+    relative: false
+  }),
   update: {
     // Only the first pull starts loading.
     Pulled: ($) =>
       $.evolve({ pulls: (pulls) => pulls + 1, loading: $.model.pulls === 0 }),
     Loaded: ($) => $.evolve({ loading: false }),
     Rekeyed: ($) => $.evolve({ key: () => "b" }),
-    Toggled: ($) => $.evolve({ refreshable: (on) => !on })
+    Toggled: ($) => $.evolve({ refreshable: (on) => !on }),
+    Moved: ($) => $.evolve({ relative: (on) => !on })
   },
   view: (h, model) =>
     h.view.children(
-      h.scroll.style({ flex: 1, margin: 4, backgroundColor: "white" })
+      h.scroll.style({
+        flex: 1,
+        margin: 4,
+        backgroundColor: "white",
+        position: model.relative ? "relative" : undefined
+      })
         .prop("nestedScrollEnabled", false).children(
           model.refreshable &&
             RefreshControl(h)
@@ -75,6 +89,14 @@ describe("RefreshControl", () => {
       flexGrow: 1,
       flexShrink: 1
     })
+
+    // Clearing a forwarded prop drops it from the control, as at mount.
+    root.send(Message.Moved())
+    await settle()
+    assert.strictEqual(control().props.position, "relative")
+    root.send(Message.Moved())
+    await settle()
+    assert.isFalse("position" in control().props)
 
     // Native shows the indicator when the pull starts, so taking it sends
     // nothing; stopping it, or rejecting a pull, tells native.
