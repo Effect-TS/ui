@@ -184,7 +184,13 @@ export const share: {
   ): Kernel.Instance => {
     const owning: sharedRun.Owning = {
       value: undefined,
-      readers: new Readers(),
+      readers: new Readers(() => {
+        owning.value = registry.get(atom)
+        return registry.subscribe(
+          atom,
+          () => follow(tree)(() => sharedRun.sync(owner, undefined, undefined))
+        )
+      }),
       seq: undefined,
       round: false,
       collected: undefined,
@@ -200,24 +206,15 @@ export const share: {
         definition: { name, shares: () => registry.get(atom) }
       }
     } as unknown as Kernel.Instance
-    let close: (() => void) | undefined
-    ;(owning.readers as Readers).used = (used) => {
-      if (!used) return close!()
-      owning.value = registry.get(atom)
-      close = registry.subscribe(
-        atom,
-        () => follow(tree)(() => sharedRun.sync(owner, undefined, undefined))
-      )
-    }
     return owner
   }
-  const key = {
+  const key: Component.SharedKey.Any & Record<string, unknown> = {
     name,
     sharesSchema: options.schema,
     receives: Schema.Never,
     atom,
     refresh: () => Refresh.make(),
-    "~owner": (reader: Kernel.Instance) => {
+    "~owner": (reader) => {
       // The services the reader's Commands run with. Until a Layer above it is ready, it reads through the
       // ones above that, and again once the Layer is ready, or once its own keyed Layer is replaced.
       if (!swapping.has(reader)) {
@@ -263,15 +260,15 @@ export const share: {
       }
       return owner
     }
-  } satisfies Component.SharedKey.Any & Record<string, unknown>
+  }
   if (Atom.isWritable(atom)) {
     // Its args are logged structurally: `schema` encodes what the Atom reads, which it may not take.
-    const Set = write(
+    const SetAtom = write(
       name + ".set",
       { value: Schema.Any },
       (registry, { value }) => registry.set(atom, value)
     )
-    ;(key as any).set = (value: unknown) => Set.make({ value })
+    key.set = (value: unknown) => SetAtom.make({ value })
   }
   return key
 }
@@ -279,16 +276,21 @@ export const share: {
 // Readers that rebind when their own keyed Layer is replaced.
 const swapping = new WeakSet<Kernel.Instance>()
 
-// An owner's readers, telling it when the first one arrives and the last one leaves.
-class Readers extends globalThis.Set<Kernel.Instance> {
-  declare used: (used: boolean) => void
+// An owner's readers, which keep it subscribed to the Atom while there are any.
+class Readers extends Set<Kernel.Instance> {
+  readonly open: () => () => void
+  close: (() => void) | undefined
+  constructor(open: () => () => void) {
+    super()
+    this.open = open
+  }
   override add(reader: Kernel.Instance): this {
-    if (this.size === 0) this.used(true)
+    if (this.size === 0) this.close = this.open()
     return super.add(reader)
   }
   override delete(reader: Kernel.Instance): boolean {
     const had = super.delete(reader)
-    if (had && this.size === 0) this.used(false)
+    if (had && this.size === 0) this.close!()
     return had
   }
 }
