@@ -566,7 +566,8 @@ Every function of the component can read the results, by query name:
 `subscriptions`, whose `$` holds `model`, `props` and `queries`. Give an entry
 an `onChange` only when `update` has to react to a new result, such as
 moving focus once a query fails. It returns a message, which `update` gets
-after the result is written.
+after the result is written, or `undefined` to send none, as an `onChange`
+that reacts only to a Failure does for a Success.
 
 When an enabled `query` entry's args change, it keeps the last Success
 with `waiting: true` until the new args have a result, including during
@@ -690,7 +691,8 @@ value. An owner with no parts of its own can omit `parts` in `make`; its
 three options. `optional: true` lets the reader work with no owner above it,
 where the value reads as `undefined`. `report` is what the reader tells an
 owner whose `shares` has `collects`. `onChange` is the reader's message when
-the shared value changes, for an `update` that must act on the change. To
+the shared value changes, for an `update` that must act on the change, or
+`undefined` for none. To
 read the value, `update` has `$.reads`, so a reader doesn't copy it into its
 Model.
 

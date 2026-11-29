@@ -375,7 +375,8 @@ export interface PropsChanged extends InstanceBase {
  * **Details**
  *
  * A query with `onChange` logs this entry before the `Update` of the
- * message it returns, whose source points at it.
+ * message it returns, whose source points at it. An `onChange` that
+ * returns `undefined` logs no `Update`.
  *
  * @stability experimental
  * @category models

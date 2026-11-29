@@ -951,7 +951,7 @@ const writeResult = (
     entry.name,
     changes
   )
-  return message === undefined ? out : dispatch(out, message.value)
+  return message === undefined ? out : dispatch(out, message)
 }
 
 /** The result a load step writes, from the query's last Success at its current args. */
