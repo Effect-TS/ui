@@ -2,4 +2,4 @@
 "@effect/ui-native": patch
 ---
 
-Fix clearing an Android scroll view's `position` making its `RefreshControl` wrapper `absolute`: props a wrapper takes now fall back to the wrapped view's defaults.
+Fix clearing an Android scroll view's `position` so its `RefreshControl` wrapper stays in normal flex layout instead of becoming `absolute`. Forwarded props now use the wrapped view's defaults.

@@ -222,8 +222,7 @@ export const make = (options: Options): {
     // Kind defaults are already processed for Fabric, including colours.
     if (value === undefined) value = defaultsOf(n)?.[name]
     else if (isColor.test(name)) value = color(value)
-    // A wrapper holds the outer props of the node it wraps, with that node's
-    // defaults rather than its own.
+    // Forward outer props using the wrapped node's defaults, not the wrapper's.
     const outer = n.outer
     if (outer !== undefined && wrapOf(outer).outer.test(name)) n = outer
     put(n, name, value)

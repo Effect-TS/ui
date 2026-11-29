@@ -89,7 +89,6 @@ describe("RefreshControl", () => {
     assert.strictEqual(control().props.position, "relative")
     root.send(Message.Loaded())
     await settle()
-    // Clearing a forwarded prop drops it, as at mount.
     assert.isFalse("position" in control().props)
     fabric.emit(control(), "topRefresh", {})
     await new Promise((resolve) => setTimeout(resolve, 10))
