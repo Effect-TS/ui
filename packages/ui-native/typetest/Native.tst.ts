@@ -40,7 +40,7 @@ describe("Native.Element", () => {
       boxShadow: [{ offsetX: 0, offsetY: 2, color: Css.color("red") }]
     })
     expect(h.view.style).type.not.toBeCallableWith({
-      backgroundColor: Css.color("red")
+      backgroundColor: Css.color("red") ?? undefined
     })
     expect(h.view.style).type.not.toBeCallableWith({
       transform: "rotate(45deg)"

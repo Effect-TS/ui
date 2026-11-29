@@ -7,9 +7,9 @@
  * plain colours, into `Native` style values. Only helpers you use are bundled.
  * They target React Native 0.88.1's default `enableNativeCSSParsing: false`;
  * enabling the flag changes how native reads filter drop shadows and gradients.
- * Helpers that return a list give `[]` for an invalid value, including a
- * colour React Native can't parse such as `oklch()`, as a browser drops an
- * invalid declaration.
+ * `boxShadow`, `filter` and `backgroundImage` give `[]` for an invalid
+ * value, including a colour React Native can't parse such as `oklch()`, as a
+ * browser drops an invalid declaration.
  *
  * @example
  * ```ts
