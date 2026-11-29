@@ -650,7 +650,6 @@ const TrackDialog = Mount.makeStream(
         ? active
         : null
       const visited: Array<HTMLElement> = []
-      // Focus moves inside, other than the browser's handoff as the popup shows.
       let moves = 0
       let handoff = false
       let added = new WeakSet<Node>()
@@ -835,14 +834,15 @@ const TrackDialog = Mount.makeStream(
         send(DialogMessage.PressedOutside({ pointerType: pointerType ?? "" }))
       }
 
-      // `focus`, not `focusin`: a redirect in its handler skips the first
-      // element's `focusin`.
+      // A redirect in a `focus` handler can prevent the original element's
+      // `focusin`, so count moves during `focus` instead.
       const onFocus = (event: FocusEvent) => {
         if (!showsIn(node, event.target as Node | null)) return
         if (handoff) handoff = false
         else moves++
       }
-      // The browser's handoff runs as the popover shows, before a microtask.
+      // Ignore the browser's initial focus handoff, which runs synchronously
+      // as the popover shows. Later focus moves still count.
       const onBeforeToggle = (event: ToggleEvent) => {
         if (event.newState !== "open") return
         handoff = true
@@ -883,7 +883,6 @@ const TrackDialog = Mount.makeStream(
       }
       const observer = new MutationObserver(recover)
 
-      // Focus moved into the popup after `since` stays.
       const opening = (from: Element | null, since = moves) =>
         frame(() => {
           const moved = moves > since && showsIn(popup(), focusedNow())
@@ -998,7 +997,7 @@ const TrackDialog = Mount.makeStream(
         if (showed || signal.aborted) return
         showed = true
         raiseAboveShown(node, signal)
-        // Moves since the mount began count.
+        // Include focus moves made during mounting, before this call.
         opening(active, 0)
       }
 

@@ -1112,9 +1112,6 @@ describe("Dialog in a document", { concurrent: false }, () => {
       const shadow = host.attachShadow({ mode: "open" })
       const projected = host.appendChild(document.createElement("input"))
       projected.slot = "field"
-      // As the browser focuses `first`, the app shows a slotted field and
-      // focuses it. Chromium then fires no `focusin` for `first`, though
-      // happy-dom does.
       let redirected: Element | undefined
       const redirect = (event: FocusEvent) => {
         const target = event.target as Element
@@ -1125,6 +1122,8 @@ describe("Dialog in a document", { concurrent: false }, () => {
         target.after(slot)
         projected.focus()
       }
+      // Chromium skips `first`'s `focusin` after the redirect; happy-dom
+      // still dispatches it, so suppress it to match the browser.
       const drop = (event: FocusEvent) => {
         if (event.target === redirected) event.stopImmediatePropagation()
       }

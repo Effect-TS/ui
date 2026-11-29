@@ -2,4 +2,4 @@
 "@effect/ui-kit": patch
 ---
 
-`Dialog` and `Drawer` no longer move focus to their first field when the user or the app moves focus inside the popup before the opening frame runs.
+`Dialog` and `Drawer` preserve focus on a field the user or app chooses while the popup opens, instead of moving focus to the first field.

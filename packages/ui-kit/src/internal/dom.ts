@@ -64,7 +64,7 @@ export const listenTrees = <K extends keyof DocumentEventMap>(
   })
 }
 
-// Whether `target` is in `root`, or in an element a slot in `root` shows.
+// Slotted content belongs to another tree, so `root.contains` can miss it.
 export const showsIn = (root: Element, target: Node | null): boolean =>
   target !== null && (root.contains(target) ||
     Array.from(root.querySelectorAll("slot")).some((slot) =>
