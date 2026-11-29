@@ -1066,7 +1066,15 @@ export const wireVersion = 1
  * @category Wire
  * @since 0.1.0
  */
-export type WireHost = "browser" | "server" | "terminal" | "test"
+export type WireHost = typeof WireHost.Type
+
+const WireHost = Schema.Literals([
+  "browser",
+  "native",
+  "server",
+  "terminal",
+  "test"
+])
 
 const BaseWire = {
   seq: Schema.Number,
@@ -1177,7 +1185,7 @@ const RunWire = {
 export const Wire = Schema.Union([
   Schema.TaggedStruct("Hello", {
     version: Schema.Number,
-    host: Schema.Literals(["browser", "server", "terminal", "test"])
+    host: WireHost
   }),
   Schema.TaggedStruct("SessionStarted", { ...BaseWire, app: Schema.String }),
   Schema.TaggedStruct("FetchStarted", {

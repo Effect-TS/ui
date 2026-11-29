@@ -567,6 +567,35 @@ describe("DevToolsServer", { concurrent: false }, () => {
   )
 
   it.live(
+    "keeps the host a native app's socket reports",
+    () =>
+      Effect.gen(function*() {
+        const { agent, url } = yield* serve()
+        const page = yield* Layer.build(
+          MessageLog.socket(url.replace("http", "ws") + "/log", {
+            host: "native"
+          }).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
+        )
+        Context.get(page, MessageLog.MessageLog).record({
+          _tag: "SessionStarted",
+          seq: 0,
+          at: 0,
+          session: "s",
+          app: "App"
+        })
+        const [session] = yield* agent.call<ReadonlyArray<any>>(
+          "list_sessions"
+        ).pipe(
+          Effect.filterOrFail(([session]) => session !== undefined),
+          Effect.retry(Schedule.spaced("10 millis")),
+          Effect.timeout("5 seconds")
+        )
+        assert.strictEqual(session.host, "native")
+      }).pipe(Effect.scoped),
+    30_000
+  )
+
+  it.live(
     "keeps a stopped instance's query results and unmount, for its state and a late viewer",
     () =>
       Effect.gen(function*() {
