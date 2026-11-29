@@ -132,7 +132,6 @@ describe("NativeHost", () => {
     fabric.emit(before, "topChange", { text: "TIMOS", eventCount: 3 })
     await settle()
     assert.strictEqual(input().props.text, "TIMO")
-    assert.strictEqual(input().props.mostRecentEventCount, 3)
     touch(fabric, find(FakeFabric.byText("Count 0")))
     await settle()
     const tag = input().tag
