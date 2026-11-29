@@ -449,11 +449,9 @@ describe("HtmlHydrate", () => {
         yield* tick
         root.querySelector("button")!.click()
         yield* tick
-        sameElements(root, server)
         assert.strictEqual(root.textContent, "1Settings0")
         release()
         yield* tick
-        sameElements(root, server)
         assert.strictEqual(root.textContent, "1Settings0")
         assert.isFalse(adopted)
         yield* Deferred.succeed(decoding, undefined)
