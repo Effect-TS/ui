@@ -261,9 +261,9 @@ describe("Route", () => {
     assert.strictEqual(routes.print(routes.Home()), "/")
     assert.strictEqual(
       routes.print(
-        routes.Person({ params: { id: 2 }, search: { tab: "x y" } })
+        routes.Person({ params: { id: 2 }, search: { tab: "x y+z~" } })
       ),
-      "/people/2?tab=x%20y"
+      "/people/2?tab=x+y%2Bz%7E"
     )
     assert.strictEqual(
       routes.print(routes.Search({ search: { q: "a&b", page: 3 } })),
@@ -276,7 +276,7 @@ describe("Route", () => {
     for (
       const url of [
         "/",
-        "/people/2?tab=x%20y",
+        "/people/2?tab=x+y%2Bz%7E",
         "/search?q=a%26b&page=3",
         "/files/a/b%20c"
       ]
