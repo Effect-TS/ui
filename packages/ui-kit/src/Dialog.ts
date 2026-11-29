@@ -271,6 +271,7 @@ import {
 } from "./internal/interaction.ts"
 import {
   type Claim,
+  handingOff,
   handOff,
   join,
   type Layer,
@@ -831,9 +832,18 @@ const TrackDialog = Mount.makeStream(
         send(DialogMessage.PressedOutside({ pointerType: pointerType ?? "" }))
       }
 
+      // Focus moved inside by the page or the user, not by the kit or by the
+      // browser's autofocus as the popover shows, stays where it went.
+      let moved = false
+      let showing = false
+      const onShow = () => {
+        showing = true
+        queueMicrotask(() => (showing = false))
+      }
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
         focusInside = target !== null && node.contains(target)
+        moved = focusInside && !showing && !handingOff()
         if (focusInside) lastFocused = target as HTMLElement
         else if (isHTMLElement(target) && visited.push(target) > 20) {
           visited.shift()
@@ -866,9 +876,13 @@ const TrackDialog = Mount.makeStream(
       }
       const observer = new MutationObserver(recover)
 
-      const opening = (from: Element | null) =>
+      const opening = (from: Element | null) => {
+        moved = false
         frame(() => {
-          if (current.open && topmost("focus")) focusFirst(from)
+          if (
+            current.open && topmost("focus") &&
+            !(moved && node.contains(focusedNow()))
+          ) focusFirst(from)
           const focused = focusedNow()
           focusInside = node.contains(focused)
           if (focusInside) lastFocused = focused as HTMLElement
@@ -876,6 +890,7 @@ const TrackDialog = Mount.makeStream(
             frame(() => send(DialogMessage.RenderedFirstFrame()))
           }
         })
+      }
 
       const parentsOf = () =>
         stack.layers.filter((other) => other.node.contains(node))
@@ -992,6 +1007,7 @@ const TrackDialog = Mount.makeStream(
           listenTrees(node, "pointercancel", onPointerEnd, captured)
           listenTrees(node, "click", onClick, captured)
           listenTrees(node, "focusin", onFocusIn, captured)
+          node.addEventListener("beforetoggle", onShow, { signal })
           node.addEventListener("focusout", onFocusOut, { signal })
           if (document.body !== null) {
             page.observe(document.body, { subtree: true, childList: true })
