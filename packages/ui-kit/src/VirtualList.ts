@@ -444,7 +444,7 @@ const TrackVirtualList = Mount.makeStream(
         let glided = 0
         // The dataset the list last synced, as a new one is placed, not glided to.
         let epoch = initial.epoch
-        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")
+        let reduced: MediaQueryList | undefined
         const observed = new Set<Element>()
         const watched = new Set<Element>()
 
@@ -579,12 +579,13 @@ const TrackVirtualList = Mount.makeStream(
         const report = (scrolled: VirtualListScrollTo | null) => {
           if (hidden()) return
           const next = metrics()
-          const { height, length } = next
+          const { height, length, offset } = next
           // A glide is reported as the end it heads to, which is what's rendered.
-          const lag = glide === 0 ? 0 : toEnd()
-          const start = next.offset + lag
+          const start = glide === 0 ? offset : length - height
           const atStart = start <= Virtualizer.edgeThreshold
-          atEnd = toEnd() - lag <= (args.threshold ?? Virtualizer.edgeThreshold)
+          atEnd = glide !== 0 ||
+            length - offset - height <=
+              (args.threshold ?? Virtualizer.edgeThreshold)
           const overflowing = viewport !== null &&
             (viewport.scrollHeight > viewport.clientHeight ||
               viewport.scrollWidth > viewport.clientWidth)
@@ -778,7 +779,6 @@ const TrackVirtualList = Mount.makeStream(
         const step = (now: number) => {
           glide = 0
           const delta = toEnd()
-          if (delta < 0.5) return
           const by = Math.max(
             1,
             delta * (1 - Math.exp((glided - now) / glideTime))
@@ -792,12 +792,17 @@ const TrackVirtualList = Mount.makeStream(
         // Keeps the end in view. A glide starts no further back than the
         // first rendered row, so it never shows the space of unrendered ones.
         const follow = () => {
-          if (args.head === null || reduced?.matches || args.epoch !== epoch) {
+          if (args.head !== null) {
+            reduced ??= window.matchMedia?.("(prefers-reduced-motion: reduce)")
+          }
+          if (args.head === null || args.epoch !== epoch || reduced?.matches) {
             return scrollBy(toEnd())
           }
           keepAnchor()
           const delta = toEnd()
-          const head = itemsOf().find((item) => refOf(item).index === args.head)
+          const head = itemsOf().find((item) =>
+            item.getAttribute("data-index") === String(args.head)
+          )
           const lag = head === undefined
             ? 0
             : Math.min(delta, box().top + delta - placedAt(head).top)
@@ -881,7 +886,7 @@ const TrackVirtualList = Mount.makeStream(
             capture()
             report(request.scrollTo)
           } else {
-            if (pinned !== null) go(pinned, true)
+            if (pinned !== null) go(pinned, follow)
             else if (args.threshold !== null && atEnd) follow()
             else keepAnchor()
             capture()
@@ -891,10 +896,10 @@ const TrackVirtualList = Mount.makeStream(
           measure()
         }
 
-        // `again` re-applies a request, which follows the end as it moves.
+        // A request re-applied after the first time follows the end with `end`.
         const go = (
           { index, offset, scrollTo }: Virtualizer.ScrollRequest,
-          again = false
+          end = () => scrollBy(toEnd())
         ) => {
           const view = box()
           if (index !== null) {
@@ -916,8 +921,7 @@ const TrackVirtualList = Mount.makeStream(
               ) - view.top
             )
           } else if (offset !== null) scrollBy(origin() + offset - view.top)
-          else if (again) follow()
-          else scrollBy(toEnd())
+          else end()
         }
 
         const take = (element: HTMLElement) => {
