@@ -131,14 +131,17 @@ export interface ColorStopInput {
 
 /**
  * Converts a colour for a field that takes a `Native.ProcessedColor`, such
- * as the `color` of a `Native.BoxShadow`. The colour must be valid.
+ * as the `color` of a `Native.BoxShadow`. Returns `undefined` for a colour
+ * React Native can't parse, such as `oklch()` or `color-mix()`, and `null`
+ * for a native colour it can't process.
  *
  * @stability experimental
  * @category constructors
  * @since 0.1.0
  */
-export const color: (color: Native.Color) => Native.ProcessedColor =
-  processColor
+export const color: (
+  color: Native.Color
+) => Native.ProcessedColor | null | undefined = processColor
 
 /**
  * Parses a CSS `transform`, such as `"translateX(10px) rotate(45deg)"`.
@@ -164,6 +167,8 @@ export const transformOrigin: (
 
 /**
  * Parses a CSS `box-shadow`, or converts React Native's object form.
+ * An invalid value, including a colour React Native can't parse such as
+ * `oklch()`, gives `[]`, as a browser drops an invalid declaration.
  *
  * @stability experimental
  * @category constructors
@@ -175,7 +180,9 @@ export const boxShadow: (
 
 /**
  * Parses a CSS `filter`, such as `"blur(4px) drop-shadow(0 2px 4px #000)"`,
- * or converts React Native's object form.
+ * or converts React Native's object form. An invalid value, including a
+ * colour React Native can't parse such as `oklch()`, gives `[]`, as a
+ * browser drops an invalid declaration.
  *
  * @stability experimental
  * @category constructors
@@ -187,7 +194,9 @@ export const filter: (
 
 /**
  * Parses CSS `linear-gradient(...)` and `radial-gradient(...)` images, or
- * converts React Native's object form.
+ * converts React Native's object form. An invalid value, including a colour
+ * React Native can't parse such as `oklch()`, gives `[]`, as a browser
+ * drops an invalid declaration.
  *
  * @stability experimental
  * @category constructors
