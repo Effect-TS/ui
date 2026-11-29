@@ -41,12 +41,12 @@
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import type * as Atom from "effect/reactivity/Atom"
+import * as Atom from "effect/reactivity/Atom"
 import * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import * as Schema from "effect/Schema"
 import * as Command from "./Command.ts"
 import type * as Component from "./Component.ts"
-import { follow, servicesOf } from "./internal/fork.ts"
+import { follow } from "./internal/fork.ts"
 import * as Kernel from "./internal/kernel.ts"
 import { noop } from "./internal/noop.ts"
 import * as sharedRun from "./internal/sharedRun.ts"
@@ -111,16 +111,21 @@ export interface Writable<in out Name extends string, in out R, in out W>
  *
  * `name` names the owner in the log, in `Story`'s `shared` step and in
  * the Commands: `${name}.set` and `${name}.refresh`, each logged with its
- * args and silent. `schema` encodes the value in a reader's `Update` and the
- * `set` args on the Wire. Without it they are encoded as
+ * args and silent. On the Wire, `schema` encodes the value in a reader's
+ * `Update`. Without one, and always for the `set` args, since an Atom can
+ * take a different type from the one it reads, values are encoded as
  * `MessageLog.structural` does.
  *
  * Sharing doesn't place the Atom in the tree: there is no owner above the
  * reader. A reader takes the value from the `AtomRegistry` in its own services, and
  * `set` writes the registry of the component that issued it, so two
- * subtrees given different registries keep apart. Provide the registry above
- * the reader's own `Component.provide`: a reader whose own Layer provides it
- * fails. The Atom is mounted in the registry from the first reader until the
+ * subtrees given different registries keep apart. While a Layer above the
+ * reader is still building, the reader reads through the services above that
+ * Layer, and moves to the Layer's registry once it is ready, as a kept-alive
+ * reader drawn under another owner does: re-rendered, with no `onChange`. A
+ * Command it issues meanwhile waits for the Layer. A reader that finds no
+ * registry in a ready Layer fails, even when one still building would
+ * provide it. The Atom is mounted in the registry from the first reader until the
  * last one unmounts, so an Atom without `Atom.keepAlive` or an idle TTL resets
  * then.
  *
@@ -163,11 +168,6 @@ export const share: {
         AtomRegistry.AtomRegistry,
         (registry) => (f(registry, args), noop)
       ) as any)
-  const Set = write(
-    name + ".set",
-    { value: options.schema ?? Schema.Any },
-    (registry, { value }) => registry.set(atom as Atom.Writable<any>, value)
-  )
   const Refresh = write(
     name + ".refresh",
     {},
@@ -210,16 +210,26 @@ export const share: {
     }
     return owner
   }
-  return {
+  const key = {
     name,
     sharesSchema: options.schema,
     receives: Schema.Never,
     atom,
-    set: (value: unknown) => Set.make({ value }),
     refresh: () => Refresh.make(),
     "~owner": (reader: Kernel.Instance) => {
+      // The services the reader's Commands run with. Until a Layer above it is ready, it reads through the
+      // ones above that, and again once the Layer is ready.
+      let env = reader.env
+      let pending = false
+      while (env.ctx === undefined) {
+        if (env.cause === undefined && !pending) {
+          pending = true
+          env.waiting.push(() => sharedRun.rebind(reader))
+        }
+        env = env.parent!
+      }
       const registry = Context.getOrUndefined(
-        servicesOf(reader.env),
+        env.ctx,
         AtomRegistry.AtomRegistry
       )
       if (registry === undefined) {
@@ -229,7 +239,8 @@ export const share: {
           Cause.die(
             new Error(
               reader.path + " reads " + name +
-                ", and no AtomRegistry is provided above it"
+                ", and no AtomRegistry is provided above it" +
+                (pending ? " by a Layer that is ready" : "")
             )
           )
         )
@@ -246,6 +257,16 @@ export const share: {
       return owner
     }
   } satisfies Component.SharedKey.Any & Record<string, unknown>
+  if (Atom.isWritable(atom)) {
+    // Its args are logged structurally: `schema` encodes what the Atom reads, which it may not take.
+    const Set = write(
+      name + ".set",
+      { value: Schema.Any },
+      (registry, { value }) => registry.set(atom, value)
+    )
+    ;(key as any).set = (value: unknown) => Set.make({ value })
+  }
+  return key
 }
 
 // An owner's readers, telling it when the first one arrives and the last one leaves.

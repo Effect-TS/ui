@@ -165,6 +165,15 @@ const bindAll = (inst: Inst): boolean => {
   return true
 }
 
+/**
+ * Binds a reader to its owners again, as the services it found one through settle.
+ *
+ * @internal
+ */
+export const rebind = (inst: Inst): void => {
+  if (!inst.closed && bindAll(inst)) report(inst)
+}
+
 /** @internal */
 export const first = (inst: Inst): void => {
   const definition = definitionOf(inst)
@@ -172,7 +181,7 @@ export const first = (inst: Inst): void => {
   if (reads.length > 0) {
     const reading: Reading = { owners: new Map(), seen: new Map() }
     inst.reading = reading
-    if (!bindAll(inst)) return
+    if (!bindAll(inst)) return leave(inst)
     sharedOf(inst.tree).readers.add(inst)
     inst.look = (owner) =>
       (reading.owners.get(keyOf(owner))?.owning as Owning | undefined)?.value

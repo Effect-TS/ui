@@ -483,7 +483,7 @@ export interface SharedKey<
     readonly _R: Types.Invariant<R>
   }
   readonly name: Name
-  readonly sharesSchema: Schema.Codec<V, any>
+  readonly sharesSchema: Schema.Codec<V, any> | undefined
   readonly receives: Schema.Codec<Rcv, any>
 }
 
