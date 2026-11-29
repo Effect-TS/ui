@@ -117,10 +117,7 @@ const Box = Native.component({
         Animation.named(boxName = h.id("box")),
         Animation.style({
           opacity: model.follow
-            ? Animation.interpolate(Animation.scroll("list", "y"), [0, 80], [
-              1,
-              0
-            ])
+            ? Animation.add(Animation.scroll("l", "y"), 1)
             : 1
         })
       ),
@@ -403,7 +400,6 @@ describe("Animation", { concurrent: false }, () => {
     // As with the driver, a transition makes the values the targets, so the
     // render of its end, still at 1, moves back and reports that end too.
     Animation.set(boxName, { opacity: 0.5 }, Animation.immediate)
-    await settle()
     await settle()
     assert.include(printed(), "ended 3")
     assert.strictEqual(opacity(), 1)
