@@ -1868,6 +1868,14 @@ const build = (
       )
     }
 
+    // A `replaceState` outside the Router fires no event, so adopt the entry's hash. Not while a
+    // queued replace is newer than the entry, or while a reverted pop is still on another one.
+    const syncHash = () => {
+      if (queued !== undefined || reverting > 0) return
+      const hash = split(history.current().url)[1]
+      if (hash !== current.hash) current = { ...current, hash }
+    }
+
     const navigate = (
       href: string,
       replace: boolean,
@@ -1881,6 +1889,7 @@ const build = (
         history.load(href)
         return "navigated"
       }
+      syncHash()
       const route = found.value.route
       const printed = canonical(routes, found.value, url)
       // A route equal to the current one, by tag and printed route, keeps the URL with its undeclared
@@ -1931,6 +1940,7 @@ const build = (
       if (
         at._tag !== held._tag || routes.printPath(at) !== routes.printPath(held)
       ) return "stale"
+      syncHash()
       const union = routes as Route.AnyUnion & UnionInternals
       const declared = new Set(Object.keys(union.routes[at._tag]?.search ?? {}))
       const search: Record<string, unknown> = {

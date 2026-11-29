@@ -1112,6 +1112,27 @@ describe("BrowserRouter", { concurrent: false }, () => {
         ).toBe("ab")
       }).pipe(Effect.scoped))
 
+    it.effect("keeps a #hash cleared outside the Router in the entries it writes", () =>
+      Effect.gen(function*() {
+        window.history.replaceState(null, "", "/list#token")
+        const context = yield* Layer.build(
+          BrowserRouter.layer({ routes: ListRoute })
+        )
+        const router = Context.get(context, Router.Router)
+        // `replaceState` fires no event, so the Router isn't told.
+        const clear = () =>
+          window.history.replaceState(window.history.state, "", url())
+        clear()
+        yield* router.patchSearch(ListOnly.List(), { q: "a" })
+        expect(url() + window.location.hash).toBe("/list?q=a")
+        yield* router.navigate("/list?q=a#token")
+        clear()
+        yield* router.navigate("/other")
+        window.history.back()
+        yield* tick
+        expect(url() + window.location.hash).toBe("/list?q=a")
+      }).pipe(Effect.scoped))
+
     it.effect("a link to its own page's search is loud", () =>
       Effect.gen(function*() {
         const { app } = yield* startList("/list")
