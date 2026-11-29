@@ -127,6 +127,19 @@ const triggers = Effect.map(
 )
 
 describe("Query", () => {
+  it("makeSignal's set throws a listener's error to its caller, and the next set still delivers", () => {
+    const signal = Query.makeSignal(true)
+    const failure = new Error("listener failed")
+    const seen: Array<boolean> = []
+    signal.subscribe((value) => {
+      if (!value) throw failure
+    })
+    signal.subscribe((value) => seen.push(value))
+    assert.throws(() => signal.set(false), "listener failed")
+    signal.set(true)
+    assert.deepStrictEqual(seen, [true])
+  })
+
   it.effect("only the zero-to-one watcher transition fetches, and watchers share the fetch", () => {
     const { GetUser, db, provide } = makeUsers({ staleTime: "30 seconds" })
     return Effect.gen(function*() {

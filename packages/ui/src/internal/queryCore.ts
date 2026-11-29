@@ -194,15 +194,19 @@ interface Source {
  * A signal that listens to `names` on `source` only while subscribed, reading
  * each event with `read`; unsubscribed, `get` calls `read()`. A change made
  * while one is delivered waits its turn, so every listener hears each in order.
- * A listener's throw is reported, as a DOM listener's is, so the rest still
- * hear.
+ * A listener's throw goes to `report`: the default reports it in a microtask,
+ * as a DOM listener's is, so the rest still hear.
  *
  * @internal
  */
 export const makeSourceSignal = (
   source: Source | null,
   names: ReadonlyArray<string>,
-  read: (event?: Event) => boolean
+  read: (event?: Event) => boolean,
+  report: (error: unknown) => void = (error) =>
+    queueMicrotask(() => {
+      throw error
+    })
 ): Query.Signal => {
   const listeners = new Set<Subscriber>()
   let current = true
@@ -215,19 +219,20 @@ export const makeSourceSignal = (
     const change = [value, Array.from(listeners)] as const
     if (queue !== undefined) return void queue.push(change)
     queue = [change]
-    for (const [next, subscribed] of queue) {
-      for (const sub of subscribed) {
-        if (!listeners.has(sub)) continue
-        try {
-          sub.listener(next)
-        } catch (error) {
-          queueMicrotask(() => {
-            throw error
-          })
+    try {
+      for (const [next, subscribed] of queue) {
+        for (const sub of subscribed) {
+          if (!listeners.has(sub)) continue
+          try {
+            sub.listener(next)
+          } catch (error) {
+            report(error)
+          }
         }
       }
+    } finally {
+      queue = undefined
     }
-    queue = undefined
   }
   return {
     get: () => listeners.size === 0 ? read() : current,
@@ -247,7 +252,7 @@ export const makeSourceSignal = (
 }
 
 /**
- * A settable signal, for tests.
+ * A settable signal, for tests. A listener's throw propagates out of `set`.
  *
  * @internal
  */
@@ -260,7 +265,10 @@ export const makeSignal = (initial = true): SettableSignal => {
       removeEventListener: () => on = undefined
     },
     ["set"],
-    () => value
+    () => value,
+    (error) => {
+      throw error
+    }
   )
   return {
     ...signal,
