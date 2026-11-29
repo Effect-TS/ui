@@ -255,9 +255,11 @@ import {
   flag,
   idOf,
   noSelect,
+  ownStyle,
   withStyle,
   withTokens
 } from "./internal/attributes.ts"
+import { blockers } from "./internal/blocker.ts"
 import {
   byAttribute,
   focusable,
@@ -530,14 +532,9 @@ const dismiss = (
     DialogEvents.RequestedClose({ reason })
   )
 
-// Below the portal's other children, so an unstyled popup laid out in it
+// Beneath the portal's other children, so an unstyled popup laid out in it
 // stays pressable, and above the page.
-const blocker = new Html.Element<never>("div").attrs({
-  role: "presentation",
-  style: "position:fixed;inset:0;z-index:-1;" + noSelect
-})
-const layer = View.toNode(blocker)
-const inertLayer = View.toNode(blocker.attr("inert", ""))
+const blocker = blockers("data-dialog-blocker")
 
 const closestOf = (
   target: Node,
@@ -1360,16 +1357,8 @@ export const Dialog = Html.component({
         topLayer,
         shown
       )
-        .forward((node) =>
-          node.attr(
-            "style",
-            withStyle(
-              node.elementAttrs.style,
-              topLayer ? portalBox : inPlaceBox
-            )
-          )
-        )
-        .children(modal === true && (open ? layer : inertLayer))
+        .forward(ownStyle(topLayer ? portalBox : inPlaceBox))
+        .children(modal === true && (open ? blocker.open : blocker.closed))
       if (!shown) return dialog
       return dialog.onMount(
         TrackDialog({
