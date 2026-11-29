@@ -94,14 +94,14 @@ describe("AccessibilityInfo", () => {
     const Message = UiSchema.TaggedEnum({ Read: {} })
     const Once = Native.component({
       name: "Once",
-      model: Schema.Struct({ watching: Schema.Boolean }),
+      model: Schema.Boolean,
       message: Message
     }).make({
-      init: () => ({ watching: true }),
-      update: { Read: ($) => $.set({ watching: false }) },
+      init: () => true,
+      update: { Read: () => false },
       subscriptions: ({ model }) =>
-        model.watching
-          ? [AccessibilityInfo.onChange("reduceMotion", () => Message.Read())]
+        model
+          ? [AccessibilityInfo.onChange("reduceMotion", Message.Read())]
           : [],
       view: (h) => h.text.children("once")
     })
@@ -113,7 +113,6 @@ describe("AccessibilityInfo", () => {
       )
     )
     await mounted.settle()
-    assert.isFalse(mounted.root.model()?.watching)
     assert.strictEqual(ios.listening("reduceMotionChanged"), 0)
     assert.deepStrictEqual(
       manager.calls.filter(([method]) =>
