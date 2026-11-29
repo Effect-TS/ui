@@ -402,7 +402,9 @@ const Hinted = Html.component({
   },
   view: (h, model) =>
     Dialog(h, {
-      props: { open: model.open, modal: true },
+      // A modal's page is inert, so only with trap-focus can focus reach a
+      // card open outside it.
+      props: { open: model.open, modal: h.props.card ? "trap-focus" : true },
       onEmit: {
         RequestedOpen: () => undefined,
         RequestedClose: () => HintMessage.RequestedClose(),
@@ -810,7 +812,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
       assert.isFalse(root.model()!.open)
     }))
 
-  it.effect("a modal leaves Tab from a preview card open outside it to the browser", () =>
+  it.effect("a trap-focus modal leaves Tab from a preview card open outside it to the browser", () =>
     Effect.gen(function*() {
       yield* popovers
       const app = yield* container
