@@ -130,6 +130,21 @@ describe("shared state", () => {
     })
   })
 
+  it("takes undefined from a read's onChange as no message", () => {
+    Component.define({
+      name: "Reader",
+      model: Schema.Null,
+      message: TipMessage,
+      reads: {
+        provider: {
+          owner: TipsProvider,
+          onChange: ({ open }) =>
+            open === null ? undefined : TipMessage.Enter({ id: open })
+        }
+      }
+    })
+  })
+
   it("checks the schema of shares against its value", () => {
     const options = {
       name: "Owner",
