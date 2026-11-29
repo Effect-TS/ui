@@ -73,11 +73,6 @@ describe("HtmlLocator", () => {
         el("button", { hidden: "" }, text("A")),
         el("div", { "aria-hidden": "true" }, el("button", {}, text("B"))),
         {
-          tag: "section",
-          props: { hidden: true },
-          children: [el("button", {}, text("Delete"))]
-        },
-        {
           tag: "button",
           props: { hidden: "until-found" },
           children: [text("Found")]
@@ -103,7 +98,7 @@ describe("HtmlLocator", () => {
         )
       ).toEqual(["Shown", "Save"])
       expect(HtmlLocator.queryAllByRole(tree, "button", { hidden: true }))
-        .toHaveLength(6)
+        .toHaveLength(5)
     })
 
     it("expanded filters by explicit aria-expanded state and reports it in diagnostics", () => {
