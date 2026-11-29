@@ -4333,18 +4333,26 @@ export declare namespace ProvideInput {
 
 /**
  * The options argument of `provide`. Optional when the Layer can't fail with a
- * typed error, and otherwise a required argument with `onFailure`.
+ * typed error, and otherwise a required argument with `onFailure`. `F`
+ * captures the handler as given, so `provide` can check it.
  *
  * @stability experimental
  * @category utility types
  * @since 0.1.0
  */
-export type ProvideRest<L, Msg> = [ProvideInput.Error<L>] extends [never] ? [
+export type ProvideRest<L, Msg, F = unknown> = [ProvideInput.Error<L>] extends
+  [never] ? [
     options?: LocalOption & {
-      readonly onFailure?: ProvideOptions<never, Msg>["onFailure"] | undefined
+      readonly onFailure?:
+        | (ProvideOptions<never, Msg>["onFailure"] & F)
+        | undefined
     }
   ]
-  : [options_with_onFailure: ProvideOptions<ProvideInput.Error<L>, Msg>]
+  : [
+    options_with_onFailure:
+      & ProvideOptions<ProvideInput.Error<L>, Msg>
+      & { readonly onFailure: F }
+  ]
 
 /**
  * Passes unless the Layer can fail; then names the error type in the compiler
@@ -4395,9 +4403,9 @@ interface KeyedOptionsInfallible<Msg> {
 }
 
 // The keyed form's options: `onFailure` is required when the Layer can fail.
-type KeyedRest<E, Msg> = [E] extends [never] ?
-  [options?: KeyedOptionsInfallible<Msg>]
-  : [options: ProvideKeyedOptions<E, Msg>]
+type KeyedRest<E, Msg, F> = [E] extends [never] ?
+  [options?: KeyedOptionsInfallible<Msg> & { readonly onFailure?: F }]
+  : [options: ProvideKeyedOptions<E, Msg> & { readonly onFailure: F }]
 
 // The curried keyed form: `key`'s Model parameter, annotated by hand, must take the component's Model.
 type KeyTakes<C, M> = [Model<C>] extends [M] ? unknown
@@ -4427,7 +4435,7 @@ const toLayer = (
 // returns a component, such as an inline `define(...).make(...)`, is skipped in
 // the first inference pass, so `C` is still `Any` there, and `Message<Any>`,
 // `never`, would reject the handler before `C` is inferred. While `C` is
-// `Any` the handler is taken as is, and `ErasedMessage` checks it on the
+// `Any` the handler is taken as is, and `ErasedHandler` checks it on the
 // component argument, which that pass skips too: a component that is still
 // `Any` once inferred takes no message, as `Message<Any>` says.
 type Erased<C> = [Any] extends [C] ? true : false
@@ -4437,9 +4445,16 @@ type ProvideMessage<C, M> = Erased<C> extends true ? M : Message<C>
 type ErasedHint =
   "An erased component takes no message, so onFailure can't return one"
 
-// `M` is what the handler returns, inferred from the call.
-type ErasedMessage<C, M> = Erased<C> extends true ?
-  [M] extends [never] ? unknown : { readonly [K in ErasedHint]: M }
+// `F` is the handler as given, checked against the call it gets: an overloaded
+// handler passes when its overload for a failure returns no message. `M`
+// can't be checked instead, since it's inferred from the last overload.
+// `unknown` means no handler was given. Overloads pass `NoInfer<F>`, so the
+// component argument isn't an inference site for `F`.
+type ErasedHandler<C, F, E> = Erased<C> extends true ?
+  unknown extends F ? unknown
+  : [F] extends
+    [((failure: AsyncResult.Failure<never, E>) => never) | undefined] ? unknown
+  : { readonly [K in ErasedHint]: F }
   : unknown
 
 /**
@@ -4624,26 +4639,40 @@ export const provide: {
     component: C,
     layer: (props: Props<C>) => L
   ): Provided<C, CommonSuccess<L>, AnyServices<L>>
-  <C extends Any, L extends Layer.Layer<never, any, any>, M = never>(
-    component: C & ErasedMessage<C, M>,
+  <
+    C extends Any,
+    L extends Layer.Layer<never, any, any>,
+    M = never,
+    F = unknown
+  >(
+    component: C & ErasedHandler<C, NoInfer<F>, AnyError<L>>,
     layer: (props: Props<C>) => L,
-    options: ProvideOptions<AnyError<L>, ProvideMessage<C, M>>
+    options:
+      & ProvideOptions<AnyError<L>, ProvideMessage<C, M>>
+      & { readonly onFailure: F }
   ): Provided<C, CommonSuccess<L>, AnyServices<L>>
   // One overload whether or not the Layer can fail: a failed candidate would fix `onFailure`'s
   // parameter type before the next one is tried.
-  <C extends Any, K, L extends Layer.Layer<never, any, any>, M = never>(
-    component: C & ErasedMessage<C, M>,
+  <
+    C extends Any,
+    K,
+    L extends Layer.Layer<never, any, any>,
+    M = never,
+    F = unknown
+  >(
+    component: C & ErasedHandler<C, NoInfer<F>, AnyError<L>>,
     keyed: ProvideKeyed<Props<C>, Model<C>, K, L>,
-    ...options: KeyedRest<AnyError<L>, ProvideMessage<C, M>>
+    ...options: KeyedRest<AnyError<L>, ProvideMessage<C, M>, F>
   ): Provided<C, CommonSuccess<L>, AnyServices<L>>
   <
     C extends Any,
     const L extends Layer.Any | ReadonlyArray<Layer.Any>,
-    M = never
+    M = never,
+    F = unknown
   >(
-    component: C & ErasedMessage<C, M>,
+    component: C & ErasedHandler<C, NoInfer<F>, ProvideInput.Error<L>>,
     layer: L,
-    ...options: ProvideRest<L, ProvideMessage<C, M>>
+    ...options: ProvideRest<L, ProvideMessage<C, M>, F>
   ): Provided<C, ProvideInput.Success<L>, ProvideInput.Services<L>>
   // Matches only a fallible Layer passed without options, to name its error.
   <C extends Any, const L extends Layer.Any | ReadonlyArray<Layer.Any>>(
