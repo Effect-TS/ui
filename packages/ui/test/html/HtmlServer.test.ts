@@ -2565,7 +2565,7 @@ describe("HtmlServer", { concurrent: false }, () => {
           )
       }).pipe(Component.provide(Layer.empty))
       const result = yield* ssr(Sheet, {}, { logSize: 4 })
-      // The live Model, which replay must reach from `Mounted`.
+      // Replay starts from `Mounted`, so it must hold the live Model.
       assert.isTrue(Story.fromLog(Sheet, result.log).model)
     })))
   it.effect("compares the client's first fold, so a head that mounts while an instance waits isn't a mismatch", () =>

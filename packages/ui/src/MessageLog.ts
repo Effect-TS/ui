@@ -396,10 +396,10 @@ export interface QueryChanged extends InstanceBase {
  *
  * It's the instance's first entry, logged when the instance is created, with
  * the props it was given and the Model and query results the server rendered
- * the path with. Its Layer entries follow. When the Layer is ready, or
- * fails and `onFailure` handles it, the instance logs `Mounted`, adopting
- * that state, as updated by any `beforeCommit` mount that ran while it
- * waited.
+ * the path with: the state the instance adopts. Its Layer entries follow.
+ * When the Layer is ready, or fails and `onFailure` handles it, the instance
+ * logs `Mounted` with its live Model, which includes any update a
+ * `beforeCommit` mount made while it waited.
  * An instance removed while it waits logs `Unmounted` and never `Mounted`.
  *
  * @stability experimental

@@ -532,7 +532,7 @@ export const ssr = <
       paths.length > 0 && !paths.some((path) => deferred.has(path))
     )
     const rebuilt = new Map<string, string>()
-    // The checks see every entry, whatever `logSize` keeps.
+    // Collected as recorded, so entries that `logSize` evicts still count.
     const adoptedEntries: Array<MessageLog.Mounted> = []
     const waited = new Map<number, MessageLog.Waiting>()
     const fetched: Array<MessageLog.FetchStarted> = []
@@ -647,7 +647,7 @@ export const ssr = <
         problems.push(`${path}: the client didn't adopt the server's Model`)
         continue
       }
-      // A waiting instance adopts at its `Waiting`: a `beforeCommit` mount can update it before `Mounted`.
+      // A waiting instance adopts its `Waiting` state; its `Mounted` may include `beforeCommit` updates.
       const at = waited.get(entry.instance) ?? entry
       const encoded = yield* Effect.option(
         Effect.provideService(
