@@ -541,10 +541,13 @@ const listen = (ui: UIManager) => {
       )
     }
     hook(handle, payload, handle.host)
-    // After the microtask render, restore rejected controlled edits if still mounted.
+    // After the microtask render, restore and commit rejected controlled edits
+    // if still mounted.
     if (handle.value !== undefined) {
       setTimeout(() => {
-        if (mounted(handle)) setProp(handle, "value", handle.value)
+        if (!mounted(handle)) return
+        setProp(handle, "value", handle.value)
+        if (handle.dirty) handle.host.commit()
       }, 0)
     }
   })
