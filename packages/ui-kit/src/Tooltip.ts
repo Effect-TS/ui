@@ -870,13 +870,15 @@ export const Tooltip = Html.component({
     const trigger = p.part(
       ["button", "a"],
       (b) =>
-        b.attrs({
-          "data-popup-open": flag(shown),
-          "data-trigger-disabled": flag(p.props.disabled),
-          "aria-describedby": popupId ?? undefined
-        })
-          .on("pointerenter", onHover(() => TooltipMessage.EnteredTrigger()))
-          .on("pointerleave", onHover(() => TooltipMessage.LeftTrigger()))
+        onHover(
+          b.attrs({
+            "data-popup-open": flag(shown),
+            "data-trigger-disabled": flag(p.props.disabled),
+            "aria-describedby": popupId ?? undefined
+          }),
+          TooltipMessage.EnteredTrigger(),
+          TooltipMessage.LeftTrigger()
+        )
           .on("mousedown", TooltipMessage.PressedTrigger())
           .on("click", TooltipMessage.ClickedTrigger())
           .on("focus", ({ focusVisible }: Html.FocusPayload) =>
@@ -897,9 +899,11 @@ export const Tooltip = Html.component({
         )
       const layer = layered(decorated, tracked.topLayer !== false, shown)
       return shown
-        ? layer
-          .on("pointerenter", onHover(() => TooltipMessage.EnteredPositioner()))
-          .on("pointerleave", onHover(() => TooltipMessage.LeftPositioner()))
+        ? onHover(
+          layer,
+          TooltipMessage.EnteredPositioner(),
+          TooltipMessage.LeftPositioner()
+        )
           .onMount(
             TrackTooltip({ position: tracked, trigger: triggerSelector })
           )

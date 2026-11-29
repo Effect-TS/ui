@@ -1095,28 +1095,18 @@ export const Popover = Html.component({
             "aria-disabled": undefined
           })
           .disabled(disabled)
-        return hover === null ? button : button
-          .ref(Trigger.at(key))
-          .on(
-            "pointerenter",
-            onHover((payload) =>
-              PopoverMessage.EnteredTrigger({
-                triggerId: key,
-                ...hover,
-                at: pointOf(payload),
-                drawn: true
-              })
-            )
-          )
-          .on(
-            "pointerleave",
-            onHover((payload) =>
-              PopoverMessage.LeftTrigger({
-                triggerId: key,
-                at: pointOf(payload)
-              })
-            )
-          )
+        return hover === null ? button : onHover(
+          button.ref(Trigger.at(key)),
+          (payload) =>
+            PopoverMessage.EnteredTrigger({
+              triggerId: key,
+              ...hover,
+              at: pointOf(payload),
+              drawn: true
+            }),
+          (payload) =>
+            PopoverMessage.LeftTrigger({ triggerId: key, at: pointOf(payload) })
+        )
       }
     )
     const portalPart = p.part(
@@ -1145,14 +1135,15 @@ export const Popover = Html.component({
     )
     const positionerStyle = Positioning.positionerStyle(tracked.positionMethod)
     const positioner = p.part("div", (b) => {
-      const decorated = shown(b)
-        .attrs({
+      const decorated = onHover(
+        shown(b).attrs({
           id: positionerId,
           role: "presentation",
           "data-anchor-hidden": flag(open && placement?.anchorHidden)
-        })
-        .on("pointerenter", onHover(() => PopoverMessage.EnteredPositioner()))
-        .on("pointerleave", onHover(() => PopoverMessage.LeftPositioner()))
+        }),
+        PopoverMessage.EnteredPositioner(),
+        PopoverMessage.LeftPositioner()
+      )
         .forward((node) =>
           node.attr(
             "style",

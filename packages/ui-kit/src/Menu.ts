@@ -1767,7 +1767,7 @@ const watch = (
     const onPointerEnter = (event: PointerEvent) => {
       if (
         !current.open || !current.hoverClose || !current.nested ||
-        leftAt === null
+        leftAt === null || !isHover(event)
       ) return
       const target = event.target
       if (
@@ -2141,9 +2141,7 @@ const MenuTriggerHover = Mount.makeStream(
         clearTimeout(timer)
         timer = setTimeout(() => Queue.offerUnsafe(queue, undefined), delay)
       }
-      const leave = (event: PointerEvent) => {
-        if (isHover(event)) clearTimeout(timer)
-      }
+      const leave = () => clearTimeout(timer)
       const controller = new AbortController()
       const options = { signal: controller.signal }
       return Effect.acquireRelease(
@@ -3074,17 +3072,17 @@ export const Menu = Html.component({
       triggerId: string | null,
       options: MenuTriggerOptions
     ): B =>
-      builder.on(
-        "pointerenter",
-        onHover(() =>
+      onHover(
+        builder,
+        () =>
           MenuMessage.EnteredTrigger({
             key,
             triggerId,
             delay: options.delay ?? props.delay ?? MenuTriggerHoverDefault,
             closeDelay: options.closeDelay ?? props.closeDelay ?? 0
-          })
-        )
-      ).on("pointerleave", onHover(() => MenuMessage.LeftTrigger()))
+          }),
+        MenuMessage.LeftTrigger()
+      )
 
     const triggerKey = (
       pressed: string,
@@ -3485,17 +3483,12 @@ export const Menu = Html.component({
         hidden: flag(!shownItem),
         "data-menu-item": value
       })
-      const own = (checks ? checkedAttrs(attrs, item.checked === true) : attrs)
-        .on(
-          "pointerenter",
-          onHover(() =>
-            hovers && !active ? MenuMessage.EnteredItem({ value }) : undefined
-          )
-        )
-        .on(
-          "pointerleave",
-          onHover(() => hovers ? MenuMessage.LeftItem() : undefined)
-        )
+      const own = onHover(
+        checks ? checkedAttrs(attrs, item.checked === true) : attrs,
+        () =>
+          hovers && !active ? MenuMessage.EnteredItem({ value }) : undefined,
+        () => hovers ? MenuMessage.LeftItem() : undefined
+      )
         .on("mousedown", MenuMessage.PressedItem())
         .on(
           "mouseup",

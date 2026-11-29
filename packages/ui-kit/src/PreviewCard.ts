@@ -1177,31 +1177,24 @@ export const PreviewCard = Html.component({
     const triggerPart = p.part(
       "a",
       (b, key: string, delays: Delays) =>
-        b
-          .attrs({
+        onHover(
+          b.attrs({
             id: key,
             "data-popup-open": flag(open && active === key),
             "data-preview-card-trigger": cardId
-          })
-          .on(
-            "pointerenter",
-            onHover((payload) =>
-              PreviewCardMessage.EnteredTrigger({
-                triggerId: key,
-                ...delays,
-                at: pointOf(payload)
-              })
-            )
-          )
-          .on(
-            "pointerleave",
-            onHover((payload) =>
-              PreviewCardMessage.LeftTrigger({
-                triggerId: key,
-                at: pointOf(payload)
-              })
-            )
-          )
+          }),
+          (payload) =>
+            PreviewCardMessage.EnteredTrigger({
+              triggerId: key,
+              ...delays,
+              at: pointOf(payload)
+            }),
+          (payload) =>
+            PreviewCardMessage.LeftTrigger({
+              triggerId: key,
+              at: pointOf(payload)
+            })
+        )
           .on("focus", ({ focusVisible }: Html.FocusPayload) =>
             returningFocus()
               ? undefined

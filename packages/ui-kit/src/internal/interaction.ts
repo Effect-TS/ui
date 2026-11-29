@@ -19,12 +19,31 @@ export const isHover = (
   { pointerType }: { readonly pointerType?: string | undefined }
 ): boolean => pointerType !== "touch"
 
-/** A `pointerenter` or `pointerleave` handler that ignores touch. */
-export const onHover = <M>(
-  handler: (payload: Partial<Html.PointerPayload>) => M | undefined
-) =>
-(payload: Partial<Html.PointerPayload>): M | undefined =>
-  isHover(payload) ? handler(payload) : undefined
+type Hovered<Msg> = Html.Element<Msg, any, Html.Events, any, any>
+
+type HoverHandler<Msg> =
+  | Msg
+  | ((payload: Partial<Html.PointerPayload>) => Msg | undefined)
+
+const ignoringTouch =
+  <Msg>(handler: HoverHandler<Msg>) =>
+  (payload: Partial<Html.PointerPayload>): Msg | undefined =>
+    !isHover(payload)
+      ? undefined
+      : typeof handler === "function"
+      ? (handler as (payload: unknown) => Msg | undefined)(payload)
+      : handler
+
+/** Sends `enter` and `leave` as a mouse or pen enters and leaves `builder`. */
+export const onHover = <Msg, B extends Hovered<Msg>>(
+  builder: B & Hovered<Msg>,
+  enter: NoInfer<HoverHandler<Msg>>,
+  leave: NoInfer<HoverHandler<Msg>>
+): B =>
+  builder.on("pointerenter", ignoringTouch(enter)).on(
+    "pointerleave",
+    ignoringTouch(leave)
+  )
 
 export const methodOf = (
   pointerType: string

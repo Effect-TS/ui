@@ -908,22 +908,18 @@ export const ToastProvider = Html.component({
     const topLayer = p.props.topLayer !== false
     const viewport = p.part("div", (b) =>
       layered(
-        b.attrs({
-          role: "region",
-          tabindex: "-1",
-          "aria-live": "polite",
-          "aria-atomic": "false",
-          "aria-relevant": "additions text",
-          "data-expanded": flag(expanded)
-        })
-          .on(
-            "pointerenter",
-            onHover(() => ToastProviderMessage.EnteredViewport())
-          )
-          .on(
-            "pointerleave",
-            onHover(() => ToastProviderMessage.LeftViewport())
-          ),
+        onHover(
+          b.attrs({
+            role: "region",
+            tabindex: "-1",
+            "aria-live": "polite",
+            "aria-atomic": "false",
+            "aria-relevant": "additions text",
+            "data-expanded": flag(expanded)
+          }),
+          ToastProviderMessage.EnteredViewport(),
+          ToastProviderMessage.LeftViewport()
+        ),
         topLayer,
         true
       )

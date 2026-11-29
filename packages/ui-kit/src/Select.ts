@@ -1895,8 +1895,8 @@ export const makeSelect = <V extends string>(
         const selected = chosen.has(value)
         const active = highlighted === value
         const off = option.disabled === true
-        return b
-          .attrs({
+        return onHover(
+          b.attrs({
             id: itemId(value),
             role: "option",
             "aria-selected": String(selected),
@@ -1905,17 +1905,10 @@ export const makeSelect = <V extends string>(
             "data-selected": flag(selected),
             "data-highlighted": flag(active),
             "data-disabled": flag(off)
-          })
-          .on(
-            "pointerenter",
-            onHover(() =>
-              hovers ? SelectMessage.EnteredItem({ value }) : undefined
-            )
-          )
-          .on(
-            "pointerleave",
-            onHover(() => hovers ? SelectMessage.LeftItem() : undefined)
-          )
+          }),
+          () => hovers ? SelectMessage.EnteredItem({ value }) : undefined,
+          () => hovers ? SelectMessage.LeftItem() : undefined
+        )
           .on("mousedown", SelectMessage.PressedItem())
           .on(
             "mouseup",

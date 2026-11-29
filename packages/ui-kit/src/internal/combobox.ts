@@ -2048,8 +2048,8 @@ export const make = <P, E, V extends string = string>(
       const selected = chosen.has(value)
       const active = highlighted === value
       const off = option.disabled === true
-      return b
-        .attrs({
+      return onHover(
+        b.attrs({
           id: itemId(value),
           role: grid ? "gridcell" : "option",
           "aria-selected": selectable ? String(selected) : undefined,
@@ -2057,15 +2057,10 @@ export const make = <P, E, V extends string = string>(
           "data-selected": flag(selected),
           "data-highlighted": flag(active),
           "data-disabled": flag(off)
-        })
-        .on(
-          "pointerenter",
-          onHover(() => hovers ? Message.EnteredItem({ value }) : undefined)
-        )
-        .on(
-          "pointerleave",
-          onHover(() => hovers ? Message.LeftItem() : undefined)
-        )
+        }),
+        () => hovers ? Message.EnteredItem({ value }) : undefined,
+        () => hovers ? Message.LeftItem() : undefined
+      )
         .on("mousedown", Message.PressedItem({ value }), {
           preventDefault: "always"
         })

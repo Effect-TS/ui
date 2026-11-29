@@ -849,17 +849,13 @@ export const NavigationMenu = Html.component({
             [triggerAttribute]: item
           })
           .disabled(disabled)
-        return disabled ? button : button
-          .ref(Trigger.at(item))
-          .on("click", NavigationMenuMessage.PressedTrigger({ value: item }))
-          .on(
-            "pointerenter",
-            onHover(() => NavigationMenuMessage.EnteredTrigger({ value: item }))
-          )
-          .on(
-            "pointerleave",
-            onHover(() => NavigationMenuMessage.LeftTrigger())
-          )
+        return disabled ? button : onHover(
+          button
+            .ref(Trigger.at(item))
+            .on("click", NavigationMenuMessage.PressedTrigger({ value: item })),
+          NavigationMenuMessage.EnteredTrigger({ value: item }),
+          NavigationMenuMessage.LeftTrigger()
+        )
       }
     )
     const trigger = View.wrapPart(
