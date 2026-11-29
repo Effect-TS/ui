@@ -331,20 +331,34 @@ describe("Tooltip in a document", { concurrent: false }, () => {
       assert.isFalse(root.model()!.open)
     }).pipe(Effect.scoped))
 
-  it.effect("a tap closes it outside the trigger and popup, whatever the mouse hovers", () =>
+  it.effect("a tap is no hover: it closes it outside the trigger and popup, and never holds it open, whatever the mouse does", () =>
     Effect.gen(function*() {
       const root = yield* mountPage()
       const open = () => root.model()!.open
-      // A tap's compatibility mousedown follows its touch pointerdown.
+      // A tap's compatibility mouse events follow its touch pointer events.
       const tap = (target: Element) => {
         press(target, "touch")
+        target.dispatchEvent(
+          new PointerEvent("pointermove", {
+            bubbles: true,
+            pointerType: "touch"
+          })
+        )
+        target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }))
         target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
       }
+      const trigger = byId("trigger")
+      trigger.focus()
       tap(byId("popup"))
-      tap(byId("trigger"))
+      tap(trigger)
       yield* tick
       assert.isTrue(open())
-      mouse(byId("trigger"), "mouseenter", 410, 710)
+      trigger.blur()
+      yield* tick
+      assert.isFalse(open())
+      root.send(Message.RequestedOpen())
+      yield* tick
+      mouse(trigger, "mouseenter", 410, 710)
       tap(document.body)
       yield* tick
       assert.isFalse(open())

@@ -1,4 +1,5 @@
 import { elementOf } from "./dom.ts"
+import { isHover } from "./interaction.ts"
 import { inSafeArea, type Point } from "./safeArea.ts"
 
 // Watches whether the pointer is in a popup's hover area: on `node`, on an
@@ -7,7 +8,8 @@ import { inSafeArea, type Point } from "./safeArea.ts"
 // point outside the trigger, so the point is clamped to the trigger's box.
 // `report` receives `true` outside the area and `false` inside it. After
 // the first report, it is called only when that value changes.
-// The listeners stay until `signal` aborts.
+// A touch is no hover, so its events are skipped. The listeners stay until
+// `signal` aborts.
 export const watchHoverArea = (
   node: HTMLElement,
   signal: AbortSignal,
@@ -28,7 +30,8 @@ export const watchHoverArea = (
     report(next)
   }
   const options = { capture: true, passive: true, signal }
-  document.addEventListener("mouseleave", (event) => {
+  document.addEventListener("pointerleave", (event) => {
+    if (!isHover(event)) return
     const trigger = elementOf(event.target)
     if (trigger?.matches(triggers()) !== true) return
     const box = trigger.getBoundingClientRect()
@@ -37,7 +40,8 @@ export const watchHoverArea = (
       y: Math.min(Math.max(event.clientY, box.top), box.bottom)
     }
   }, options)
-  document.addEventListener("mousemove", (event) => {
+  document.addEventListener("pointermove", (event) => {
+    if (!isHover(event)) return
     if (inside(event.target)) return change(false)
     const point = { x: event.clientX, y: event.clientY }
     if (
@@ -48,8 +52,8 @@ export const watchHoverArea = (
     from = null
     change(true)
   }, options)
-  document.addEventListener("mouseout", (event) => {
-    if (event.relatedTarget !== null) return
+  document.addEventListener("pointerout", (event) => {
+    if (!isHover(event) || event.relatedTarget !== null) return
     from = null
     change(true)
   }, options)
