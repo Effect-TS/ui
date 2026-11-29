@@ -1033,7 +1033,7 @@ describe("onVisibility and onConnectivity", { concurrent: false }, () => {
         const customRoot = yield* Renderer.mount(
           Status,
           {},
-          testHost.host.createElement("#app")
+          testHost.host.createElement("#app", {})
         ).pipe(
           Effect.provideService(Html.Host, BrowserHost.htmlHost),
           Effect.provideService(Query.Connectivity, custom)

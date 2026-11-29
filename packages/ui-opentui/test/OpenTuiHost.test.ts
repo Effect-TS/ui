@@ -727,6 +727,38 @@ describe("OpenTuiHost", () => {
       expect(frame).toContain("custom!")
     }))
 
+  it.effect("constructs custom renderables with the element's props", () =>
+    Effect.gen(function*() {
+      let segments: unknown
+      // `segments` is read only when the renderable is constructed.
+      class Gauge extends OT.BoxRenderable {
+        constructor(
+          ctx: OT.RenderContext,
+          options: OT.BoxOptions & { readonly segments?: number }
+        ) {
+          super(ctx, options)
+          segments = options.segments
+        }
+      }
+
+      const App = OpenTui.component({
+        name: "GaugeEl",
+        model: Schema.Void,
+        message: Schema.Never
+      }).make({
+        init: () => undefined,
+        update: () => undefined,
+        view: (h) => h.el("gauge").prop("segments", 3)
+      })
+
+      yield* OpenTuiTest.mount(App, {}, {
+        width: 10,
+        height: 3,
+        renderables: { gauge: Gauge }
+      })
+      expect(segments).toBe(3)
+    }))
+
   it.effect("supports controlled and uncontrolled tabSelect and slider", () =>
     Effect.gen(function*() {
       const FocusTarget = Schema.Literals(["controlled", "uncontrolled"])

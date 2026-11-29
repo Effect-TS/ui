@@ -136,6 +136,12 @@ export interface HostEvents<Node> {
  * as given and passes that same value back to `dispatch`, never calling or
  * copying it.
  *
+ * `createElement` gets the element's props, the same ones `setProp` gets
+ * after its children are placed, so a host can build a node whose options
+ * are fixed at construction. The host must not change or keep the record.
+ * A node is not rebuilt when such a prop changes: give the element a new
+ * `key` to remount it.
+ *
  * `elements` lists the vocabularies the host shows, by name, or is `"any"`.
  * `controlled` lists the properties re-applied after every patch, since the
  * user may have changed them; the host skips a no-op. A user edit the Model
@@ -201,7 +207,7 @@ export interface HostEvents<Node> {
  * @since 0.1.0
  */
 export interface Host<Node> {
-  createElement(tag: string): Node
+  createElement(tag: string, props: Readonly<Record<string, unknown>>): Node
   createText(text: string): Node
   setText(node: Node, text: string): void
   /**

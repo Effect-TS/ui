@@ -231,7 +231,7 @@ describe("Image and ImageBackground", () => {
         rootTag: 1,
         device: FakeFabric.device({ os, module })
       })
-      const node = host.createElement("image")
+      const node = host.createElement("image", {})
       host.setProp(node, "source", id)
       host.insertBefore(root, node, undefined)
       host.commit!()

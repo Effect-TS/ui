@@ -25,6 +25,10 @@ import * as OpenTuiSubscription from "./OpenTuiSubscription.ts"
  * Constructor type for custom OpenTUI renderables registered through
  * `renderables` on {@link makeHost} or {@link layer}.
  *
+ * The constructor's options are the element's props plus its `id`, so a
+ * renderable can read options it only takes at construction. The props are
+ * then set on the renderable as usual.
+ *
  * @stability experimental
  * @category models
  * @since 0.1.0
@@ -392,10 +396,7 @@ export const makeHost = (
   renderer: OT.CliRenderer,
   options?: MakeHostOptions | undefined
 ): Renderer.Host<HostNode> => {
-  const catalogue: Record<string, RenderableConstructor> = {
-    ...builtInCatalogue,
-    ...options?.renderables
-  }
+  const renderables = options?.renderables
   // OpenTUI's RenderContext omits `| undefined` under exactOptionalPropertyTypes.
   const renderCtx = renderer as unknown as OT.RenderContext
   let nextId = 0
@@ -579,7 +580,7 @@ export const makeHost = (
   }
 
   return {
-    createElement(tag) {
+    createElement(tag, props) {
       if (tag === "br") {
         return OT.TextNodeRenderable.fromString("\n", { id: `br-${nextId++}` })
       }
@@ -589,7 +590,11 @@ export const makeHost = (
           attributes: textTagAttributes[tag]!
         })
       }
-      const Ctor = catalogue[tag]
+      const Custom = renderables?.[tag]
+      if (Custom !== undefined) {
+        return new Custom(renderCtx, { ...props, id: `${tag}-${nextId++}` })
+      }
+      const Ctor = builtInCatalogue[tag]
       if (Ctor === undefined) {
         throw new Error(`Unknown OpenTUI tag: <${tag}>`)
       }

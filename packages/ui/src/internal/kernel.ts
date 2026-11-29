@@ -28,7 +28,10 @@ export interface Host<N = any> {
       component: Runnable
     ) => boolean)
     | undefined
-  readonly createElement: (tag: string) => N
+  readonly createElement: (
+    tag: string,
+    props: Readonly<Record<string, unknown>>
+  ) => N
   readonly createText: (text: string) => N
   readonly setText: (node: N, text: string) => void
   readonly setAttr: (
@@ -1275,7 +1278,7 @@ export const create = (inst: Instance, view: View.Node<any, any>): Rec => {
       return new Rec(view, host.createText(view.text), undefined, inst)
     case "Element": {
       if (view.owned?.length) view = owned(inst, view, view.owned)
-      const node = host.createElement(view.tag)
+      const node = host.createElement(view.tag, view.props)
       if (view.attrs !== View.noFields) setAttrs(host, node, view.attrs)
       const views = view.children
       let kids: Array<Rec> | undefined
