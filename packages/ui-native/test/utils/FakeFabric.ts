@@ -1,7 +1,6 @@
 /**
- * A stand-in for `nativeFabricUIManager`. It keeps Fabric's rules that a
- * committed (sealed) node never changes and that a tag keeps the parent it
- * was first appended to, and counts calls by method.
+ * A stand-in for `nativeFabricUIManager`. It enforces Fabric's node sealing,
+ * fixed tag parents, and event-target invalidation, and counts calls by method.
  */
 import * as Native from "@effect/ui-native/Native"
 import * as NativeHost from "@effect/ui-native/NativeHost"
@@ -40,6 +39,17 @@ export const make = () => {
     parents.set(child.tag, parentTag)
   }
   let committed: ReadonlyArray<ShadowNode> = []
+  // Unmounting clears a family's event target, and mounting it again doesn't
+  // restore it (EventEmitter.cpp).
+  let live = new Set<number>()
+  const dead = new Set<number>()
+  const collect = (nodes: ReadonlyArray<ShadowNode>, tags: Set<number>) => {
+    for (const n of nodes) {
+      tags.add(n.tag)
+      collect(n.children, tags)
+    }
+    return tags
+  }
   // The LayoutAnimation configured for the next completeRoot, and each one's.
   let layout: object | undefined
   const layouts: Array<object | undefined> = []
@@ -113,6 +123,9 @@ export const make = () => {
       count("completeRoot")
       set.forEach(seal)
       committed = set
+      const next = collect(set, new Set())
+      for (const tag of live) if (!next.has(tag)) dead.add(tag)
+      live = next
       layouts.push(layout)
       layout = undefined
     },
@@ -152,6 +165,7 @@ export const make = () => {
     },
     committed: () => committed,
     emit: (node: ShadowNode, type: string, payload: unknown) => {
+      if (dead.has(node.tag)) return
       // iOS finds a pointer event's node through the handle, and drops the
       // event unless that is the current node (UIManagerBinding.cpp:99).
       if (

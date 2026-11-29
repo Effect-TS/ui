@@ -93,6 +93,48 @@ describe("NativeHost", () => {
     assert.include(printed(), "<RCTText>Count 1</>")
   })
 
+  it("presses a kept-alive child after it returns", async () => {
+    const Other = Native.component({
+      name: "Other",
+      model: Schema.Null,
+      message: Schema.Never
+    })
+      .make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.text.children("Other")
+      })
+    const Tabs = Native.component({
+      name: "Tabs",
+      model: Schema.Boolean,
+      message: Message
+    }).make({
+      init: () => true,
+      update: ($) => !$.model,
+      view: (h, counter) =>
+        h.view.children(
+          h.view.on("press", Message.Toggled()).children(
+            h.text.children("Tab")
+          ),
+          h.keepAlive((s) =>
+            counter
+              ? Counter(s, { key: "counter" })
+              : Other(s, { key: "other" })
+          )
+        )
+    })
+    const { find, fabric, printed, settle } = await FakeFabric.mount((root) =>
+      Renderer.mount(Tabs, {}, root)
+    )
+    touch(fabric, find(FakeFabric.byText("Tab")))
+    await settle()
+    touch(fabric, find(FakeFabric.byText("Tab")))
+    await settle()
+    touch(fabric, find(FakeFabric.byText("Count 0")))
+    await settle()
+    assert.include(printed(), "<RCTText>Count 1</>")
+  })
+
   it("leaves a press to a scroll view that drags under it or is coasting", async () => {
     const { fabric, find, printed, settle } = await setup()
     const row = find(FakeFabric.byText("Row"))
@@ -239,7 +281,7 @@ describe("NativeHost", () => {
   })
 
   // FakeFabric fails a commit that gives a tag a new parent, as Fabric does.
-  it("rebuilds a node that changes parent, and keeps one moved among siblings", () => {
+  it("rebuilds a node that changes parent, and keeps one moved among siblings or parked between commits", () => {
     const fabric = FakeFabric.make()
     const { host, root } = NativeHost.make({
       ui: fabric.ui,
@@ -285,6 +327,18 @@ describe("NativeHost", () => {
     assert.strictEqual(
       FakeFabric.print(fabric.committed()),
       "<RCTText><RCTVirtualText>moving</></><RCTView><RCTView></></>"
+    )
+
+    const boxTag = FakeFabric.find(
+      fabric.committed(),
+      FakeFabric.byName("RCTView")
+    )!.tag
+    host.insertBefore(host.createContainer!(), box, undefined)
+    host.insertBefore(root, box, undefined)
+    host.commit!()
+    assert.strictEqual(
+      FakeFabric.find(fabric.committed(), FakeFabric.byName("RCTView"))!.tag,
+      boxTag
     )
   })
 
