@@ -4,7 +4,14 @@ import { Tooltip } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { byId, container, popovers, tick } from "./utils/document.ts"
+import {
+  byId,
+  container,
+  mouse,
+  popovers,
+  press,
+  tick
+} from "./utils/document.ts"
 
 const rects = new Map<
   string,
@@ -239,16 +246,6 @@ const mountPage = Effect.fnUntraced(
 
 const style = (name: string) => byId("positioner").style.getPropertyValue(name)
 
-const mouse = (
-  target: Element,
-  type: "mouseenter" | "mouseleave" | "mousemove",
-  clientX: number,
-  clientY: number
-) =>
-  target.dispatchEvent(
-    new MouseEvent(type, { clientX, clientY, bubbles: type === "mousemove" })
-  )
-
 describe("Tooltip in a document", { concurrent: false }, () => {
   it.effect("a diagonal move from a narrow trigger to a wider popup keeps it open, while leaving away closes it", () =>
     Effect.gen(function*() {
@@ -332,6 +329,39 @@ describe("Tooltip in a document", { concurrent: false }, () => {
       )
       yield* tick
       assert.isFalse(root.model()!.open)
+    }).pipe(Effect.scoped))
+
+  it.effect("a tap is no hover: it closes it outside the trigger and popup, and never holds it open, whatever the mouse does", () =>
+    Effect.gen(function*() {
+      const root = yield* mountPage()
+      const open = () => root.model()!.open
+      // A tap's compatibility mouse events follow its touch pointer events.
+      const tap = (target: Element) => {
+        press(target, "touch")
+        target.dispatchEvent(
+          new PointerEvent("pointermove", {
+            bubbles: true,
+            pointerType: "touch"
+          })
+        )
+        target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }))
+        target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+      }
+      const trigger = byId("trigger")
+      trigger.focus()
+      tap(byId("popup"))
+      tap(trigger)
+      yield* tick
+      assert.isTrue(open())
+      trigger.blur()
+      yield* tick
+      assert.isFalse(open())
+      root.send(Message.RequestedOpen())
+      yield* tick
+      mouse(trigger, "mouseenter", 410, 710)
+      tap(document.body)
+      yield* tick
+      assert.isFalse(open())
     }).pipe(Effect.scoped))
 
   it.effect("places the positioner itself, flipped above a trigger near the bottom, and reports the side", () =>

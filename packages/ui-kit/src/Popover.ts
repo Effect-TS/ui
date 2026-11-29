@@ -291,7 +291,13 @@ import {
   withStyle
 } from "./internal/attributes.ts"
 import { detachedChannel } from "./internal/detached.ts"
-import { methodOf, Point, pointOf } from "./internal/interaction.ts"
+import {
+  isHover,
+  methodOf,
+  onHover,
+  Point,
+  pointOf
+} from "./internal/interaction.ts"
 import { atDocumentOrigin } from "./internal/topLayer.ts"
 import { frameOf, whenFinished } from "./internal/transition.ts"
 import {
@@ -571,7 +577,7 @@ const hoverOf = (options: {
 const Trigger = Html.ref("PopoverTrigger", "button")
 
 // A trigger the popover draws is checked once the wait is over: one removed or disabled meanwhile
-// sent no `mouseleave`.
+// sent no `pointerleave`.
 const WaitBeforeOpening = Command.make(
   "WaitBeforeOpening",
   {
@@ -706,8 +712,7 @@ const TrackDetachedTrigger = Mount.makeStream(
           }, { signal })
           node.addEventListener("pointerenter", (event) => {
             if (
-              current.hover === null || node.disabled ||
-              event.pointerType !== "mouse"
+              current.hover === null || node.disabled || !isHover(event)
             ) return
             entered = { triggerId: triggerId() }
             send(PopoverMessage.EnteredTrigger({
@@ -718,7 +723,7 @@ const TrackDetachedTrigger = Mount.makeStream(
             }))
           }, { signal })
           node.addEventListener("pointerleave", (event) => {
-            if (current.hover === null || event.pointerType !== "mouse") return
+            if (current.hover === null || !isHover(event)) return
             entered = null
             send(
               PopoverMessage.LeftTrigger({
@@ -1088,26 +1093,18 @@ export const Popover = Html.component({
             "aria-disabled": undefined
           })
           .disabled(disabled)
-        return hover === null ? button : button
-          .ref(Trigger.at(key))
-          .on(
-            "mouseenter",
-            (payload: Partial<Html.HoverPayload>) =>
-              PopoverMessage.EnteredTrigger({
-                triggerId: key,
-                ...hover,
-                at: pointOf(payload),
-                drawn: true
-              })
-          )
-          .on(
-            "mouseleave",
-            (payload: Partial<Html.HoverPayload>) =>
-              PopoverMessage.LeftTrigger({
-                triggerId: key,
-                at: pointOf(payload)
-              })
-          )
+        return hover === null ? button : onHover(
+          button.ref(Trigger.at(key)),
+          (payload) =>
+            PopoverMessage.EnteredTrigger({
+              triggerId: key,
+              ...hover,
+              at: pointOf(payload),
+              drawn: true
+            }),
+          (payload) =>
+            PopoverMessage.LeftTrigger({ triggerId: key, at: pointOf(payload) })
+        )
       }
     )
     const portalPart = p.part(
@@ -1136,14 +1133,15 @@ export const Popover = Html.component({
     )
     const positionerStyle = Positioning.positionerStyle(tracked.positionMethod)
     const positioner = p.part("div", (b) => {
-      const decorated = shown(b)
-        .attrs({
+      const decorated = onHover(
+        shown(b).attrs({
           id: positionerId,
           role: "presentation",
           "data-anchor-hidden": flag(open && placement?.anchorHidden)
-        })
-        .on("mouseenter", PopoverMessage.EnteredPositioner())
-        .on("mouseleave", PopoverMessage.LeftPositioner())
+        }),
+        PopoverMessage.EnteredPositioner(),
+        PopoverMessage.LeftPositioner()
+      )
         .forward((node) =>
           node.attr(
             "style",

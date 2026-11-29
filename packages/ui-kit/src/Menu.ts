@@ -292,7 +292,7 @@ import {
   override
 } from "./internal/dom.ts"
 import { type TextFilter, textFilter } from "./internal/filter.ts"
-import { methodOf, onEscape } from "./internal/interaction.ts"
+import { isHover, methodOf, onEscape, onHover } from "./internal/interaction.ts"
 import { grouped, keyed } from "./internal/list.ts"
 import {
   barTriggers,
@@ -1764,10 +1764,10 @@ const watch = (
         restoreNode()
       }
     }
-    const onMouseEnter = (event: MouseEvent) => {
+    const onPointerEnter = (event: PointerEvent) => {
       if (
         !current.open || !current.hoverClose || !current.nested ||
-        leftAt === null
+        leftAt === null || !isHover(event)
       ) return
       const target = event.target
       if (
@@ -2055,7 +2055,7 @@ const watch = (
         })
         // The window sees the capture phase before the document, where the host delegates item handlers.
         if (current.nested) {
-          view?.addEventListener("mouseenter", onMouseEnter, {
+          view?.addEventListener("pointerenter", onPointerEnter, {
             capture: true,
             signal
           })
@@ -2136,23 +2136,21 @@ const MenuTriggerHover = Mount.makeStream(
     Stream.callback<void>((queue) => {
       let delay = args.delay
       let timer: ReturnType<typeof setTimeout> | undefined
-      const rest = () => {
+      const rest = (event: PointerEvent) => {
+        if (!isHover(event)) return
         clearTimeout(timer)
         timer = setTimeout(() => Queue.offerUnsafe(queue, undefined), delay)
       }
-      const leave = () => clearTimeout(timer)
+      const leave = (event: PointerEvent) => {
+        if (isHover(event)) clearTimeout(timer)
+      }
       const controller = new AbortController()
+      const options = { signal: controller.signal }
       return Effect.acquireRelease(
         Effect.sync(() => {
-          node.addEventListener("mouseenter", rest, {
-            signal: controller.signal
-          })
-          node.addEventListener("mousemove", rest, {
-            signal: controller.signal
-          })
-          node.addEventListener("mouseleave", leave, {
-            signal: controller.signal
-          })
+          node.addEventListener("pointerenter", rest, options)
+          node.addEventListener("pointermove", rest, options)
+          node.addEventListener("pointerleave", leave, options)
         }).pipe(
           Effect.tap(() =>
             Effect.forkScoped(
@@ -2563,15 +2561,15 @@ export const menuFilter = (
  * consumer's handlers for them still run:
  *
  * - `trigger`: `mousedown`, `mouseup`, `click` and `keydown`, and
- *   `mouseenter` and `mouseleave` when hovering opens it. A trigger with
+ *   `pointerenter` and `pointerleave` when hovering opens it. A trigger with
  *   the `disabled` option handles none.
  * - `contextTrigger`: `contextmenu`, `keydown`, and touches through its
  *   mount
  * - `submenuTrigger`: `mousedown`, `click` and `keydown`, and
- *   `mouseenter` and `mouseleave` when hovering opens it
+ *   `pointerenter` and `pointerleave` when hovering opens it
  * - `backdrop`: `contextmenu`, in a menu opened from a `contextTrigger`
  * - `popup`: `keydown` and `keyup`
- * - the items: `mouseenter`, `mouseleave`, `mousedown`, `mouseup`,
+ * - the items: `pointerenter`, `pointerleave`, `mousedown`, `mouseup`,
  *   `click`, `keydown` and `keyup`
  * - `input`: `input`, `keydown`, `mousedown`, `focus` and `blur`
  * - `clear`: `mousedown` and `click`
@@ -3076,15 +3074,17 @@ export const Menu = Html.component({
       triggerId: string | null,
       options: MenuTriggerOptions
     ): B =>
-      builder.on(
-        "mouseenter",
-        MenuMessage.EnteredTrigger({
-          key,
-          triggerId,
-          delay: options.delay ?? props.delay ?? MenuTriggerHoverDefault,
-          closeDelay: options.closeDelay ?? props.closeDelay ?? 0
-        })
-      ).on("mouseleave", MenuMessage.LeftTrigger())
+      onHover(
+        builder,
+        () =>
+          MenuMessage.EnteredTrigger({
+            key,
+            triggerId,
+            delay: options.delay ?? props.delay ?? MenuTriggerHoverDefault,
+            closeDelay: options.closeDelay ?? props.closeDelay ?? 0
+          }),
+        MenuMessage.LeftTrigger()
+      )
 
     const triggerKey = (
       pressed: string,
@@ -3485,13 +3485,12 @@ export const Menu = Html.component({
         hidden: flag(!shownItem),
         "data-menu-item": value
       })
-      const own = (checks ? checkedAttrs(attrs, item.checked === true) : attrs)
-        .on(
-          "mouseenter",
-          () =>
-            hovers && !active ? MenuMessage.EnteredItem({ value }) : undefined
-        )
-        .on("mouseleave", () => hovers ? MenuMessage.LeftItem() : undefined)
+      const own = onHover(
+        checks ? checkedAttrs(attrs, item.checked === true) : attrs,
+        () =>
+          hovers && !active ? MenuMessage.EnteredItem({ value }) : undefined,
+        () => hovers ? MenuMessage.LeftItem() : undefined
+      )
         .on("mousedown", MenuMessage.PressedItem())
         .on(
           "mouseup",

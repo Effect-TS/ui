@@ -228,7 +228,13 @@ import { detachedChannel } from "./internal/detached.ts"
 import { elementOf, focusVisible } from "./internal/dom.ts"
 import { watchHoverArea } from "./internal/hoverArea.ts"
 import { lineUnder } from "./internal/inlineRect.ts"
-import { onEscape, Point, pointOf } from "./internal/interaction.ts"
+import {
+  isHover,
+  onEscape,
+  onHover,
+  Point,
+  pointOf
+} from "./internal/interaction.ts"
 import { listenOutside } from "./internal/outside.ts"
 import { makeTrackPresence, returningFocus } from "./internal/presence.ts"
 import { layered, portalStyle } from "./internal/topLayer.ts"
@@ -451,7 +457,6 @@ const PreviewCardMessage = UiSchema.TaggedEnum({
   },
   LeftTrigger: { triggerId: TriggerId, at: Schema.NullOr(Point) },
   MovedToLine: { triggerId: TriggerId, at: Point, line: Schema.Number },
-  TouchedTrigger: {},
   FocusedTrigger: {
     triggerId: TriggerId,
     ...Delays.fields,
@@ -482,7 +487,6 @@ const PreviewCardModel = Schema.Struct({
   hoverTrigger: TriggerId,
   point: Schema.NullOr(Positioning.InlineHit),
   rest: Schema.NullOr(Schema.Struct({ triggerId: TriggerId, ...Point.fields })),
-  touched: Schema.Boolean,
   away: Schema.Boolean,
   focused: Schema.Boolean,
   focusTrigger: TriggerId,
@@ -678,7 +682,8 @@ const TrackDetachedPreviewCardTrigger = Mount.makeStream(
       const { signal } = controller
       return Effect.acquireRelease(
         Effect.sync(() => {
-          node.addEventListener("mouseenter", (event) => {
+          node.addEventListener("pointerenter", (event) => {
+            if (!isHover(event)) return
             send(
               PreviewCardMessage.EnteredTrigger({
                 triggerId: triggerId(),
@@ -687,18 +692,14 @@ const TrackDetachedPreviewCardTrigger = Mount.makeStream(
               })
             )
           }, { signal })
-          node.addEventListener("mouseleave", (event) => {
+          node.addEventListener("pointerleave", (event) => {
+            if (!isHover(event)) return
             send(
               PreviewCardMessage.LeftTrigger({
                 triggerId: triggerId(),
                 at: { x: event.clientX, y: event.clientY }
               })
             )
-          }, { signal })
-          node.addEventListener("pointerdown", (event) => {
-            if (event.pointerType !== "mouse") {
-              send(PreviewCardMessage.TouchedTrigger())
-            }
           }, { signal })
           node.addEventListener("focus", () => {
             if (returningFocus()) return
@@ -978,7 +979,6 @@ export const PreviewCard = Html.component({
     hoverTrigger: null,
     point: null,
     rest: null,
-    touched: false,
     away: true,
     focused: false,
     focusTrigger: null,
@@ -1009,7 +1009,7 @@ export const PreviewCard = Html.component({
         away: false
       })
       if (!$.props.open) {
-        return uncovered || $.model.touched
+        return uncovered
           ? next
           : $.set(next).evolve({
             closeDelay,
@@ -1020,8 +1020,7 @@ export const PreviewCard = Html.component({
           )
       }
       const active = activeOf($.model, $.props)
-      return uncovered || $.model.touched || active === null ||
-          active === triggerId
+      return uncovered || active === null || active === triggerId
         ? $.set(next).run(Command.interrupt(WaitBeforeClosing))
         : openFor(
           UiStruct.evolve(next, { closeDelay }),
@@ -1035,8 +1034,7 @@ export const PreviewCard = Html.component({
         UiStruct.evolve($.model, {
           onTrigger: false,
           hoverTrigger: null,
-          rest: at === null ? null : { triggerId, ...at },
-          touched: false
+          rest: at === null ? null : { triggerId, ...at }
         }),
         $,
         "trigger-hover"
@@ -1045,12 +1043,6 @@ export const PreviewCard = Html.component({
       $.model.hoverTrigger === triggerId && !$.props.open
         ? $.evolve({ point: { ...at, line } })
         : $.model,
-    TouchedTrigger: ($) =>
-      cancelled(
-        UiStruct.evolve($.model, { touched: true }),
-        $,
-        "trigger-hover"
-      ),
     FocusedTrigger: ($, { closeDelay, delay, triggerId, visible }) => {
       if (!visible) return $.model
       const next = UiStruct.evolve($.model, {
@@ -1185,36 +1177,24 @@ export const PreviewCard = Html.component({
     const triggerPart = p.part(
       "a",
       (b, key: string, delays: Delays) =>
-        b
-          .attrs({
+        onHover(
+          b.attrs({
             id: key,
             "data-popup-open": flag(open && active === key),
             "data-preview-card-trigger": cardId
-          })
-          .on(
-            "mouseenter",
-            (payload: Partial<Html.HoverPayload>) =>
-              PreviewCardMessage.EnteredTrigger({
-                triggerId: key,
-                ...delays,
-                at: pointOf(payload)
-              })
-          )
-          .on(
-            "mouseleave",
-            (payload: Partial<Html.HoverPayload>) =>
-              PreviewCardMessage.LeftTrigger({
-                triggerId: key,
-                at: pointOf(payload)
-              })
-          )
-          .on(
-            "mousedown",
-            ({ pointerType }: Html.PointerPayload) =>
-              pointerType === "mouse"
-                ? undefined
-                : PreviewCardMessage.TouchedTrigger()
-          )
+          }),
+          (payload) =>
+            PreviewCardMessage.EnteredTrigger({
+              triggerId: key,
+              ...delays,
+              at: pointOf(payload)
+            }),
+          (payload) =>
+            PreviewCardMessage.LeftTrigger({
+              triggerId: key,
+              at: pointOf(payload)
+            })
+        )
           .on("focus", ({ focusVisible }: Html.FocusPayload) =>
             returningFocus()
               ? undefined

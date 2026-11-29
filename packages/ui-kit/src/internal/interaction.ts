@@ -8,8 +8,42 @@ export const Point = Schema.Struct({ x: Schema.Number, y: Schema.Number })
 
 export type Point = typeof Point.Type
 
-export const pointOf = ({ x, y }: Partial<Html.HoverPayload>): Point | null =>
+export const pointOf = ({ x, y }: Partial<Point>): Point | null =>
   x === undefined || y === undefined ? null : { x, y }
+
+/**
+ * Whether a pointer event hovers: a mouse or pen does. A touch doesn't, since
+ * it enters and leaves with each tap.
+ */
+export const isHover = (
+  { pointerType }: { readonly pointerType?: string | undefined }
+): boolean => pointerType !== "touch"
+
+type Hovered<Msg> = Html.Element<Msg, any, Html.Events, any, any>
+
+type HoverHandler<Msg> =
+  | Msg
+  | ((payload: Partial<Html.PointerPayload>) => Msg | undefined)
+
+const ignoringTouch =
+  <Msg>(handler: HoverHandler<Msg>) =>
+  (payload: Partial<Html.PointerPayload>): Msg | undefined =>
+    !isHover(payload)
+      ? undefined
+      : typeof handler === "function"
+      ? (handler as (payload: unknown) => Msg | undefined)(payload)
+      : handler
+
+/** Sends `enter` and `leave` as a mouse or pen enters and leaves `builder`. */
+export const onHover = <Msg, B extends Hovered<Msg>>(
+  builder: B & Hovered<Msg>,
+  enter: NoInfer<HoverHandler<Msg>>,
+  leave: NoInfer<HoverHandler<Msg>>
+): B =>
+  builder.on("pointerenter", ignoringTouch(enter)).on(
+    "pointerleave",
+    ignoringTouch(leave)
+  )
 
 export const methodOf = (
   pointerType: string

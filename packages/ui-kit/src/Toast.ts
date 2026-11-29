@@ -197,6 +197,7 @@ import {
   withStyle
 } from "./internal/attributes.ts"
 import { activeOf, focusVisible } from "./internal/dom.ts"
+import { isHover, onHover } from "./internal/interaction.ts"
 import { keepOnTop, layered } from "./internal/topLayer.ts"
 import { frameOf, whenFinished } from "./internal/transition.ts"
 
@@ -580,9 +581,12 @@ const TrackViewport = Mount.makeStream(
           focused = false
           Queue.offerUnsafe(queue, "BlurredViewport")
         }
-        // A toast removed under the pointer sends no mouseleave.
-        const onMouseOver = (event: MouseEvent) => {
-          if (hovering && !event.composedPath().includes(node)) {
+        // A toast removed under the pointer sends no pointerleave, so a
+        // hovering pointer moving over anything else stands in for it.
+        const onPointerOver = (event: PointerEvent) => {
+          if (
+            hovering && isHover(event) && !event.composedPath().includes(node)
+          ) {
             hovering = false
             Queue.offerUnsafe(queue, "LeftViewport")
           }
@@ -608,7 +612,7 @@ const TrackViewport = Mount.makeStream(
             const controller = new AbortController()
             const { signal } = controller
             document.addEventListener("keydown", onKeyDown, { signal })
-            document.addEventListener("mouseover", onMouseOver, {
+            document.addEventListener("pointerover", onPointerOver, {
               capture: true,
               signal
             })
@@ -736,7 +740,7 @@ const settle = ($: ProviderUpdate, next: ToastProviderModel) => {
 }
 
 // A toast that shows starts closing. Once none shows, the pointer is taken
-// to have left, since a viewport that empties sends no mouseleave.
+// to have left, since a viewport that empties sends no pointerleave.
 const close = ($: ProviderUpdate, id: string, user: boolean) => {
   const entry = shown($.model, id)
   if (entry === undefined) return $.model
@@ -934,16 +938,18 @@ export const ToastProvider = Html.component({
     const topLayer = p.props.topLayer !== false
     const viewport = p.part("div", (b) =>
       layered(
-        b.attrs({
-          role: "region",
-          tabindex: "-1",
-          "aria-live": "polite",
-          "aria-atomic": "false",
-          "aria-relevant": "additions text",
-          "data-expanded": flag(expanded)
-        })
-          .on("mouseenter", ToastProviderMessage.EnteredViewport())
-          .on("mouseleave", ToastProviderMessage.LeftViewport()),
+        onHover(
+          b.attrs({
+            role: "region",
+            tabindex: "-1",
+            "aria-live": "polite",
+            "aria-atomic": "false",
+            "aria-relevant": "additions text",
+            "data-expanded": flag(expanded)
+          }),
+          ToastProviderMessage.EnteredViewport(),
+          ToastProviderMessage.LeftViewport()
+        ),
         topLayer,
         true
       )

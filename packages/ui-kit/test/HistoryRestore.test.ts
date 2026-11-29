@@ -238,7 +238,7 @@ describe("History restore", { concurrent: false }, () => {
       const at = (id: string) => root.get(Locator.testId(id))
       yield* TestHost.settle
 
-      Locator.fire(at("popover-trigger"), "mouseenter")
+      Locator.fire(at("popover-trigger"), "pointerenter")
       yield* TestHost.settle
       yield* TestClock.adjust("100 millis")
       yield* TestHost.settle
@@ -246,10 +246,10 @@ describe("History restore", { concurrent: false }, () => {
 
       Locator.fire(at("ac-input"), "input", { value: "b" })
       yield* TestHost.settle
-      Locator.fire(at("ac-item-banana"), "mouseenter")
+      Locator.fire(at("ac-item-banana"), "pointerenter")
       Locator.fire(at("cb-input"), "input", { value: "b" })
       yield* TestHost.settle
-      Locator.fire(at("cb-item-banana"), "mouseenter")
+      Locator.fire(at("cb-item-banana"), "pointerenter")
       Locator.fire(at("select-trigger"), "keydown", { key: "b" })
       Locator.fire(at("nf-input"), "input", { value: "12." })
       Locator.fire(at("otp-slot-0"), "focus")

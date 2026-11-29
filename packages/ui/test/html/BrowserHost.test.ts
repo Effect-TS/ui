@@ -1444,7 +1444,11 @@ describe("BrowserHost", { concurrent: false }, () => {
       Clicked: { where: Schema.String },
       PointerClicked: { pointerType: Schema.String },
       Key: { key: Schema.String, shift: Schema.Boolean },
-      Hovered: { x: Schema.Number, y: Schema.Number },
+      Hovered: {
+        x: Schema.Number,
+        y: Schema.Number,
+        pointerType: Schema.String
+      },
       Submitted: { title: Schema.String, tags: Schema.Array(Schema.String) },
       Focused: { where: Schema.String },
       FocusMoved: { event: Schema.String, within: Schema.Boolean }
@@ -1462,7 +1466,10 @@ describe("BrowserHost", { concurrent: false }, () => {
           Key: (
             { key, shift }
           ) => [...$.model, `key ${key}${shift ? " shift" : ""}`],
-          Hovered: ({ x, y }) => [...$.model, `hover ${x},${y}`],
+          Hovered: ({ pointerType, x, y }) => [
+            ...$.model,
+            `hover ${x},${y} ${pointerType}`
+          ],
           Submitted: (
             { tags, title }
           ) => [...$.model, `submit ${title} [${tags.join(",")}]`],
@@ -1507,8 +1514,8 @@ describe("BrowserHost", { concurrent: false }, () => {
           h.input.attr("aria-label", "Keys")
             .on("keydown", ({ key, shift }) =>
               Message.Key({ key, shift }))
-            .on("mouseenter", ({ x, y }) =>
-              Message.Hovered({ x, y }))
+            .on("pointerenter", ({ pointerType, x, y }) =>
+              Message.Hovered({ x, y, pointerType }))
             .on("focus", Message.Focused({ where: "keys" })),
           h.form.on("submit", ({ entries, fields }) =>
             Message.Submitted({
@@ -2090,10 +2097,14 @@ describe("BrowserHost", { concurrent: false }, () => {
         const keys = HtmlLocator.getByRole(app, "textbox", { name: "Keys" })
         HtmlLocator.keydown(keys, "Enter", { shift: true })
         keys.dispatchEvent(
-          new MouseEvent("mouseenter", { clientX: 3, clientY: 4 })
+          new PointerEvent("pointerenter", {
+            clientX: 3,
+            clientY: 4,
+            pointerType: "touch"
+          })
         )
         yield* tick
-        expect(root.model()).toEqual(["key Enter shift", "hover 3,4"])
+        expect(root.model()).toEqual(["key Enter shift", "hover 3,4 touch"])
       }).pipe(Effect.scoped))
 
     describe("input methods and selections", () => {

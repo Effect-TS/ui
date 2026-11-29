@@ -5,7 +5,14 @@ import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { byId, click, container, popovers, tick } from "./utils/document.ts"
+import {
+  byId,
+  click,
+  container,
+  mouse,
+  popovers,
+  tick
+} from "./utils/document.ts"
 
 const Third = Schema.Literals(["on", "off", "gone"])
 
@@ -152,25 +159,7 @@ const elsewhere = Effect.acquireRelease(
   (element) => Effect.sync(() => element.remove())
 )
 
-const hover = (target: Element) => {
-  target.dispatchEvent(
-    new MouseEvent("mouseenter", { clientX: 10, clientY: 10 })
-  )
-  target.dispatchEvent(
-    new PointerEvent("pointerenter", {
-      clientX: 10,
-      clientY: 10,
-      pointerType: "mouse"
-    })
-  )
-}
-
-const mouse = (
-  target: Element,
-  type: "mouseenter" | "mouseleave",
-  clientX = 0,
-  clientY = 0
-) => target.dispatchEvent(new MouseEvent(type, { clientX, clientY }))
+const hover = (target: Element) => mouse(target, "mouseenter", 10, 10)
 
 const containers = () =>
   Array.from(

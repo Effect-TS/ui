@@ -307,26 +307,6 @@ export interface PointerPayload {
 }
 
 /**
- * The payload of `mouseenter` and `mouseleave`: where the pointer is in the
- * viewport.
- *
- * **Details**
- *
- * An element drawn over another takes the pointer off the one below without
- * a move, and gives it back once it is gone. The `mouseleave` and the
- * `mouseenter` then report the same position, which tells them from the
- * pointer leaving and coming back.
- *
- * @stability experimental
- * @category events
- * @since 0.1.0
- */
-export interface HoverPayload {
-  readonly x: number
-  readonly y: number
-}
-
-/**
  * The payload of `keydown` and `keyup`. `code` is the physical key's
  * `KeyboardEvent.code`, such as `"KeyW"`, or `""` when unavailable. `composing`
  * is true while an input method composes text, including for the key that ends
@@ -757,10 +737,16 @@ export interface FocusOutPayload extends FocusWithinPayload, BlurPayload {}
  *
  * **Details**
  *
- * `focus`, `blur`, `mouseenter`, `mouseleave` and `scroll` don't bubble: only
+ * `focus`, `blur`, `pointerenter`, `pointerleave` and `scroll` don't bubble: only
  * the element they happen on gets them. The others go to the innermost element
  * with a handler, except the drop target's events: `dragenter`, `dragleave`,
  * `dragover` and `drop` go to the active drop target, as `dropTarget` describes.
+ *
+ * `pointerenter` and `pointerleave` fire for every pointer, a tap included,
+ * so check `pointerType` to treat only a mouse or pen as hovering. An
+ * element drawn over another takes the pointer off the one below without a
+ * move and gives it back once gone: the leave and the enter then report the
+ * same position, which tells them from the pointer leaving and coming back.
  *
  * `pointerdown` starts every press. A `mousedown` may not follow it: a
  * touch may send no mouse events, and a `pointerdown` whose default was
@@ -787,8 +773,8 @@ export interface Events {
   readonly pointermove: PointerPayload
   readonly pointerup: PointerPayload
   readonly pointercancel: PointerPayload
-  readonly mouseenter: HoverPayload
-  readonly mouseleave: HoverPayload
+  readonly pointerenter: PointerPayload
+  readonly pointerleave: PointerPayload
   readonly keydown: KeyPayload
   readonly keyup: KeyPayload
   readonly focus: FocusPayload
@@ -1406,7 +1392,7 @@ export class VoidElement<
    * still stops a dropped file from opening in the page.
    *
    * The active drop target is the innermost one on the pointer's path that
-   * accepts the drag. Unlike `mouseenter`, `dragenter` and `dragleave` go
+   * accepts the drag. Unlike `pointerenter`, `dragenter` and `dragleave` go
    * to the active target only: moving between its children sends nothing,
    * and moving into a nested target leaves the outer one.
    *
@@ -1793,8 +1779,8 @@ export type SvgEvents = Pick<
   | "pointermove"
   | "pointerup"
   | "pointercancel"
-  | "mouseenter"
-  | "mouseleave"
+  | "pointerenter"
+  | "pointerleave"
   | "keydown"
   | "keyup"
   | "focus"

@@ -155,10 +155,10 @@ describe("ToastProvider", { concurrent: false }, () => {
       fire("complete")
       yield* wait(999)
       const viewport = Locator.attr("role", "region")
-      Locator.fire(root.get(viewport), "mouseenter")
+      Locator.fire(root.get(viewport), "pointerenter")
       yield* wait(2000)
       assert.strictEqual(dismissed(), "")
-      Locator.fire(root.get(viewport), "mouseleave")
+      Locator.fire(root.get(viewport), "pointerleave")
       yield* wait(999)
       assert.strictEqual(dismissed(), "")
       yield* wait(1)
@@ -417,6 +417,49 @@ describe("ToastProvider", { concurrent: false }, () => {
       yield* TestClock.adjust("200 millis")
       yield* tick
       assert.isNull(byId("t4"))
+    }))
+
+  it.effect("a tap neither pauses the timers nor resumes them under the mouse", () =>
+    Effect.gen(function*() {
+      const { byId, region } = yield* mountPage(200)
+      byId("post")!.click()
+      byId("complete")!.click()
+      yield* tick
+      // A tap's pointer events pair up, but its compatibility mouseenter has
+      // no mouseleave until the next tap lands elsewhere.
+      for (const type of ["pointerenter", "pointerleave"]) {
+        region.dispatchEvent(new PointerEvent(type, { pointerType: "touch" }))
+      }
+      region.dispatchEvent(new MouseEvent("mouseenter"))
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNull(byId("t1"))
+
+      // A tap beside the stack doesn't end the mouse's hover; the mouse
+      // moving over the page does, even with no pointerleave.
+      byId("post")!.click()
+      region.dispatchEvent(
+        new PointerEvent("pointerenter", { pointerType: "mouse" })
+      )
+      yield* tick
+      document.body.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, pointerType: "touch" })
+      )
+      document.body.dispatchEvent(
+        new MouseEvent("mouseover", { bubbles: true })
+      )
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNotNull(byId("t2"))
+      document.body.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
+      )
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNull(byId("t2"))
     }))
 })
 

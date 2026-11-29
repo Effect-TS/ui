@@ -164,8 +164,8 @@ describe("Popover", () => {
         { open: false, modal: true },
         standIn
       )
-      assert.throws(() => scene.fire(off, "mouseenter"))
-      scene.fire(hover, "mouseenter")
+      assert.throws(() => scene.fire(off, "pointerenter"))
+      scene.fire(hover, "pointerenter")
       const [opening] = scene.current.pending
       assert.deepStrictEqual(opening?.command.args, {
         delay: 300,
@@ -182,9 +182,9 @@ describe("Popover", () => {
       })
       assert.deepStrictEqual(scene.current.emitted, [])
 
-      scene.fire(hover, "mouseleave")
-      scene.fire(positioner, "mouseenter")
-      scene.fire(positioner, "mouseleave")
+      scene.fire(hover, "pointerleave")
+      scene.fire(positioner, "pointerenter")
+      scene.fire(positioner, "pointerleave")
       const closing = scene.current.pending.find((entry) =>
         entry.command.name === "WaitBeforeClosing"
       )
@@ -203,18 +203,18 @@ describe("Popover", () => {
   it.effect("a pointer that a layer covered and gave back where it rested is no hover", () =>
     Effect.gen(function*() {
       const scene = yield* HtmlScene.make(Popover, { open: false }, standIn)
-      scene.fire(hover, "mouseleave", { x: 10, y: 20 }).fire(
+      scene.fire(hover, "pointerleave", { x: 10, y: 20 }).fire(
         hover,
-        "mouseenter",
+        "pointerenter",
         {
           x: 10,
           y: 20
         }
       )
       assert.deepStrictEqual(scene.current.pending, [])
-      scene.fire(hover, "mouseleave", { x: 0, y: 0 }).fire(
+      scene.fire(hover, "pointerleave", { x: 0, y: 0 }).fire(
         hover,
-        "mouseenter",
+        "pointerenter",
         {
           x: 10,
           y: 20
@@ -224,7 +224,7 @@ describe("Popover", () => {
         scene.current.pending[0]?.command.name,
         "WaitBeforeOpening"
       )
-      scene.fire(hover, "mouseleave", { x: 0, y: 0 })
+      scene.fire(hover, "pointerleave", { x: 0, y: 0 })
     }))
 
   it.effect("a press soon after a hover keeps the popover open as a pressed one, and a later press closes it", () =>
@@ -234,7 +234,7 @@ describe("Popover", () => {
         { open: false, modal: true },
         standIn
       )
-      scene.fire(hover, "mouseenter")
+      scene.fire(hover, "pointerenter")
       scene.resolve(
         scene.current.pending[0]!.command,
         completed("CompletedWaitBeforeOpening")
@@ -245,7 +245,7 @@ describe("Popover", () => {
         opened("hover", "trigger-press")
       )
       assert.strictEqual(scene.get(hover).attrs?.["data-pressed"], "")
-      scene.fire(hover, "mouseleave")
+      scene.fire(hover, "pointerleave")
       assert.isUndefined(
         scene.current.pending.find((entry) =>
           entry.command.name === "WaitBeforeClosing"
@@ -256,7 +256,7 @@ describe("Popover", () => {
       )
 
       scene.props({ open: false, modal: true })
-      scene.fire(hover, "mouseenter")
+      scene.fire(hover, "pointerenter")
       scene.resolve(
         scene.current.pending[0]!.command,
         completed("CompletedWaitBeforeOpening")
@@ -281,7 +281,7 @@ describe("Popover", () => {
         open: true,
         triggerId: "press"
       }, standIn)
-      running(scene).fire(hover, "mouseenter").emitted(
+      running(scene).fire(hover, "pointerenter").emitted(
         opened("hover", "trigger-hover")
       )
       scene.props({ open: true, triggerId: "hover" })
