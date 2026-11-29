@@ -1,5 +1,6 @@
-// Swipe pieces shared by Drawer and Toast.
+// Swipe pieces shared by Drawer, Toast and Swipe.
 import * as Schema from "effect/Schema"
+import { followPointer } from "./dom.ts"
 
 export const SwipeDirection = Schema.Literals(["up", "down", "left", "right"])
 
@@ -108,5 +109,96 @@ export const releaseVelocity = (
   return {
     x: Math.abs(dx) >= minSampleDistance ? dx / duration : state.x,
     y: Math.abs(dy) >= minSampleDistance ? dy / duration : state.y
+  }
+}
+
+// Follows presses on `node` into swipes, until the returned function is
+// called. Movement is written straight to the node, in the two variables
+// named. A drag on an axis no direction allows gives up. A release
+// dismisses at `distance` px, or past `minSwipeThreshold` when faster than
+// `fast` px/ms. A dismissing swipe leaves its movement and
+// `data-swipe-direction` on the node for the exit.
+export const swipe = (
+  node: HTMLElement,
+  directions: ReadonlyArray<SwipeDirection>,
+  movementX: string,
+  movementY: string,
+  report: (
+    event:
+      | { readonly _tag: "StartedSwipe" }
+      | {
+        readonly _tag: "EndedSwipe"
+        readonly dismissed: boolean
+        readonly direction: SwipeDirection
+      }
+  ) => void,
+  distance = 40,
+  fast = fastSwipeVelocity
+): () => void => {
+  let stop: (() => void) | undefined
+  const onPointerDown = (down: PointerEvent) => {
+    if (
+      stop !== undefined || down.button !== 0 ||
+      (down.target as Element).closest(noSwipe) !== null
+    ) return
+    const samples = velocity()
+    record(samples, { x: 0, y: 0 }, down.timeStamp)
+    let horizontal: boolean | undefined
+    let point = { x: 0, y: 0 }
+    let along = 0
+    let thaw: (() => void) | undefined
+    const directionOf = (delta: number): SwipeDirection =>
+      horizontal
+        ? (delta < 0 ? "left" : "right")
+        : (delta < 0 ? "up" : "down")
+    const move = (moved: PointerEvent) => {
+      point = {
+        x: moved.clientX - down.clientX,
+        y: moved.clientY - down.clientY
+      }
+      record(samples, point, moved.timeStamp)
+      if (horizontal === undefined) {
+        if (Math.max(Math.abs(point.x), Math.abs(point.y)) < axisLockSlop) {
+          return
+        }
+        horizontal = Math.abs(point.x) >= Math.abs(point.y)
+        if (!directions.some((d) => isHorizontal(d) === horizontal)) {
+          return stop?.()
+        }
+        thaw = freeze(node)
+        report({ _tag: "StartedSwipe" })
+      }
+      const delta = horizontal ? point.x : point.y
+      along = damp(delta, directions.includes(directionOf(delta)))
+      node.style.setProperty(horizontal ? movementX : movementY, along + "px")
+    }
+    const unfollow = followPointer(node, down.pointerId, move, (ended) => {
+      if (thaw === undefined) return stop?.()
+      // A move with no button down is a lift. Anything else cancels.
+      const released = ended.type === "pointerup" ||
+        ended.type === "pointermove"
+      if (ended.type === "pointerup") move(ended as PointerEvent)
+      stop?.()
+      const direction = directionOf(along)
+      const moved = Math.abs(along)
+      const last = releaseVelocity(samples, point, ended.timeStamp)
+      const dismissed = released && directions.includes(direction) &&
+        moved >= minSwipeThreshold &&
+        (moved >= distance ||
+          displacement(direction, last.x, last.y) >= fast)
+      if (dismissed) node.setAttribute("data-swipe-direction", direction)
+      else node.style.removeProperty(horizontal ? movementX : movementY)
+      report({ _tag: "EndedSwipe", dismissed, direction })
+    })
+    stop = () => {
+      unfollow()
+      thaw?.()
+      thaw = stop = undefined
+    }
+  }
+  node.addEventListener("pointerdown", onPointerDown)
+  return () => {
+    node.removeEventListener("pointerdown", onPointerDown)
+    stop?.()
   }
 }

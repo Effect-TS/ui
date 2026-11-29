@@ -217,22 +217,9 @@ import {
   visuallyHidden,
   withStyle
 } from "./internal/attributes.ts"
-import { activeOf, focusVisible, followPointer } from "./internal/dom.ts"
+import { activeOf, focusVisible } from "./internal/dom.ts"
 import { isHover, onHover } from "./internal/interaction.ts"
-import {
-  axisLockSlop,
-  damp,
-  displacement,
-  fastSwipeVelocity,
-  freeze,
-  isHorizontal,
-  minSwipeThreshold,
-  noSwipe,
-  record,
-  releaseVelocity,
-  SwipeDirection,
-  velocity
-} from "./internal/swipe.ts"
+import { isHorizontal, swipe, SwipeDirection } from "./internal/swipe.ts"
 import { keepOnTop, layered } from "./internal/topLayer.ts"
 import { frameOf, whenFinished } from "./internal/transition.ts"
 
@@ -486,85 +473,6 @@ const exited = (node: HTMLElement) =>
 const movementX = "--toast-swipe-movement-x"
 const movementY = "--toast-swipe-movement-y"
 
-// A release dismisses at this distance, or past `minSwipeThreshold` when fast.
-const swipeThreshold = 40
-
-// Movement is written straight to the node, not through the Model. A drag
-// on an axis no direction allows gives up. A dismissing swipe leaves its
-// movement and `data-swipe-direction` on the node for the exit.
-const swipe = (
-  node: HTMLElement,
-  directions: ReadonlyArray<SwipeDirection>,
-  report: Report
-) => {
-  let stop: (() => void) | undefined
-  const onPointerDown = (down: PointerEvent) => {
-    if (
-      stop !== undefined || down.button !== 0 ||
-      (down.target as Element).closest(noSwipe) !== null
-    ) return
-    const samples = velocity()
-    record(samples, { x: 0, y: 0 }, down.timeStamp)
-    let horizontal: boolean | undefined
-    let point = { x: 0, y: 0 }
-    let along = 0
-    let thaw: (() => void) | undefined
-    const directionOf = (delta: number): SwipeDirection =>
-      horizontal
-        ? (delta < 0 ? "left" : "right")
-        : (delta < 0 ? "up" : "down")
-    const move = (moved: PointerEvent) => {
-      point = {
-        x: moved.clientX - down.clientX,
-        y: moved.clientY - down.clientY
-      }
-      record(samples, point, moved.timeStamp)
-      if (horizontal === undefined) {
-        if (Math.max(Math.abs(point.x), Math.abs(point.y)) < axisLockSlop) {
-          return
-        }
-        horizontal = Math.abs(point.x) >= Math.abs(point.y)
-        if (!directions.some((d) => isHorizontal(d) === horizontal)) {
-          return stop?.()
-        }
-        thaw = freeze(node)
-        report({ _tag: "StartedSwipe" })
-      }
-      const delta = horizontal ? point.x : point.y
-      along = damp(delta, directions.includes(directionOf(delta)))
-      node.style.setProperty(horizontal ? movementX : movementY, along + "px")
-    }
-    const unfollow = followPointer(node, down.pointerId, move, (ended) => {
-      if (thaw === undefined) return stop?.()
-      // A move with no button down is a lift. Anything else cancels.
-      const released = ended.type === "pointerup" ||
-        ended.type === "pointermove"
-      if (ended.type === "pointerup") move(ended as PointerEvent)
-      stop?.()
-      const direction = directionOf(along)
-      const distance = Math.abs(along)
-      const last = releaseVelocity(samples, point, ended.timeStamp)
-      const dismissed = released && directions.includes(direction) &&
-        distance >= minSwipeThreshold &&
-        (distance >= swipeThreshold ||
-          displacement(direction, last.x, last.y) >= fastSwipeVelocity)
-      if (dismissed) node.setAttribute("data-swipe-direction", direction)
-      else node.style.removeProperty(horizontal ? movementX : movementY)
-      report({ _tag: "EndedSwipe", dismissed })
-    })
-    stop = () => {
-      unfollow()
-      thaw?.()
-      thaw = stop = undefined
-    }
-  }
-  node.addEventListener("pointerdown", onPointerDown)
-  return () => {
-    node.removeEventListener("pointerdown", onPointerDown)
-    stop?.()
-  }
-}
-
 // A restart, as when the directions change mid-drag, cuts off a swipe
 // without reporting it, so one still marked `data-swiping` ends here.
 const follow = (
@@ -584,7 +492,7 @@ const follow = (
         const unmeasure = measure(node, report)
         const unswipe = directions.length === 0
           ? undefined
-          : swipe(node, directions, report)
+          : swipe(node, directions, movementX, movementY, report)
         return () => {
           unmeasure()
           unswipe?.()
