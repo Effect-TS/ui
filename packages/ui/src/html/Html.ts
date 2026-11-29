@@ -1101,8 +1101,9 @@ export class VoidElement<
    * closes without a `toggle`.
    *
    * In a browser without the Popover API, the element is drawn in place
-   * instead, `hidden` while `open` is false, with no top layer or light
-   * dismiss.
+   * instead, with no top layer or light dismiss: a `dialog` gets its `open`
+   * attribute while `open` is true, and any other element is `hidden` while
+   * it's false.
    *
    * @since 0.1.0
    */
