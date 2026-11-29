@@ -207,6 +207,7 @@ import {
   followPointer,
   isHTMLElement,
   onRange,
+  registerProperties,
   saved
 } from "./internal/dom.ts"
 import {
@@ -944,20 +945,11 @@ const movementY = "--drawer-swipe-movement-y"
 const progressVar = "--drawer-swipe-progress"
 const heightVar = "--drawer-height"
 
-const registeredWindows = new WeakSet<Window>()
-
 // Inherited, each swipe frame would restyle every descendant of the parts.
-const registerSwipeVars = (view: Window | null): void => {
-  if (view === null || registeredWindows.has(view)) return
-  registeredWindows.add(view)
-  const css = (view as Window & { readonly CSS?: typeof CSS }).CSS
-  if (css === undefined || !("registerProperty" in css)) return
-  for (const name of [movementX, movementY, progressVar]) {
-    try {
-      css.registerProperty({ name, inherits: false })
-    } catch {}
-  }
-}
+const registerSwipeVars = (view: Window | null): void =>
+  registerProperties(view, [movementX, movementY, progressVar], {
+    inherits: false
+  })
 
 const ProgressArgs = {
   drawerId: Schema.String,

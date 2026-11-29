@@ -322,3 +322,27 @@ export const followPointer = (
     }
   }
 }
+
+const registeredProperties = new WeakMap<Window, Set<string>>()
+
+// Registers each property once per window, where `CSS.registerProperty` exists.
+export const registerProperties = (
+  view: Window | null,
+  names: ReadonlyArray<string>,
+  definition: Omit<PropertyDefinition, "name">
+): void => {
+  if (view === null) return
+  const css = (view as Window & { readonly CSS?: typeof CSS }).CSS
+  if (css === undefined || !("registerProperty" in css)) return
+  let registered = registeredProperties.get(view)
+  if (registered === undefined) {
+    registeredProperties.set(view, registered = new Set())
+  }
+  for (const name of names) {
+    if (registered.has(name)) continue
+    registered.add(name)
+    try {
+      css.registerProperty({ name, ...definition })
+    } catch {}
+  }
+}
