@@ -184,6 +184,37 @@ const toKey = (key: string, id?: string): VirtualListScrollTo => ({
 const span = (start: number, end: number) =>
   Array.from({ length: end - start + 1 }, (_, i) => start + i)
 
+/** Holds animation frames. `settle` runs them 16ms apart until none is requested. */
+const frames = Effect.acquireRelease(
+  Effect.sync(() => {
+    const { cancelAnimationFrame, requestAnimationFrame } = window
+    const queued = new Map<number, FrameRequestCallback>()
+    let last = 0
+    let time = performance.now()
+    window.requestAnimationFrame = (callback) => {
+      queued.set(++last, callback)
+      return last
+    }
+    window.cancelAnimationFrame = (id) => void queued.delete(id)
+    const settle = Effect.promise(async () => {
+      for (let frame = 0; frame < 300 && queued.size > 0; frame++) {
+        const run = Array.from(queued.values())
+        queued.clear()
+        time = Math.max(time + 16, performance.now())
+        for (const callback of run) callback(time)
+        // The scroll events of the frame.
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+    })
+    return { settle, cancelAnimationFrame, requestAnimationFrame }
+  }),
+  ({ cancelAnimationFrame, requestAnimationFrame }) =>
+    Effect.sync(() => {
+      window.cancelAnimationFrame = cancelAnimationFrame
+      window.requestAnimationFrame = requestAnimationFrame
+    })
+)
+
 describe("VirtualList in a document", { concurrent: false }, () => {
   it.effect("keeps the focused item rendered while the list scrolls away from it", () =>
     Effect.gen(function*() {
@@ -485,5 +516,109 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* tick
       yield* next
       assert.strictEqual(scrollTop(), 4000)
+    }))
+
+  it.effect("glides to the end of a list that keeps growing with a smooth followEnd until anything else moves it", () =>
+    Effect.gen(function*() {
+      const followEnd = { behavior: "smooth" } as const
+      const end = (count: number) => count * itemSize - 100
+      const viewport = () => document.querySelector<HTMLElement>(".viewport")!
+      const { next, scrollTo, scrollTop } = yield* Steps([
+        { followEnd },
+        { followEnd, count: 1002 },
+        { followEnd, count: 1004 },
+        { followEnd, count: 1006 },
+        { followEnd, count: 1008 },
+        { followEnd, count: 1010 },
+        { followEnd, count: 1012 },
+        { followEnd, count: 1014 },
+        { followEnd, count: 1016 },
+        {
+          followEnd,
+          count: 1016,
+          scrollTo: { target: VirtualListScrollTarget.Offset({ offset: 4000 }) }
+        },
+        { followEnd, count: 1018 },
+        { count: 1018 }
+      ])
+      const { settle } = yield* frames
+      scrollTo(end(1000))
+      yield* tick
+
+      yield* next
+      assert.isBelow(scrollTop(), end(1002))
+      yield* next
+      assert.isBelow(scrollTop(), end(1004))
+      yield* settle
+      assert.strictEqual(scrollTop(), end(1004))
+
+      // A script scroll in an earlier frame callback, before its scroll event.
+      window.requestAnimationFrame(() => viewport().scrollTo({ top: 4000 }))
+      yield* next
+      yield* settle
+      assert.strictEqual(scrollTop(), 4000)
+
+      // A scroll mid-glide that a layout sync sees before its scroll event.
+      scrollTo(end(1006))
+      yield* tick
+      yield* next
+      document.querySelector(".list")!.append(document.createComment(""))
+      viewport().scrollTo({ top: 4000 })
+      yield* tick
+      yield* next
+      yield* settle
+      assert.strictEqual(scrollTop(), 4000)
+
+      // A wheel stops the glide where it is, and the next growth doesn't follow.
+      scrollTo(end(1010))
+      yield* tick
+      yield* next
+      const wheeled = scrollTop()
+      viewport().dispatchEvent(new Event("wheel"))
+      yield* next
+      assert.strictEqual(scrollTop(), wheeled)
+
+      // Back at the end it follows again, until a request or the props take over.
+      scrollTo(end(1014))
+      yield* tick
+      yield* next
+      yield* next
+      yield* settle
+      assert.strictEqual(scrollTop(), 4000)
+      scrollTo(end(1016))
+      yield* tick
+      yield* next
+      const unfollowed = scrollTop()
+      yield* next
+      yield* settle
+      assert.isBelow(unfollowed, end(1018))
+      assert.strictEqual(scrollTop(), unfollowed)
+    }))
+
+  it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>
+    Effect.gen(function*() {
+      const followEnd = { behavior: "smooth" } as const
+      const scrollTo = { target: VirtualListScrollTarget.End() }
+      const reduced = { matches: false }
+      const { matchMedia } = window
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          window.matchMedia = () => reduced as MediaQueryList
+        }),
+        () => Effect.sync(() => (window.matchMedia = matchMedia))
+      )
+      yield* frames
+      const { next, scrollTop } = yield* Steps([
+        { followEnd, scrollTo },
+        { followEnd, scrollTo, count: 1004, dataset: "other" },
+        { followEnd, scrollTo, count: 1008, dataset: "other" }
+      ])
+      assert.strictEqual(scrollTop(), 1000 * itemSize - 100)
+      yield* next
+      assert.strictEqual(scrollTop(), 1004 * itemSize - 100)
+
+      reduced.matches = true
+      yield* next
+      assert.strictEqual(scrollTop(), 1008 * itemSize - 100)
     }))
 })
