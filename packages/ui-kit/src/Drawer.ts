@@ -84,6 +84,11 @@
  * With snap points it runs from `0` at the tallest snap point to `1` at the
  * next one, and rests there, so the backdrop shows only while the drawer is
  * expanded.
+ * Where `CSS.registerProperty` exists, `--drawer-swipe-movement-x`,
+ * `--drawer-swipe-movement-y` and `--drawer-swipe-progress` don't inherit, so
+ * a swipe restyles only the parts that carry them. A descendant reads one
+ * through an alias on the part:
+ * `.popup { --movement: var(--drawer-swipe-movement-y) }`.
  * With `virtualKeyboard`, the viewport sets `--drawer-keyboard-inset` while
  * the software keyboard covers part of it: read it as
  * `var(--drawer-keyboard-inset, 0px)`.
@@ -939,6 +944,21 @@ const movementY = "--drawer-swipe-movement-y"
 const progressVar = "--drawer-swipe-progress"
 const heightVar = "--drawer-height"
 
+const registeredWindows = new WeakSet<Window>()
+
+// Inherited, each swipe frame would restyle every descendant of the parts.
+const registerSwipeVars = (view: Window | null): void => {
+  if (view === null || registeredWindows.has(view)) return
+  registeredWindows.add(view)
+  const css = (view as Window & { readonly CSS?: typeof CSS }).CSS
+  if (css === undefined || !("registerProperty" in css)) return
+  for (const name of [movementX, movementY, progressVar]) {
+    try {
+      css.registerProperty({ name, inherits: false })
+    } catch {}
+  }
+}
+
 const ProgressArgs = {
   drawerId: Schema.String,
   open: Schema.Boolean,
@@ -1028,6 +1048,7 @@ const TrackSwipe = Mount.makeStream(
       Effect.gen(function*() {
         const document = node.ownerDocument
         const view = document.defaultView
+        registerSwipeVars(view)
         let args: TrackSwipeArgs = initial
         let gesture: Gesture | null = null
         let held: Gesture | null = null
@@ -1712,10 +1733,12 @@ const DrawerProviderModel = Schema.Struct({
 const ReportIndent = Mount.makeStream(
   "ReportIndent",
   { args: { id: Schema.String } },
-  (_node: HTMLElement, _args, changes) =>
-    changes.pipe(
+  (node: HTMLElement, _args, changes) => {
+    registerSwipeVars(node.ownerDocument.defaultView)
+    return changes.pipe(
       Stream.map(({ id }) => DrawerProviderMessage.MountedIndent({ id }))
     )
+  }
 )
 
 /**
