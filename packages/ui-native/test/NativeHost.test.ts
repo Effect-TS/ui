@@ -354,7 +354,6 @@ describe("NativeHost", () => {
     made.operations.scrollTo(node, 0, 40)
     made.operations.scrollToEnd(node)
     made.operations.command(node, "clear")
-    // Scrolled and transformed: measure reports where it is on screen.
     fabric.ui.getBoundingClientRect = (_, onScreen) =>
       onScreen ? [1, 2, 3, 4] : [5, 6, 7, 8]
     assert.deepStrictEqual(made.operations.measure(node), {

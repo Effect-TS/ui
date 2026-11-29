@@ -1165,8 +1165,8 @@ export class Host extends Context.Service<Host, {
     animated?: boolean | undefined
   ) => void
   /**
-   * The node's bounds on screen in points, after ancestor scroll offsets and
-   * transforms. `undefined` until the node has been committed.
+   * The node's on-screen bounds in points, including ancestor scroll offsets
+   * and transforms. `undefined` until the node has been committed.
    */
   readonly measure: (node: NativeNode) => Rect | undefined
   /** Runs a native command, such as `flashScrollIndicators`. Does nothing before the node's first commit. */
