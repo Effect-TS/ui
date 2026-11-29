@@ -33,6 +33,10 @@
  * selection stays where the user left it: a rejected edit puts it back, and a
  * normalized value keeps it with the text around it.
  *
+ * The server renders attributes and the controlled properties only. Other
+ * properties are set in the browser, so set what the served HTML needs, such
+ * as `hidden` or `disabled`, with `attr`.
+ *
  * A `dialog` is closed, open, or open as a modal: `.open(b)` and `.modal(b)`
  * set the same state, and the last call wins. A modal's close requests, such
  * as Escape, come to `cancel`, and it closes when the Model says so. Forms

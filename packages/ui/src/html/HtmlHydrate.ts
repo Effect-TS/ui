@@ -202,6 +202,10 @@ interface Held {
 interface Building {
   readonly node: Node
   names: Array<string> | undefined
+  /** The properties set on the node, as name/value pairs, written once its stale attributes are gone. */
+  props: Array<unknown> | undefined
+  /** Whether `made` has written the queued properties, so later ones are written directly. */
+  written: boolean
   last: Node | undefined
   readonly rangeDepth: number
 }
@@ -228,6 +232,8 @@ const between = (
   const stack: Array<Building> = [{
     node: container,
     names: undefined,
+    props: undefined,
+    written: false,
     last: edges[0],
     rangeDepth: 0
   }]
@@ -241,7 +247,6 @@ const between = (
   let missing = false
   const ours = new WeakSet<Node>()
   let made = false
-  let propped: Node | undefined
 
   const scopeOf = (node: Node): Node => {
     const list = node.parentNode!
@@ -356,9 +361,15 @@ const between = (
     }
   }
 
+  const writeProp = (node: Node, name: string, value: unknown): void => {
+    if (edits.keeps(node, name, value)) {
+      keeping(node, name, value, () => base.setProp(node, name, value))
+    } else base.setProp(node, name, value)
+  }
+
   const complete = (
     into: Node,
-    { node, names, last: previous, rangeDepth }: Building
+    { node, last: previous, rangeDepth }: Building
   ): void => {
     const element = node as Element
     const inside = parent === element || element.contains(parent)
@@ -371,16 +382,6 @@ const between = (
       const following = node.nextSibling
       element.removeChild(node)
       node = following
-    }
-    if (names !== undefined || propped === element || element.hasAttributes()) {
-      const served = element.getAttributeNames()
-      if (propped === element || served.length !== (names?.length ?? 0)) {
-        for (const name of served) {
-          if (names === undefined || !names.includes(name)) {
-            element.removeAttribute(name)
-          }
-        }
-      }
     }
     if (inside) {
       while (
@@ -409,6 +410,8 @@ const between = (
       stack.push({
         node,
         names: undefined,
+        props: undefined,
+        written: false,
         last: undefined,
         rangeDepth: ranges.length
       })
@@ -470,23 +473,32 @@ const between = (
     },
     setProp(node, name, value) {
       const entry = building(node)
-      if (entry !== undefined) {
-        ;(entry.names ??= []).push(name.toLowerCase())
-        propped = node
+      if (entry === undefined || entry.written) {
+        return writeProp(node, name, value)
       }
-      if (edits.keeps(node, name, value)) {
-        return keeping(node, name, value, () => base.setProp(node, name, value))
-      }
-      // An equal `href` property can still have its attribute, which the host removes.
-      if (
-        entry !== undefined && (node as any)[name] === value &&
-        base.controlled?.has(name) !== true &&
-        !url.blockedProperty((node as Element).localName, name, value)
-      ) return
-      base.setProp(node, name, value)
+      // A controlled property keeps the attribute the server wrote for it.
+      if (base.controlled?.has(name) === true) (entry.names ??= []).push(name)
+      ;(entry.props ??= []).push(name, value)
     },
     made(node, inst) {
       if (freshDepth > 0 && fresh.delete(node)) freshDepth--
+      const entry = building(node)
+      // As on a mount, stale attributes go and properties are written before handlers.
+      if (entry !== undefined) {
+        entry.written = true
+        const { names, props } = entry
+        const element = node as Element
+        if (element.hasAttributes()) {
+          for (const name of element.getAttributeNames()) {
+            if (names?.includes(name) !== true) element.removeAttribute(name)
+          }
+        }
+        if (props !== undefined) {
+          for (let index = 0; index < props.length; index += 2) {
+            writeProp(node, props[index] as string, props[index + 1])
+          }
+        }
+      }
       if ((node as Element).localName === "form") {
         const env = inst.env
         if (

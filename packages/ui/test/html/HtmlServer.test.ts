@@ -430,8 +430,8 @@ describe("HtmlServer", { concurrent: false }, () => {
           ? HtmlHydrate.hydrateEffect(Page, {}, app, rendered.state)
           : BrowserHost.mountEffect(Page, {}, app))
         if (hydrate) expect(app.firstElementChild).toBe(before)
-        // A custom element's equal property isn't written again on adoption.
-        expect(sets).toBe(hydrate ? 0 : 1)
+        // Adoption writes each property once, as a mount does.
+        expect(sets).toBe(1)
         expect(
           Array.from(
             app.querySelectorAll("*"),
