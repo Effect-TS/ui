@@ -4,7 +4,7 @@ import { Tabs } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { container, tick } from "./utils/document.ts"
+import { container, holdExits, tick } from "./utils/document.ts"
 
 const Message = UiSchema.TaggedEnum({ Selected: { value: Schema.String } })
 
@@ -157,6 +157,39 @@ describe("Tabs in a document", { concurrent: false }, () => {
       assert.isNull(
         document.querySelector("[data-starting-style], [data-ending-style]")
       )
+    }).pipe(Effect.scoped))
+
+  it.effect("a panel without an exit animation is never drawn beside the next one, and an animated one stays until it finishes", () =>
+    Effect.gen(function*() {
+      const { get } = yield* mountPage
+      const drawn = () =>
+        Array.from(
+          get("root").querySelectorAll(".panel:not([hidden])"),
+          (panel) => panel.textContent
+        ).join()
+      // Observers hear of a change before the page can draw it.
+      const seen: Array<string> = []
+      const observer = new MutationObserver(() => {
+        if (seen.at(-1) !== drawn()) seen.push(drawn())
+      })
+      observer.observe(get("root"), {
+        subtree: true,
+        childList: true,
+        attributes: true
+      })
+      yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()))
+
+      clicked(get("b"))
+      yield* tick
+      assert.deepStrictEqual(seen, ["b"])
+
+      const exits = yield* holdExits
+      clicked(get("c"))
+      yield* tick
+      assert.strictEqual(drawn(), "b,c")
+      exits.finish()
+      yield* tick
+      assert.strictEqual(drawn(), "c")
     }).pipe(Effect.scoped))
 
   it.effect("without a DirectionProvider, a direction change under a focused tab applies to the next key", () =>
