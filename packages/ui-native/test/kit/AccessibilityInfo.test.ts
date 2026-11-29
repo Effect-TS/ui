@@ -3,6 +3,7 @@ import * as Native from "@effect/ui-native/Native"
 import * as Command from "@effect/ui/Command"
 import * as Renderer from "@effect/ui/Renderer"
 import * as UiSchema from "@effect/ui/UiSchema"
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import * as FakeDevice from "../utils/FakeDevice.ts"
@@ -83,6 +84,38 @@ describe("AccessibilityInfo", () => {
     await androidListener.settle()
     assert.deepStrictEqual(androidListener.values(), [true])
     await androidListener.close()
+  })
+
+  it("stops listening when the first answer, read synchronously, ends the Subscription", async () => {
+    const manager = FakeDevice.module({
+      getCurrentReduceMotionState: (ok) => ok(true)
+    })
+    const ios = FakeDevice.make("ios", { AccessibilityManager: manager.module })
+    const Message = UiSchema.TaggedEnum({ Read: {} })
+    const Once = Native.component({
+      name: "Once",
+      model: Schema.Struct({ watching: Schema.Boolean }),
+      message: Message
+    }).make({
+      init: () => ({ watching: true }),
+      update: { Read: ($) => $.set({ watching: false }) },
+      subscriptions: ({ model }) =>
+        model.watching
+          ? [AccessibilityInfo.onChange("reduceMotion", () => Message.Read())]
+          : [],
+      view: (h) => h.text.children("once")
+    })
+    const mounted = await FakeFabric.mount((root) =>
+      Effect.provideService(Renderer.mount(Once, {}, root), Native.Device, ios.device)
+    )
+    await mounted.settle()
+    assert.isFalse(mounted.root.model()?.watching)
+    assert.strictEqual(ios.listening("reduceMotionChanged"), 0)
+    assert.deepStrictEqual(
+      manager.calls.filter(([method]) => method !== "getCurrentReduceMotionState"),
+      [["addListener", "reduceMotionChanged"], ["removeListeners", 1]]
+    )
+    await mounted.close()
   })
 
   it("announces, reports finished announcements on iOS, and queries Android timeout", async () => {
