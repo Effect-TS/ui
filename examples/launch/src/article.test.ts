@@ -85,6 +85,22 @@ describe("article", () => {
     assert.match(after, /foldkit/i)
   })
 
+  it("exports the performance comparison with the six displayed entries", () => {
+    const section = source.split("## Performance\n")[1]!.split(
+      "\n## "
+    )[0]!
+    const exported = toMarkdown(
+      `${source.split("\n---\n")[0]}\n---\n${section}`,
+      {} as Snippets
+    )
+    assert.include(exported, "| Effect UI | 4.12× |")
+    assert.include(
+      exported,
+      "| Workload | Vanilla JS | Effect UI | React | Vue | Svelte | Solid |"
+    )
+    assert.notMatch(exported, /foldkit/i)
+  })
+
   it("exports Architecture and Diagram islands in Markdown", () => {
     const exported = toMarkdown(
       [

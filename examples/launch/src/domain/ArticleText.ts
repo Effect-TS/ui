@@ -5,6 +5,16 @@ import {
   scenarios
 } from "../diagram/scenarios.ts"
 import { modules } from "../kit/components.ts"
+import {
+  columns,
+  format,
+  load,
+  names,
+  type Row,
+  script,
+  summary,
+  value
+} from "../performance/Results.ts"
 import { byline, Frontmatter, Islands } from "./Island.ts"
 import type { Snippet, Snippets } from "./Snippet.ts"
 
@@ -35,6 +45,20 @@ const code = (file: Snippet) =>
 
 const files = (list: ReadonlyArray<Snippet>) =>
   list.map(code).join("\n\n")
+
+const table = (title: string, rows: ReadonlyArray<Row>) =>
+  [
+    `**${title}**`,
+    "",
+    `| Workload | ${columns.map((id) => names[id]).join(" | ")} |`,
+    `| --- |${columns.map(() => " ---: |").join("")}`,
+    ...rows.map((row) =>
+      `| ${row.label} | ${
+        columns.map((id) => `${format(value(row, id))} ${row.unit}`)
+          .join(" | ")
+      } |`
+    )
+  ].join("\n")
 
 const diagram = (name: keyof typeof scenarios) => {
   const { choices, label, side } = scenarios[name]
@@ -74,6 +98,24 @@ export const toMarkdown = (source: string, snippets: Snippets) => {
         ].join("\n\n")
       case "Kit":
         return `Modules: ${modules.join(", ")}.`
+      case "PerformanceChart":
+        return [
+          "| Entry | JavaScript time, as a multiple of vanilla JavaScript |",
+          "| --- | ---: |",
+          ...summary.map((entry) =>
+            `| ${names[entry.framework]} | ${
+              entry.multiple.toFixed(2)
+            }× |`
+          )
+        ].join("\n")
+      case "AllResults":
+        return [
+          table(
+            "Median time running JavaScript per operation",
+            script
+          ),
+          table("Page load and memory", load)
+        ].join("\n\n")
       case "Footer":
       case "LauncherPointer":
         return body

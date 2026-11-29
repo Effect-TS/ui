@@ -124,6 +124,14 @@ Effect UI renders through a host instead of tying Components to the browser DOM.
 
 **A Component works the same on every platform.** Only the platform-specific pieces change: the view elements, the host you mount onto and the effects that interact with them. For example, `Html.component` and `HtmlCommand.focus` target the web, `OpenTui.component` and `OpenTuiCommand.focus` in `@effect/ui-opentui` target the terminal, and `Native.component` in `@effect/ui-native` renders React Native views directly through Fabric without React. The host interface is public if you want to build your own.
 
+## Performance
+
+In [js-framework-benchmark](https://github.com/krausest/js-framework-benchmark), Effect UI took 4.12× as much JavaScript time as vanilla JavaScript across nine operations (geometric mean). On the same machine, the Effect UI benchmark app reached first paint in 381 ms and used 4.1 MB of memory with 1,000 rows.
+
+::PerformanceChart
+
+::AllResults
+
 ## Also included
 
 - **Typed routing:** Define routes with Schema-typed path and search params in `Route`, then back navigation with `BrowserRouter.layer` in the browser, `Router.static` on the server and `Router.memory` in tests.
