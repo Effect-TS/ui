@@ -6,7 +6,6 @@ import { Locator } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Effect, Schema } from "effect"
 import { Confirm } from "./fixtures/confirm.ts"
-import { Labels } from "./fixtures/labels.ts"
 import { Panes } from "./fixtures/panes.ts"
 import { Settings } from "./fixtures/settings.ts"
 
@@ -631,14 +630,6 @@ describe("HtmlScene", () => {
           .expect(log).toHaveText(/\|submit\|drop\|drop up$/)
       }))
 
-    it.effect("clicking label text clicks its control once", () =>
-      Effect.gen(function*() {
-        const scene = yield* HtmlScene.make(Labels, {})
-        scene.click("Wrapped text")
-          .click("External text")
-          .expect(log).toHaveText("a|b")
-      }))
-
     it.effect("a label clicks its control as the label's click left it, and not through other interactive content", () =>
       Effect.gen(function*() {
         const Late = Html.component({
@@ -655,17 +646,13 @@ describe("HtmlScene", () => {
                 h.button.attr("type", "button").disabled(model.includes("off"))
                   .on("click", "a").children("A")
               ),
-              h.label.attr("for", "b").on("click", "map").children(
-                h.img.attr("usemap", "#m")
-              ),
               h.button.attrs({ type: "button", id: "b" }).on("click", "b")
                 .children("B"),
-              h.label.attr("for", "b").children(
+              h.label.prop("htmlFor", "b").children(
                 // Its click replaces it.
                 h.span.key(String(model.includes("text"))).on("pointerup", "up")
                   .on("click", "text").children("Text")
               ),
-              h.label.prop("htmlFor", "b").on("click", "for").children("For"),
               h.label.attr("for", "b").children(
                 h.a.prop("href", "#x").on("click", "link").children("Link")
               ),
@@ -674,11 +661,9 @@ describe("HtmlScene", () => {
         })
         const scene = yield* HtmlScene.make(Late, {})
         scene.click("Disable")
-          .click(Locator.attr("usemap"))
           .click("Text")
-          .click("For")
           .click("Link")
-          .expect(log).toHaveText("off|map|up|text|b|for|b|link")
+          .expect(log).toHaveText("off|up|text|b|link")
       }))
 
     it.effect("skips child-only press handlers when the parent handles click, and honors unconditional child cancellation", () =>

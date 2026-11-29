@@ -6,7 +6,6 @@ import { Case, Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Clock, Effect, Exit, Schema, type Scope } from "effect"
 import { Menu } from "./fixtures/headless.ts"
-import { Labels } from "./fixtures/labels.ts"
 import { Panes } from "./fixtures/panes.ts"
 import { Settings } from "./fixtures/settings.ts"
 import { TodoItem } from "./fixtures/todos.ts"
@@ -379,6 +378,25 @@ describe("HtmlPlay", () => {
 
   it.effect("clicking label text clicks its control once", () =>
     Effect.gen(function*() {
+      const Labels = Html.component({
+        name: "Labels",
+        model: Schema.Array(Schema.String),
+        message: Schema.String
+      }).make({
+        init: (): ReadonlyArray<string> => [],
+        update: ($, message) => [...$.model, message],
+        view: (h, model) =>
+          h.div(
+            h.label(
+              h.button.attr("type", "button").on("click", "a").children("A"),
+              h.span("Wrapped text")
+            ),
+            h.label.attr("for", "b").children("External text"),
+            h.button.attrs({ type: "button", id: "b" }).on("click", "b")
+              .children("B"),
+            h.output(model.join("|"))
+          )
+      })
       const p = yield* HtmlPlay.make(Labels, {})
       yield* p.click("Wrapped text")
       yield* p.click("External text")
