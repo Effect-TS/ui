@@ -74,11 +74,12 @@ describe("FileDrop", () => {
       never
     >()
     expect<FileDropRejectReason>().type.toBe<
-      "too-many-files" | "invalid-type"
+      "too-many-files" | "invalid-type" | "file-too-large"
     >()
     expect<FileDropProps>().type.toBe<{
       readonly accept?: ReadonlyArray<string> | undefined
       readonly multiple?: boolean | undefined
+      readonly maxSize?: number | undefined
       readonly disabled?: boolean | undefined
     }>()
     expect<FileDropEvents>().type.toBe<

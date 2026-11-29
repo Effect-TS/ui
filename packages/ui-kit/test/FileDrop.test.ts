@@ -158,6 +158,17 @@ describe("FileDrop", () => {
           { _tag: "Picked", files: [fits] },
           { _tag: "Rejected", files: [over], reason: "file-too-large" }
         )
+
+      const bigPdf = new File(["a".repeat(101)], "big.pdf", {
+        type: "application/pdf"
+      })
+      scene.props({ multiple: true, maxSize: 100, accept: [".txt"] })
+        .drop(zone, { files: [over, bigPdf, fits] })
+        .emitted(
+          { _tag: "Picked", files: [fits] },
+          { _tag: "Rejected", files: [bigPdf], reason: "invalid-type" },
+          { _tag: "Rejected", files: [over], reason: "file-too-large" }
+        )
     }))
 
   it("root accepts any element, trigger takes only button, and own attributes win", () => {
