@@ -11,61 +11,6 @@ import * as mediaQueries from "./mediaQueries.ts"
 import * as modals from "./modals.ts"
 import { noteKey, payloadOf } from "./payload.ts"
 
-interface Subscriber {
-  readonly listener: (value: boolean) => void
-}
-
-// Listens only while subscribed, once per document however many roots
-// subscribe. Unsubscribed, it reads the document directly.
-const signal = (
-  target: EventTarget | null,
-  names: ReadonlyArray<string>,
-  read: (event?: Event) => boolean
-): Query.Signal => {
-  const listeners = new Set<Subscriber>()
-  let current = true
-  // Each change with the listeners subscribed when it happened. A change made
-  // while one is delivered waits here, so every listener hears them in order.
-  let queue: Array<readonly [boolean, ReadonlyArray<Subscriber>]> | undefined
-  const on = (event: Event) => {
-    const value = read(event)
-    if (value === current) return
-    current = value
-    const change = [value, Array.from(listeners)] as const
-    if (queue !== undefined) return void queue.push(change)
-    queue = [change]
-    for (const [next, subscribed] of queue) {
-      for (const sub of subscribed) {
-        if (!listeners.has(sub)) continue
-        // A throw is reported, as a DOM listener's is, so the rest still hear.
-        try {
-          sub.listener(next)
-        } catch (error) {
-          queueMicrotask(() => {
-            throw error
-          })
-        }
-      }
-    }
-    queue = undefined
-  }
-  return {
-    get: () => listeners.size === 0 ? read() : current,
-    subscribe: (listener) => {
-      if (listeners.size === 0) {
-        current = read()
-        for (const name of names) target?.addEventListener(name, on)
-      }
-      const sub = { listener }
-      listeners.add(sub)
-      return () => {
-        if (!listeners.delete(sub) || listeners.size > 0) return
-        for (const name of names) target?.removeEventListener(name, on)
-      }
-    }
-  }
-}
-
 const signals = new WeakMap<
   Document,
   readonly [visibility: Query.Signal, connectivity: Query.Signal]
@@ -76,12 +21,12 @@ const signalsOf = (document: Document) => {
   if (pair === undefined) {
     const view = document.defaultView
     pair = [
-      signal(
+      queryCore.makeSourceSignal(
         document,
         ["visibilitychange"],
         () => document.visibilityState !== "hidden"
       ),
-      signal(
+      queryCore.makeSourceSignal(
         view,
         ["online", "offline"],
         (event) =>
