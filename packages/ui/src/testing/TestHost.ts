@@ -246,7 +246,8 @@ const detach = (node: TestNode) => {
  */
 export interface TestMount extends Renderer.HostMount<TestNode> {
   /**
-   * Sends `result` to the instance as the body would. A mount not from
+   * Sends `result` to the instance as the body would, in order with the
+   * answers before it, with no settle needed between them. A mount not from
    * `Mount.makeStream` ends after its first result.
    */
   readonly answer: (result: unknown) => void
@@ -353,8 +354,7 @@ export const makeHost = (): Renderer.Host<TestNode> & {
     elements: "any",
     controlled: controlledProps,
     runsMounts: (running, send) =>
-      Effect.suspend(() => {
-        let wake: ((result: unknown) => void) | undefined
+      Effect.flatMap(Queue.unbounded<unknown>(), (results) => {
         const mount: TestMount = {
           get path() {
             return running.path
@@ -365,18 +365,13 @@ export const makeHost = (): Renderer.Host<TestNode> & {
           get mount() {
             return running.mount
           },
-          answer: (result) => wake?.(result)
+          answer: (result) => {
+            Queue.offerUnsafe(results, result)
+          }
         }
         mounts.add(mount)
-        const once = Effect.flatMap(
-          Effect.callback<unknown>((resume) => {
-            wake = (result) => {
-              wake = undefined
-              resume(Effect.succeed(result))
-            }
-          }),
-          send
-        )
+        // Answers queue up, so a stream takes each in order without a settle between them.
+        const once = Effect.flatMap(Queue.take(results), send)
         return Effect.ensuring(
           running.mount.stream ? Effect.forever(once) : once,
           Effect.sync(() => mounts.delete(mount))

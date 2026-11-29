@@ -5012,37 +5012,41 @@ describe("Runtime", () => {
         provideHost
       ))
 
-    it.effect("TestHost records onMount without running its body", () =>
+    it.effect("TestHost records onMount without running its body, and delivers each answer in order", () =>
       provideHost(Effect.gen(function*() {
+        const Keys = Mount.makeStream(
+          "Keys",
+          { args: {} },
+          () => Stream.die("the body never runs")
+        )
         const Auto = Component.define({
           name: "Auto",
           model: Schema.String,
           message: Schema.String,
           elements: Tiny
         }).make({
-          init: () => "waiting",
-          update: (_, message) => message,
-          view: (h, text) =>
+          init: () => "",
+          update: ($, key: string) => $.model + key,
+          view: (h, keys) =>
             h.box(
-              h.label(text),
-              h.field.onMount(
-                Mount.make(
-                  "Focus",
-                  { args: {} },
-                  () => Effect.succeed("mounted")
-                )()
-              )
+              h.label(keys),
+              h.field.onMount(Keys().pipe(Mount.map((key: string) => key)))
             )
         })
         const root = yield* TestHost.mount(Auto, {})
         yield* TestHost.settle
-        assert.strictEqual(root.text(), "waiting")
+        assert.strictEqual(root.text(), "")
         assert.deepStrictEqual(
           tags(root).filter((tag) =>
             tag === "MountStarted" || tag === "MountEnded"
           ),
           ["MountStarted"]
         )
+        const [mount] = (yield* TestHost.TestHost).host.mounts()
+        mount!.answer("a")
+        mount!.answer("b")
+        yield* TestHost.settle
+        assert.strictEqual(root.text(), "ab")
       })))
 
     it.effect("two elements running the same mount link their own silent and failed ends", () =>
