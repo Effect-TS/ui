@@ -211,19 +211,16 @@ export const inside: {
   (container: Locator, locator: Locator): Locator
 } = (container: Locator, locator?: Locator): any =>
   locator === undefined
-    ? (locator: Locator) => scoped(container, locator)
-    : scoped(container, locator)
-
-const scoped = (container: Locator, locator: Locator): Locator =>
-  make(`${locator.description} inside ${container.description}`, (root) => {
-    const found = new Set<any>()
-    for (const outer of container.all(root)) {
-      for (const node of locator.all(outer)) {
-        if (node !== outer) found.add(node)
+    ? (locator: Locator) => inside(container, locator)
+    : make(`${locator.description} inside ${container.description}`, (root) => {
+      const found = new Set<any>()
+      for (const outer of container.all(root)) {
+        for (const node of locator.all(outer)) {
+          if (node !== outer) found.add(node)
+        }
       }
-    }
-    return elements(root).filter((node) => found.has(node))
-  })
+      return elements(root).filter((node) => found.has(node))
+    })
 
 /**
  * Every match, in document order.
