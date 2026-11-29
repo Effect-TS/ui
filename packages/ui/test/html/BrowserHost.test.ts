@@ -135,7 +135,7 @@ describe("BrowserHost", { concurrent: false }, () => {
           }
         }))
       window.dispatchEvent(new Event("offline"))
-      // Back offline before the later subscriber hears `online`, so it hears nothing.
+      // Back offline while `online` is delivered, so the later subscriber hears both, in order.
       window.dispatchEvent(new Event("online"))
       assert.isFalse(connectivity.get())
       offFailing()
@@ -147,6 +147,8 @@ describe("BrowserHost", { concurrent: false }, () => {
       assert.deepStrictEqual(seen, [
         "visible false",
         "visible true",
+        "online false",
+        "online true",
         "online false",
         "online true"
       ])

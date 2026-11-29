@@ -11,34 +11,43 @@ import * as mediaQueries from "./mediaQueries.ts"
 import * as modals from "./modals.ts"
 import { noteKey, payloadOf } from "./payload.ts"
 
+interface Subscriber {
+  readonly listener: (value: boolean) => void
+}
+
 // Listens only while subscribed, once per document however many roots
-// subscribe. Unsubscribed, it reads the document directly. Each subscriber
-// hears only changes from the last value it heard, so a change made while one
-// is delivered leaves every subscriber on the latest value.
+// subscribe. Unsubscribed, it reads the document directly.
 const signal = (
   target: EventTarget | null,
   names: ReadonlyArray<string>,
   read: (event?: Event) => boolean
 ): Query.Signal => {
-  const listeners = new Set<{
-    readonly listener: (value: boolean) => void
-    last: boolean
-  }>()
+  const listeners = new Set<Subscriber>()
   let current = true
+  // Each change with the listeners subscribed when it happened. A change made
+  // while one is delivered waits here, so every listener hears them in order.
+  let queue: Array<readonly [boolean, ReadonlyArray<Subscriber>]> | undefined
   const on = (event: Event) => {
-    current = read(event)
-    for (const sub of Array.from(listeners)) {
-      if (!listeners.has(sub) || sub.last === current) continue
-      sub.last = current
-      // A throw is reported, as a DOM listener's is, so the rest still hear.
-      try {
-        sub.listener(current)
-      } catch (error) {
-        queueMicrotask(() => {
-          throw error
-        })
+    const value = read(event)
+    if (value === current) return
+    current = value
+    const change = [value, Array.from(listeners)] as const
+    if (queue !== undefined) return void queue.push(change)
+    queue = [change]
+    for (const [next, subscribed] of queue) {
+      for (const sub of subscribed) {
+        if (!listeners.has(sub)) continue
+        // A throw is reported, as a DOM listener's is, so the rest still hear.
+        try {
+          sub.listener(next)
+        } catch (error) {
+          queueMicrotask(() => {
+            throw error
+          })
+        }
       }
     }
+    queue = undefined
   }
   return {
     get: () => listeners.size === 0 ? read() : current,
@@ -47,7 +56,7 @@ const signal = (
         current = read()
         for (const name of names) target?.addEventListener(name, on)
       }
-      const sub = { listener, last: current }
+      const sub = { listener }
       listeners.add(sub)
       return () => {
         if (!listeners.delete(sub) || listeners.size > 0) return
