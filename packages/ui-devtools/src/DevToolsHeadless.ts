@@ -45,6 +45,7 @@ import * as Control from "./internal/control.ts"
  *
  * Retains the last `size` entries (1,000 by default) for replay on connection,
  * so the server can start after the app. Retries lost connections with backoff.
+ * A Model or message over `maxEntryBytes` is sent as `{ "~truncated": bytes }`.
  *
  * @stability experimental
  * @category layers
@@ -54,8 +55,13 @@ export const layer = (options?: {
   readonly server?: string | undefined
   readonly host?: MessageLog.WireHost | undefined
   readonly size?: number | undefined
+  readonly maxEntryBytes?: number | undefined
 }): Layer.Layer<never> =>
   MessageLog.socket(
     Control.socketUrl(options?.server ?? Control.serverUrl(), "/log"),
-    { host: options?.host ?? "terminal", buffer: options?.size }
+    {
+      host: options?.host ?? "terminal",
+      buffer: options?.size,
+      maxEntryBytes: options?.maxEntryBytes
+    }
   ).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
