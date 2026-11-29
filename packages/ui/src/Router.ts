@@ -1868,9 +1868,9 @@ const build = (
       )
     }
 
-    /** Adopts the entry's hash: a `replaceState` outside the Router fires no event. */
+    // A `replaceState` outside the Router fires no event, so adopt the entry's hash. Not while a
+    // queued replace is newer than the entry, or while a reverted pop is still on another one.
     const syncHash = () => {
-      // A queued replace is newer than the entry, and a reverted pop is still on another one.
       if (queued !== undefined || reverting > 0) return
       const hash = split(history.current().url)[1]
       if (hash !== current.hash) current = { ...current, hash }
