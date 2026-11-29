@@ -1192,15 +1192,15 @@ export const groupKeyOf = (
   group === undefined ? undefined : definition["~group"](group)?.key
 
 /**
- * Passes when `R` holds only framework services, and otherwise names the
- * services a `make` body can't use.
+ * Names the services in `R` that a `make` body can't use, or is `never`
+ * when there are none.
  *
  * @stability experimental
  * @category utility types
  * @since 0.1.0
  */
-export type OnlyFrameworkServices<R> = [Exclude<R, FrameworkService>] extends
-  [never] ? unknown
+export type UnsupportedServices<R> = [Exclude<R, FrameworkService>] extends
+  [never] ? never
   : {
     readonly "Command.make only provides framework services. Use Command.Service for":
       Exclude<R, FrameworkService>
@@ -1248,23 +1248,44 @@ export type OnlyFrameworkServices<R> = [Exclude<R, FrameworkService>] extends
  * @category constructors
  * @since 0.1.0
  */
-export const make: <
-  const Name extends string,
-  const In extends ArgsInput = {},
-  Msg = never,
-  R = never,
-  const G extends GroupField<In> = never,
-  IsStream extends boolean = false
->(
-  name: Name,
-  options: Options<In, G> & NoInfer<Given<"args", In, {}>> & {
-    readonly stream?: (boolean extends IsStream ? never : IsStream) | undefined
-  },
-  run: (args: ArgsOf<In>) =>
-    & ([IsStream] extends [true] ? Stream.Stream<Msg, never, R>
-      : Effect.Effect<Msg, never, R>)
-    & OnlyFrameworkServices<R>
-) => Factory<ArgsOf<In>, Msg, IsStream, G> = (
+export const make: {
+  <
+    const Name extends string,
+    const In extends ArgsInput = {},
+    Msg = never,
+    R extends FrameworkService = never,
+    const G extends GroupField<In> = never
+  >(
+    name: Name,
+    options: Options<In, G> & NoInfer<Given<"args", In, {}>> & {
+      readonly stream?: false | undefined
+    },
+    run: (args: ArgsOf<In>) => Effect.Effect<Msg, never, R>
+  ): Factory<ArgsOf<In>, Msg, false, G>
+  <
+    const Name extends string,
+    const In extends ArgsInput = {},
+    Msg = never,
+    R extends FrameworkService = never,
+    const G extends GroupField<In> = never
+  >(
+    name: Name,
+    options: Options<In, G> & NoInfer<Given<"args", In, {}>> & {
+      readonly stream: true
+    },
+    run: (args: ArgsOf<In>) => Stream.Stream<Msg, never, R>
+  ): Factory<ArgsOf<In>, Msg, true, G>
+  <const In extends ArgsInput = {}, R = never>(
+    name: string,
+    options: Options<In, string>,
+    run: (args: ArgsOf<In>) =>
+      & (
+        | Effect.Effect<unknown, unknown, R>
+        | Stream.Stream<unknown, unknown, R>
+      )
+      & UnsupportedServices<R>
+  ): unknown
+} = (
   name: string,
   options: Options<ArgsInput, string>,
   run: (args: any) => any

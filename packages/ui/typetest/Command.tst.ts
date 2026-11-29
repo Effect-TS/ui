@@ -330,18 +330,38 @@ describe("Command", () => {
         { args: {} },
         () => Renderer.Refs.use(() => Effect.succeed(1))
       )
-      Command.make(
-        "Bad",
-        { args: {} },
-        // @ts-expect-error Use Command.Service for": Db
-        () => Db.use((db) => db.save)
+      const save = Db.use((db) => db.save)
+      // @ts-expect-error Use Command.Service for": Db
+      Command.make("Bad", { args: {} }, () => save)
+      // @ts-expect-error Use Command.Service for": Db
+      Command.make("Bad", { stream: true }, () => Stream.fromEffect(save))
+    })
+
+    it("needs a literal stream: true for a Stream body, also with explicit type arguments", () => {
+      const maybeStream: { readonly stream?: true } = {}
+      expect(Command.make).type.not.toBeCallableWith(
+        "Roll",
+        maybeStream,
+        () => Stream.make(1)
       )
-      Command.make(
-        "BadStream",
-        { args: {}, stream: true },
-        // @ts-expect-error Use Command.Service for": Db
-        () => Stream.fromEffect(Db.use((db) => db.save))
-      )
+      expect(
+        Command.make<"Roll", {}, number>(
+          "Roll",
+          { stream: true },
+          () => Stream.make(1)
+        )
+      ).type.toBe<Command.Factory<{}, number, true, never>>()
+    })
+
+    it("accepts a body generic in framework services", () => {
+      const roll = <R extends Command.FrameworkService>(
+        run: () => Effect.Effect<number, never, R>
+      ) => Command.make("Roll", {}, run)
+      expect(roll).type.toBe<
+        <R extends Command.FrameworkService>(
+          run: () => Effect.Effect<number, never, R>
+        ) => Command.Factory<{}, number, false, never>
+      >()
     })
 
     it("is not directly callable", () => {
