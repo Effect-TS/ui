@@ -6,6 +6,7 @@ import type * as Renderer from "../Renderer.ts"
 import type * as View from "../View.ts"
 import { runCodec } from "./codecRun.ts"
 import * as Kernel from "./kernel.ts"
+import * as lazy from "./lazy.ts"
 import { segmentOf } from "./paths.ts"
 import * as queryCore from "./queryCore.ts"
 import { restored } from "./sharedRun.ts"
@@ -300,15 +301,25 @@ export const make = (
         }
         range?.done()
         Kernel.flush(tree)
-        // A loaded lazy child is held again while its state decodes.
-        if (!drops.has(rec)) held.delete(rec)
+        held.delete(rec)
         finish()
       })
     }
     if (pending) {
-      // Whichever comes first: the load, or the child being replaced.
+      // Decodes once loaded, still holding the server's range. Runs once:
+      // after the load, or when the child is replaced first.
       const loaded = () => {
-        if (drops.delete(rec)) go(undefined)
+        if (!drops.delete(rec)) return
+        const page = lazy.componentOf(component)
+        if (rec.inst !== owner || page === undefined) return go(undefined)
+        const exit = decode(
+          page as unknown as Kernel.Runnable,
+          from[path],
+          shipped()?.lookup
+        )
+        if (Exit.isExit(exit)) return go(exit)
+        exit.addObserver(go)
+        drops.set(rec, [owner, () => exit.interruptUnsafe()])
       }
       ;(component as unknown as Component.Lazy.Any).preload().then(loaded)
       drops.set(rec, [owner, loaded])

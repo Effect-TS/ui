@@ -386,7 +386,7 @@ describe("HtmlHydrate", () => {
     }).make({
       init: () => new Date(0),
       update: ($) => $.model,
-      view: (h, at) => h.section(h.h2("Settings"), h.p(String(at.getTime())))
+      view: (h, at) => h.text("Settings" + at.getTime())
     })
     const app = (load: () => Promise<typeof Page>) => {
       const LazyPage = Component.lazy("LazyPage", load)
@@ -445,6 +445,7 @@ describe("HtmlHydrate", () => {
         release()
         yield* tick
         sameElements(root, server)
+        assert.strictEqual(root.textContent, "1Settings0")
         assert.isFalse(adopted)
         yield* Deferred.succeed(decoding, undefined)
         yield* hydrated.adopted
