@@ -29,6 +29,14 @@ describe("Native.Element", () => {
       boxShadow: [{ offsetX: 0, offsetY: 2, color: "red" }]
     })
     expect(h.view.style).type.toBeCallableWith({
+      boxShadow: [{
+        offsetX: 0,
+        offsetY: 2,
+        color: Css.color("red") ?? undefined
+      }]
+    })
+    // Css.color returns null or undefined for a colour it can't process.
+    expect(h.view.style).type.not.toBeCallableWith({
       boxShadow: [{ offsetX: 0, offsetY: 2, color: Css.color("red") }]
     })
     expect(h.view.style).type.not.toBeCallableWith({

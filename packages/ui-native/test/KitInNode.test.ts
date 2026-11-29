@@ -33,6 +33,12 @@ describe("the kit in Node", () => {
     Effect.gen(function*() {
       // iOS's processColor, as NativeVitest loads React Native's iOS files.
       assert.strictEqual<unknown>(Css.color("red"), 0xffff0000)
+      // React Native can't parse oklch(), so the colour and the shadow drop.
+      assert.strictEqual(Css.color("oklch(0.6204 0.195 253.83)"), undefined)
+      assert.deepStrictEqual(
+        Css.boxShadow("0 2px 8px oklch(0.6204 0.195 253.83)"),
+        []
+      )
       const scene = yield* Scene.make(Logo, {})
       assert.deepInclude(scene.get(Locator.tag("image")).props, {
         width: 24,
