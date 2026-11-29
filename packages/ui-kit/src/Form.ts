@@ -4,8 +4,7 @@
  *
  * `Form` is a headless component: after a submit it runs
  * `FormFocusInvalid`, a Command that reads the form's element once the
- * render is committed. It keeps no state. A consumer runs the same Command
- * for errors that arrive later, such as a server's.
+ * render is committed. It keeps no state.
  *
  * **Anatomy**
  *
