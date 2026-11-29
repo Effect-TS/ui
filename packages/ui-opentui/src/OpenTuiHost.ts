@@ -25,6 +25,8 @@ import * as OpenTuiSubscription from "./OpenTuiSubscription.ts"
  * Constructor type for custom OpenTUI renderables registered through
  * `renderables` on {@link makeHost} or {@link layer}.
  *
+ * **Details**
+ *
  * The constructor gets the element's props and `id`, for options it only
  * takes at construction. Each prop is then set as usual, except read-only
  * ones. Props OpenTUI resets on removal, such as `border`, are left out of
