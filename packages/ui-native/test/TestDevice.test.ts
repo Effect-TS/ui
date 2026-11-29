@@ -153,8 +153,8 @@ describe("TestDevice", () => {
           if (android) device.pressBack()
           yield* TestHost.settle
           assert.deepStrictEqual(play.root.model(), [
-            "screenReader false",
             "light",
+            "screenReader false",
             "dark",
             ...(android ? [] : ["memory"]),
             "app://note/1",

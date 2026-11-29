@@ -106,13 +106,19 @@ describe("AccessibilityInfo", () => {
       view: (h) => h.text.children("once")
     })
     const mounted = await FakeFabric.mount((root) =>
-      Effect.provideService(Renderer.mount(Once, {}, root), Native.Device, ios.device)
+      Effect.provideService(
+        Renderer.mount(Once, {}, root),
+        Native.Device,
+        ios.device
+      )
     )
     await mounted.settle()
     assert.isFalse(mounted.root.model()?.watching)
     assert.strictEqual(ios.listening("reduceMotionChanged"), 0)
     assert.deepStrictEqual(
-      manager.calls.filter(([method]) => method !== "getCurrentReduceMotionState"),
+      manager.calls.filter(([method]) =>
+        method !== "getCurrentReduceMotionState"
+      ),
       [["addListener", "reduceMotionChanged"], ["removeListeners", 1]]
     )
     await mounted.close()
