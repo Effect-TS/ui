@@ -2,8 +2,9 @@
  * A form that moves focus to its first invalid control after a submit, so a
  * keyboard or screen reader user lands on the error without looking for it.
  *
- * `Form` is a headless component: after a submit it runs a Command that
- * reads the form's element once the render is committed. It keeps no state.
+ * `Form` is a headless component: after a submit it runs
+ * `FormFocusInvalid`, a Command that reads the form's element once the
+ * render is committed. It keeps no state.
  *
  * **Anatomy**
  *
@@ -33,6 +34,11 @@
  * and a control drawn without a field takes the attribute directly. The root
  * writes `novalidate`, so the browser's own checks stay out of the way.
  *
+ * The `mode` given to `Validation.make` decides when a field starts showing
+ * its error: `"onSubmit"` (the default), `"onChange"` or `"onBlur"`. A
+ * tried submit shows every field, and an error clears once the value is
+ * corrected. `Field` shows the `"onBlur"` wiring.
+ *
  * Every submit emits `Submitted` with the form's named controls, and the
  * browser's own submission is prevented. A consumer that keeps the values in
  * its Model ignores the payload and reads the Model.
@@ -60,11 +66,10 @@
  * Document order decides which element comes first, so a positive
  * `tabindex` moves none ahead.
  *
- * Errors that arrive after the render that follows the submit, such as a
- * server's, aren't focused: a parent can't ask the form to act. The
- * consumer draws the controls, so it can focus one itself: give the field
- * or an error summary an `Html.ref`, and run `HtmlCommand.focus` from the
- * `update` that records the rejection.
+ * Errors that arrive later, such as a server's, are focused only on
+ * request: put the consumer's own `Html.ref` on the root and run
+ * `FormFocusInvalid` from the `update` that records them. Disabled controls
+ * are skipped, so re-enable them in that same `update`.
  *
  * To send focus somewhere else after a failed submit, such as to an error
  * summary, draw a plain `h.form` with `novalidate` and a `submit` handler.
@@ -123,7 +128,7 @@ import * as UiSchema from "@effect/ui/UiSchema"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { radioGroup } from "./internal/dom.ts"
+import { isElement, radioGroup } from "./internal/dom.ts"
 
 const Submission = {
   fields: Schema.Record(Schema.String, Schema.String),
@@ -192,12 +197,49 @@ const focusInvalid = (form: HTMLFormElement): boolean =>
         .some(takeTabStop)
     )
 
-const FocusInvalid = Command.make(
-  "FocusInvalid",
-  { args: {} },
-  () =>
-    Renderer.Refs.use((refs) => refs.lookup(Root)).pipe(
-      Effect.map(Option.map(focusInvalid)),
+/**
+ * Focuses the first invalid control of the form `ref` names, as `Form`
+ * does after a submit, once the issuing `update`'s render is committed. It
+ * sends no message.
+ *
+ * **Details**
+ *
+ * Run it from the `update` that records errors arriving after the submit.
+ * A ref resolves within the component that runs the Command, so the
+ * consumer puts its own ref on the root, drawn with `Form` or a plain
+ * `h.form`.
+ *
+ * **Example** (Focusing the field a server rejected)
+ *
+ * ```ts
+ * import { Html } from "@effect/ui/html"
+ * import { FormFocusInvalid } from "@effect/ui-kit"
+ *
+ * const SignupForm = Html.ref("SignupForm", "form")
+ *
+ * // view: form.root(h.form.ref(SignupForm))
+ * // update: $.evolve({ form: Signup.reject(errors) }).run(command)
+ * const command = FormFocusInvalid.make({ ref: SignupForm })
+ * ```
+ *
+ * @stability experimental
+ * @category commands
+ * @since 0.1.0
+ */
+export const FormFocusInvalid: Command.Factory<
+  { readonly ref: Renderer.Ref<HTMLFormElement> },
+  Component.Noop
+> = Command.make(
+  "Form.focusInvalid",
+  { args: { ref: Renderer.Ref } },
+  ({ ref }) =>
+    Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
+      // A host without a DOM, such as `TestHost`, has no controls to focus.
+      Effect.map(
+        Option.map((form) =>
+          isElement(form) && focusInvalid(form as HTMLFormElement)
+        )
+      ),
       Effect.as(Component.noop)
     )
 )
@@ -235,7 +277,9 @@ export const Form = Html.component({
 }).make({
   init: () => ({}),
   update: ($, { entries, fields }) =>
-    $.run(FocusInvalid.make()).emit(FormEvents.Submitted({ fields, entries })),
+    $.run(FormFocusInvalid.make({ ref: Root })).emit(
+      FormEvents.Submitted({ fields, entries })
+    ),
   parts: (p) => ({
     root: p.part("form", (b) =>
       b.ref(Root)

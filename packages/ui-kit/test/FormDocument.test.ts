@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Command, UiSchema, Validation } from "@effect/ui"
-import { Field, Form, RadioGroup } from "@effect/ui-kit"
+import { Field, Form, FormFocusInvalid, RadioGroup } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Option, Schema } from "effect"
@@ -23,16 +23,23 @@ const FieldName = Schema.Literals(["plan", "billing", "email", "name"])
 const Message = UiSchema.TaggedEnum({
   UpdatedField: { name: FieldName, value: Schema.String },
   SubmittedForm: {},
-  SucceededSave: {}
+  SucceededSave: {},
+  RejectedSave: {}
 })
+
+const SignupForm = Html.ref("SignupForm", "form")
 
 const Save = Command.make(
   "Save",
   { args: { email: Schema.String } },
-  () =>
+  ({ email }) =>
     Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 5)))
       .pipe(
-        Effect.as(Message.SucceededSave())
+        Effect.as(
+          email === "taken@example.com"
+            ? Message.RejectedSave()
+            : Message.SucceededSave()
+        )
       )
 )
 
@@ -66,7 +73,12 @@ const Signup = Html.component({
           $.set({ form, saving: true }).run(Save.make({ email }))
       })
     },
-    SucceededSave: ($) => ({ ...$.model, saving: false })
+    SucceededSave: ($) => ({ ...$.model, saving: false }),
+    RejectedSave: ($) =>
+      $.set({
+        form: SignupValidation.reject($.model.form, { email: ["Taken"] }),
+        saving: false
+      }).run(FormFocusInvalid.make({ ref: SignupForm }))
   },
   view: (h, model) => {
     const { fields } = SignupValidation.validate(model.form)
@@ -119,7 +131,7 @@ const Signup = Html.component({
       Form(h, {
         onEmit: () => Message.SubmittedForm(),
         view: (form) =>
-          form.root(h.form.attr("id", "signup")).children(
+          form.root(h.form.ref(SignupForm).attr("id", "signup")).children(
             RadioGroup(h, {
               props: {
                 value: fields.plan.value === "" ? null : fields.plan.value,
@@ -156,7 +168,7 @@ const type = (input: HTMLInputElement, value: string) => {
 }
 
 describe("Form in a document", { concurrent: false }, () => {
-  it.effect("focuses the first invalid control on submit, outside the form too, and leaves focus alone when valid or invalidated later", () =>
+  it.effect("focuses the first invalid control on submit, outside the form too, and after a rejected save, and leaves focus alone when valid or invalidated later", () =>
     Effect.gen(function*() {
       yield* focusability
       const app = yield* container
@@ -201,5 +213,9 @@ describe("Form in a document", { concurrent: false }, () => {
       yield* tick
       assert.strictEqual(email.getAttribute("aria-invalid"), "true")
       assert.strictEqual(document.activeElement, submit)
+
+      type(email, "taken@example.com")
+      yield* submitForm
+      assert.strictEqual(document.activeElement, email)
     }).pipe(Effect.scoped))
 })
