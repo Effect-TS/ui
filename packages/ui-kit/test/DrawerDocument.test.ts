@@ -549,6 +549,26 @@ describe("Drawer in a document", { concurrent: false }, () => {
       )
     }))
 
+  it.effect("registers the per-frame swipe variables as non-inheriting", () =>
+    Effect.gen(function*() {
+      const app = yield* inIframe
+      const registered: Array<string> = []
+      Object.defineProperty(app.ownerDocument.defaultView!, "CSS", {
+        configurable: true,
+        value: {
+          registerProperty: ({ name, inherits }: PropertyDefinition) => {
+            registered.push(name + (inherits ? " inherits" : ""))
+          }
+        }
+      })
+      yield* mount({ provider: true }, app)
+      assert.deepStrictEqual(registered.sort(), [
+        "--drawer-swipe-movement-x",
+        "--drawer-swipe-movement-y",
+        "--drawer-swipe-progress"
+      ])
+    }))
+
   it.effect("writes the keyboard inset on the viewport while a field has the keyboard up", () =>
     Effect.gen(function*() {
       const { visual } = yield* visualViewport

@@ -331,3 +331,27 @@ export const followPointer = (
     }
   }
 }
+
+// An iframe keeps its WindowProxy across navigation, but not its registrations.
+const registeredProperties = new WeakMap<Document, Set<string>>()
+
+export const registerProperties = (
+  view: Window | null,
+  names: ReadonlyArray<string>,
+  definition: Omit<PropertyDefinition, "name">
+): void => {
+  if (view === null) return
+  const css = (view as Window & { readonly CSS?: typeof CSS }).CSS
+  if (css === undefined || !("registerProperty" in css)) return
+  let registered = registeredProperties.get(view.document)
+  if (registered === undefined) {
+    registeredProperties.set(view.document, registered = new Set())
+  }
+  for (const name of names) {
+    if (registered.has(name)) continue
+    registered.add(name)
+    try {
+      css.registerProperty({ name, ...definition })
+    } catch {}
+  }
+}
