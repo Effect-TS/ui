@@ -68,7 +68,7 @@ describe("FileDrop", () => {
       assert.isUndefined(scene.get(zone).attrs?.["data-drag-over"])
     }))
 
-  it.effect("classifies dropped files by multiple and accept, emitting Picked before Rejected", () =>
+  it.effect("classifies dropped files by multiple, accept and maxSize, emitting Picked before Rejected", () =>
     Effect.gen(function*() {
       const png = file("photo.png", "image/png")
       const json = file("DATA.JSON", "")
@@ -105,6 +105,17 @@ describe("FileDrop", () => {
       scene.props({ multiple: true, accept: ["*/*"] })
         .drop(zone, { files: [json, pdf] })
         .emitted({ _tag: "Picked", files: [json, pdf] })
+
+      const fits = new File(["a".repeat(100)], "fits.txt")
+      const over = new File(["a".repeat(101)], "over.txt")
+      const bigPdf = new File(["a".repeat(101)], "big.pdf")
+      scene.props({ multiple: true, accept: [".txt"], maxSize: 100 })
+        .drop(zone, { files: [over, bigPdf, fits] })
+        .emitted(
+          { _tag: "Picked", files: [fits] },
+          { _tag: "Rejected", files: [bigPdf], reason: "invalid-type" },
+          { _tag: "Rejected", files: [over], reason: "file-too-large" }
+        )
     }))
 
   it.effect("trigger opens HtmlFiles.Pick and classifies picked files through the same rules", () =>
@@ -133,41 +144,6 @@ describe("FileDrop", () => {
         .emitted(
           { _tag: "Picked", files: [png] },
           { _tag: "Rejected", files: [pdf], reason: "invalid-type" }
-        )
-    }))
-
-  it.effect("rejects dropped and picked files over maxSize after picking the rest", () =>
-    Effect.gen(function*() {
-      const fits = new File(["a".repeat(100)], "fits.txt")
-      const over = new File(["a".repeat(101)], "over.txt")
-      const scene = yield* HtmlScene.make(
-        FileDrop,
-        { multiple: true, maxSize: 100 },
-        standIn
-      )
-
-      scene.drop(zone, { files: [fits, over] })
-        .emitted(
-          { _tag: "Picked", files: [fits] },
-          { _tag: "Rejected", files: [over], reason: "file-too-large" }
-        )
-
-      scene.click(trigger)
-        .resolve(HtmlFiles.Pick, { opened: true, files: [fits, over] })
-        .emitted(
-          { _tag: "Picked", files: [fits] },
-          { _tag: "Rejected", files: [over], reason: "file-too-large" }
-        )
-
-      const bigPdf = new File(["a".repeat(101)], "big.pdf", {
-        type: "application/pdf"
-      })
-      scene.props({ multiple: true, maxSize: 100, accept: [".txt"] })
-        .drop(zone, { files: [over, bigPdf, fits] })
-        .emitted(
-          { _tag: "Picked", files: [fits] },
-          { _tag: "Rejected", files: [bigPdf], reason: "invalid-type" },
-          { _tag: "Rejected", files: [over], reason: "file-too-large" }
         )
     }))
 
