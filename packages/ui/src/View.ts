@@ -1699,7 +1699,9 @@ export class ElementBuilder<
   /**
    * Sets a property. The host decides what it means. For built-in elements,
    * the HTML host removes the reflected attribute when a URL property is set
-   * to a `javascript:` or `vbscript:` URL; see `Html`.
+   * to a `javascript:` or `vbscript:` URL; see `Html`. The HTML server
+   * renders only the controlled properties, so set what the served HTML needs,
+   * such as `hidden` or `disabled`, with `attr`.
    *
    * @since 0.1.0
    */

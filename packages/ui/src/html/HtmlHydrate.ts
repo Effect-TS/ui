@@ -202,6 +202,8 @@ interface Held {
 interface Building {
   readonly node: Node
   names: Array<string> | undefined
+  /** The properties set on the node, as name/value pairs, written once its stale attributes are gone. */
+  props: Array<unknown> | undefined
   last: Node | undefined
   readonly rangeDepth: number
 }
@@ -228,6 +230,7 @@ const between = (
   const stack: Array<Building> = [{
     node: container,
     names: undefined,
+    props: undefined,
     last: edges[0],
     rangeDepth: 0
   }]
@@ -241,7 +244,6 @@ const between = (
   let missing = false
   const ours = new WeakSet<Node>()
   let made = false
-  let propped: Node | undefined
 
   const scopeOf = (node: Node): Node => {
     const list = node.parentNode!
@@ -356,9 +358,15 @@ const between = (
     }
   }
 
+  const writeProp = (node: Node, name: string, value: unknown): void => {
+    if (edits.keeps(node, name, value)) {
+      keeping(node, name, value, () => base.setProp(node, name, value))
+    } else base.setProp(node, name, value)
+  }
+
   const complete = (
     into: Node,
-    { node, names, last: previous, rangeDepth }: Building
+    { node, names, props, last: previous, rangeDepth }: Building
   ): void => {
     const element = node as Element
     const inside = parent === element || element.contains(parent)
@@ -372,14 +380,20 @@ const between = (
       element.removeChild(node)
       node = following
     }
-    if (names !== undefined || propped === element || element.hasAttributes()) {
+    if (names !== undefined || element.hasAttributes()) {
       const served = element.getAttributeNames()
-      if (propped === element || served.length !== (names?.length ?? 0)) {
+      if (served.length !== (names?.length ?? 0)) {
         for (const name of served) {
           if (names === undefined || !names.includes(name)) {
             element.removeAttribute(name)
           }
         }
+      }
+    }
+    // As on a mount, every property is written after the attributes.
+    if (props !== undefined) {
+      for (let index = 0; index < props.length; index += 2) {
+        writeProp(node, props[index] as string, props[index + 1])
       }
     }
     if (inside) {
@@ -409,6 +423,7 @@ const between = (
       stack.push({
         node,
         names: undefined,
+        props: undefined,
         last: undefined,
         rangeDepth: ranges.length
       })
@@ -470,20 +485,13 @@ const between = (
     },
     setProp(node, name, value) {
       const entry = building(node)
-      if (entry !== undefined) {
-        ;(entry.names ??= []).push(name.toLowerCase())
-        propped = node
+      if (entry === undefined) return writeProp(node, name, value)
+      // A controlled property keeps the attribute the server wrote for it.
+      if (base.controlled?.has(name) === true) {
+        const names = entry.names ??= []
+        if (!names.includes(name)) names.push(name)
       }
-      if (edits.keeps(node, name, value)) {
-        return keeping(node, name, value, () => base.setProp(node, name, value))
-      }
-      // An equal `href` property can still have its attribute, which the host removes.
-      if (
-        entry !== undefined && (node as any)[name] === value &&
-        base.controlled?.has(name) !== true &&
-        !url.blockedProperty((node as Element).localName, name, value)
-      ) return
-      base.setProp(node, name, value)
+      ;(entry.props ??= []).push(name, value)
     },
     made(node, inst) {
       if (freshDepth > 0 && fresh.delete(node)) freshDepth--
