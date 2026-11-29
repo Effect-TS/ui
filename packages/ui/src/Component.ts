@@ -4403,9 +4403,9 @@ interface KeyedOptionsInfallible<Msg> {
 }
 
 // The keyed form's options: `onFailure` is required when the Layer can fail.
-type KeyedRest<E, Msg, F> = [E] extends [never] ?
-  [options?: KeyedOptionsInfallible<Msg> & { readonly onFailure?: F }]
-  : [options: ProvideKeyedOptions<E, Msg> & { readonly onFailure: F }]
+type KeyedRest<E, Msg> = [E] extends [never] ?
+  [options?: KeyedOptionsInfallible<Msg>]
+  : [options: ProvideKeyedOptions<E, Msg>]
 
 // The curried keyed form: `key`'s Model parameter, annotated by hand, must take the component's Model.
 type KeyTakes<C, M> = [Model<C>] extends [M] ? unknown
@@ -4435,9 +4435,9 @@ const toLayer = (
 // returns a component, such as an inline `define(...).make(...)`, is skipped in
 // the first inference pass, so `C` is still `Any` there, and `Message<Any>`,
 // `never`, would reject the handler before `C` is inferred. While `C` is
-// `Any` the handler is taken as is, and `ErasedHandler` checks it on the
-// component argument, which that pass skips too: a component that is still
-// `Any` once inferred takes no message, as `Message<Any>` says.
+// `Any` the handler is taken as is, and `ErasedMessage` or `ErasedHandler`
+// checks it on the component argument, which that pass skips too: a component
+// that is still `Any` once inferred takes no message, as `Message<Any>` says.
 type Erased<C> = [Any] extends [C] ? true : false
 
 type ProvideMessage<C, M> = Erased<C> extends true ? M : Message<C>
@@ -4445,13 +4445,19 @@ type ProvideMessage<C, M> = Erased<C> extends true ? M : Message<C>
 type ErasedHint =
   "An erased component takes no message, so onFailure can't return one"
 
+// `M` is what the handler returns, inferred from the call.
+type ErasedMessage<C, M> = Erased<C> extends true ?
+  [M] extends [never] ? unknown : { readonly [K in ErasedHint]: M }
+  : unknown
+
 // `F` is the handler as given, checked against the call it gets: an overloaded
-// handler passes when its overload for a failure returns no message. `M`
-// can't be checked instead, since it's inferred from the last overload.
-// `unknown` means no handler was given. Overloads pass `NoInfer<F>`, so the
-// component argument isn't an inference site for `F`.
-type ErasedHandler<C, F, E> = Erased<C> extends true ?
-  unknown extends F ? unknown
+// handler passes when its overload for a failure returns no message, whatever
+// its last overload, which `M` is inferred from, returns. `F` is `unknown`
+// when no handler was given or the type arguments are explicit, and then `M`
+// is checked. Overloads pass `NoInfer<F>`, so the component argument isn't an
+// inference site for `F`.
+type ErasedHandler<C, M, F, E> = Erased<C> extends true ?
+  unknown extends F ? ErasedMessage<C, M>
   : [F] extends
     [((failure: AsyncResult.Failure<never, E>) => never) | undefined] ? unknown
   : { readonly [K in ErasedHint]: F }
@@ -4639,30 +4645,17 @@ export const provide: {
     component: C,
     layer: (props: Props<C>) => L
   ): Provided<C, CommonSuccess<L>, AnyServices<L>>
-  <
-    C extends Any,
-    L extends Layer.Layer<never, any, any>,
-    M = never,
-    F = unknown
-  >(
-    component: C & ErasedHandler<C, NoInfer<F>, AnyError<L>>,
+  <C extends Any, L extends Layer.Layer<never, any, any>, M = never>(
+    component: C & ErasedMessage<C, M>,
     layer: (props: Props<C>) => L,
-    options:
-      & ProvideOptions<AnyError<L>, ProvideMessage<C, M>>
-      & { readonly onFailure: F }
+    options: ProvideOptions<AnyError<L>, ProvideMessage<C, M>>
   ): Provided<C, CommonSuccess<L>, AnyServices<L>>
   // One overload whether or not the Layer can fail: a failed candidate would fix `onFailure`'s
   // parameter type before the next one is tried.
-  <
-    C extends Any,
-    K,
-    L extends Layer.Layer<never, any, any>,
-    M = never,
-    F = unknown
-  >(
-    component: C & ErasedHandler<C, NoInfer<F>, AnyError<L>>,
+  <C extends Any, K, L extends Layer.Layer<never, any, any>, M = never>(
+    component: C & ErasedMessage<C, M>,
     keyed: ProvideKeyed<Props<C>, Model<C>, K, L>,
-    ...options: KeyedRest<AnyError<L>, ProvideMessage<C, M>, F>
+    ...options: KeyedRest<AnyError<L>, ProvideMessage<C, M>>
   ): Provided<C, CommonSuccess<L>, AnyServices<L>>
   <
     C extends Any,
@@ -4670,7 +4663,7 @@ export const provide: {
     M = never,
     F = unknown
   >(
-    component: C & ErasedHandler<C, NoInfer<F>, ProvideInput.Error<L>>,
+    component: C & ErasedHandler<C, M, NoInfer<F>, ProvideInput.Error<L>>,
     layer: L,
     ...options: ProvideRest<L, ProvideMessage<C, M>, F>
   ): Provided<C, ProvideInput.Success<L>, ProvideInput.Services<L>>
