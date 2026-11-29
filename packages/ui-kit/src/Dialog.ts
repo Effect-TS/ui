@@ -261,6 +261,7 @@ import {
   isHTMLElement,
   listenTrees,
   rootOf,
+  showsIn,
   tabbablesIn
 } from "./internal/dom.ts"
 import {
@@ -837,7 +838,7 @@ const TrackDialog = Mount.makeStream(
       // `focus`, not `focusin`: a redirect in its handler skips the first
       // element's `focusin`.
       const onFocus = (event: FocusEvent) => {
-        if (!node.contains(event.target as Node | null)) return
+        if (!showsIn(node, event.target as Node | null)) return
         if (handoff) handoff = false
         else moves++
       }
@@ -885,7 +886,7 @@ const TrackDialog = Mount.makeStream(
       // Focus moved into the popup after `since` stays.
       const opening = (from: Element | null, since = moves) =>
         frame(() => {
-          const moved = moves > since && popup().contains(focusedNow())
+          const moved = moves > since && showsIn(popup(), focusedNow())
           if (current.open && topmost("focus") && !moved) focusFirst(from)
           const focused = focusedNow()
           focusInside = node.contains(focused)
@@ -1010,8 +1011,8 @@ const TrackDialog = Mount.makeStream(
           listenTrees(node, "pointerup", onPointerEnd, captured)
           listenTrees(node, "pointercancel", onPointerEnd, captured)
           listenTrees(node, "click", onClick, captured)
+          listenTrees(node, "focus", onFocus, captured)
           listenTrees(node, "focusin", onFocusIn, captured)
-          node.addEventListener("focus", onFocus, captured)
           node.addEventListener("beforetoggle", onBeforeToggle, { signal })
           node.addEventListener("focusout", onFocusOut, { signal })
           if (document.body !== null) {

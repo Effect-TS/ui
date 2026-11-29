@@ -64,6 +64,15 @@ export const listenTrees = <K extends keyof DocumentEventMap>(
   })
 }
 
+// Whether `target` is in `root`, or in an element a slot in `root` shows.
+export const showsIn = (root: Element, target: Node | null): boolean =>
+  target !== null && (root.contains(target) ||
+    Array.from(root.querySelectorAll("slot")).some((slot) =>
+      slot.assignedElements({ flatten: true }).some((element) =>
+        element.contains(target)
+      )
+    ))
+
 export const isHTMLElement = (node: unknown): node is HTMLElement => {
   const ctor = (node as Node | null)?.ownerDocument?.defaultView?.HTMLElement ??
     globalThis.HTMLElement
