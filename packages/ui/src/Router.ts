@@ -1882,7 +1882,6 @@ const build = (
       source: "href" | "route"
     ): Outcome => {
       if (blocks.size > 0) return "blocked"
-      syncHash()
       const [url, hash] = split(href)
       const found = routes.resolve(url)
       if (Option.isNone(found)) {
@@ -1890,6 +1889,7 @@ const build = (
         history.load(href)
         return "navigated"
       }
+      syncHash()
       const route = found.value.route
       const printed = canonical(routes, found.value, url)
       // A route equal to the current one, by tag and printed route, keeps the URL with its undeclared
