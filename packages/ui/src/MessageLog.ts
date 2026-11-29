@@ -2463,12 +2463,15 @@ export const socket = (url: string, options?: {
 
       let warned = false
       yield* connection.pipe(
-        Effect.tapError((error) => {
-          if (warned) return Effect.void
+        // `Effect.retry` stops on any defect, even alongside a typed failure.
+        Effect.tapCause((cause) => {
+          if (warned || Cause.hasDies(cause) || !Cause.hasFails(cause)) {
+            return Effect.void
+          }
           warned = true
           return Effect.logWarning(
             `MessageLog: lost the connection to ${url}, retrying`,
-            error
+            cause
           )
         }),
         Effect.retry(
