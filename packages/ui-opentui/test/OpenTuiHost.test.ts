@@ -729,34 +729,54 @@ describe("OpenTuiHost", () => {
 
   it.effect("constructs custom renderables with the element's props", () =>
     Effect.gen(function*() {
-      let segments: unknown
+      const gauges: Array<Gauge> = []
       // `segments` is read only when the renderable is constructed.
       class Gauge extends OT.BoxRenderable {
+        readonly #segments: number | undefined
         constructor(
           ctx: OT.RenderContext,
           options: OT.BoxOptions & { readonly segments?: number }
         ) {
           super(ctx, options)
-          segments = options.segments
+          this.#segments = options.segments
+          gauges.push(this)
+        }
+        get segments() {
+          return this.#segments
         }
       }
+      const Message = UiSchema.TaggedEnum({ ToggledBorder: {} })
 
       const App = OpenTui.component({
         name: "GaugeEl",
-        model: Schema.Void,
-        message: Schema.Never
+        model: Schema.Boolean,
+        message: Message
       }).make({
-        init: () => undefined,
-        update: () => undefined,
-        view: (h) => h.el("gauge").prop("segments", 3)
+        init: () => true,
+        update: { ToggledBorder: ($) => !$.model },
+        view: (h, bordered) =>
+          h.box.children(
+            h.el("gauge").prop("segments", 3).prop(
+              "border",
+              bordered ? true : undefined
+            ),
+            // An alias of a built-in keeps its defaults.
+            h.el("altSlider")
+          )
       })
 
-      yield* OpenTuiTest.mount(App, {}, {
+      const app = yield* OpenTuiTest.mount(App, {}, {
         width: 10,
-        height: 3,
-        renderables: { gauge: Gauge }
+        height: 6,
+        renderables: { gauge: Gauge, altSlider: OT.SliderRenderable }
       })
-      expect(segments).toBe(3)
+      const [gauge] = gauges
+      expect(gauge?.segments).toBe(3)
+      expect(gauge?.border).toBe(true)
+
+      app.root.send(Message.ToggledBorder())
+      yield* app.settle
+      expect(gauge?.border).toBe(false)
     }))
 
   it.effect("supports controlled and uncontrolled tabSelect and slider", () =>

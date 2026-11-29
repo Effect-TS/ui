@@ -27,7 +27,9 @@ import * as OpenTuiSubscription from "./OpenTuiSubscription.ts"
  *
  * The constructor's options are the element's props plus its `id`, so a
  * renderable can read options it only takes at construction. The props are
- * then set on the renderable as usual.
+ * then set on the renderable as usual, skipping read-only properties. Props
+ * OpenTUI resets when removed, such as `border`, are left out of the options,
+ * so removing `border: true` restores the renderable's own default.
  *
  * @stability experimental
  * @category models
@@ -133,6 +135,20 @@ const controlledProps: ReadonlySet<string> = new Set([
   "selectedIndex",
   "focused"
 ])
+
+const readOnly = (target: object, name: string): boolean => {
+  for (
+    let at: object | null = target;
+    at !== null;
+    at = Object.getPrototypeOf(at)
+  ) {
+    const descriptor = Object.getOwnPropertyDescriptor(at, name)
+    if (descriptor !== undefined) {
+      return descriptor.set === undefined && descriptor.writable !== true
+    }
+  }
+  return false
+}
 
 const resettableProps: ReadonlySet<string> = new Set([
   "border",
@@ -590,26 +606,26 @@ export const makeHost = (
           attributes: textTagAttributes[tag]!
         })
       }
-      const id = `${tag}-${nextId++}`
       const Custom = renderables?.[tag]
-      if (Custom !== undefined) return new Custom(renderCtx, { ...props, id })
-      const Ctor = builtInCatalogue[tag]
+      const Ctor = Custom ?? builtInCatalogue[tag]
       if (Ctor === undefined) {
         throw new Error(`Unknown OpenTUI tag: <${tag}>`)
       }
+      const options: Record<string, unknown> = {}
       if (Ctor === OT.SliderRenderable) {
-        return new OT.SliderRenderable(renderCtx, {
-          id,
-          orientation: "horizontal"
-        })
+        options.orientation = "horizontal"
+      } else if (Ctor === OT.CodeRenderable || Ctor === OT.MarkdownRenderable) {
+        options.syntaxStyle = defaultSyntaxStyle(renderer)
       }
-      if (Ctor === OT.CodeRenderable || Ctor === OT.MarkdownRenderable) {
-        return new Ctor(renderCtx, {
-          id,
-          syntaxStyle: defaultSyntaxStyle(renderer)
-        })
+      if (Custom !== undefined) {
+        // Resettable props are left to `setProp`, so removing one restores the
+        // renderable's own default.
+        for (const name in props) {
+          if (!resettableProps.has(name)) options[name] = props[name]
+        }
       }
-      return new Ctor(renderCtx, { id })
+      options.id = `${tag}-${nextId++}`
+      return new Ctor(renderCtx, options)
     },
 
     createText(text) {
@@ -695,7 +711,12 @@ export const makeHost = (
         }
         revertNode(node)
       } else {
-        target[name] = next
+        try {
+          target[name] = next
+        } catch (error) {
+          // A read-only property, such as an option taken only at construction.
+          if (!readOnly(target, name)) throw error
+        }
       }
     },
 
