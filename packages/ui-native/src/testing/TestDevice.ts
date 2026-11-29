@@ -341,8 +341,18 @@ const defined = <A extends object>(a: A): A =>
     Object.entries(a).filter(([, value]) => value !== undefined)
   ) as A
 
-// The device with its controls, and a host that logs to it.
-const make = (
+/**
+ * Makes a fake device for `platform` and its controls. `layer` provides a
+ * new one per build.
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const make = (platform: Platform): Native.Device & TestDevice =>
+  build(platform)[0]
+
+const build = (
   platform: Platform
 ): readonly [
   Native.Device & TestDevice,
@@ -860,7 +870,7 @@ export const layer = (
 ): Layer.Layer<TestDevice | Native.Host> =>
   Layer.effectContext(
     Effect.sync(() => {
-      const [device, host] = make(platform)
+      const [device, host] = build(platform)
       return Context.make(TestDevice, device).pipe(
         Context.add(Device, device),
         Context.add(Host, host)
