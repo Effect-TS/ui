@@ -85,8 +85,6 @@ const button = {
 
 const label = { color: "white", fontSize: 18, textAlign: "center" } as const
 
-// Narrower than `button` and growing to share a row, so three of them fit a
-// phone 320dp wide.
 const rowButton = { ...button, flexGrow: 1, paddingHorizontal: 8 } as const
 
 const rowLabel = { ...label, fontSize: 16 } as const
@@ -294,8 +292,7 @@ export const Home = Native.component({
             .on("input", ({ value }) => Message.ChangedName({ value })),
           pressable(h, Message.ClickedAdd(), "Add to list")
         ),
-      // Only the list below scrolls, so this row sits high enough to stay on a
-      // short screen when a larger font scale wraps it.
+      // Keep navigation above Notes: only the list scrolls, and larger text can wrap this row.
       h.view.style({ flexDirection: "row", flexWrap: "wrap", gap: 12 })
         .children(
           pressable(
