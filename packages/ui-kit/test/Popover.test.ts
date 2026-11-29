@@ -120,7 +120,7 @@ describe("Popover", () => {
       assert.strictEqual(scene.get(hover).attrs?.["aria-expanded"], "false")
       assert.match(
         scene.get(portal).attrs?.style ?? "",
-        /^z-index:2;position:fixed;inset:0;.*;position:absolute;inset:0 auto auto 0$/
+        /^z-index:2;position:fixed;inset:0 auto auto 0;.*;position:absolute;inset:0 auto auto 0$/
       )
       assert.strictEqual(scene.get(popup).attrs?.role, "dialog")
       assert.isUndefined(scene.get(popup).attrs?.["aria-modal"])

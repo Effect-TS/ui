@@ -172,7 +172,7 @@ describe("Dialog", () => {
       )
       assert.match(
         dialog.attrs?.style ?? "",
-        /^z-index:2;position:fixed;inset:0;width:0;height:0;/
+        /^z-index:2;position:fixed;inset:0 auto auto 0;width:auto;height:auto;/
       )
       const [layer] = (dialog as View.Element<unknown>)
         .children as ReadonlyArray<View.Element<unknown>>
@@ -180,7 +180,7 @@ describe("Dialog", () => {
       assert.isUndefined(layer!.attrs.inert)
       assert.match(
         layer!.attrs.style ?? "",
-        /^position:fixed;inset:0;user-select:none/
+        /^position:fixed;inset:0;z-index:-1;user-select:none/
       )
       assert.deepInclude(scene.get(backdrop).attrs, {
         role: "presentation",

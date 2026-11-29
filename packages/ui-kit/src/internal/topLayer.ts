@@ -52,7 +52,12 @@ export const raiseAboveShown = (shown: Element, signal: AbortSignal): void => {
 const boxReset =
   "max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:visible;background:transparent;color:inherit"
 
-export const portalBox = "position:fixed;inset:0;width:0;height:0;" + boxReset
+// The box of a portal in the top layer: at the viewport's corner, as wide and
+// tall as what is laid out in it. Fixed and absolute children take none of
+// it, so a portal of positioned layers is empty, and an unstyled popup keeps
+// the width of its content.
+export const portalBox =
+  "position:fixed;inset:0 auto auto 0;width:auto;height:auto;" + boxReset
 
 // A dialog's portal, which the kit finds it by instead of `<dialog>`, so a
 // consumer's own `<dialog>` doesn't confuse it.

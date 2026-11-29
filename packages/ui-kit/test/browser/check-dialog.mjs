@@ -17,7 +17,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
 
   await page.goto(url + "dialog.html?shadow")
   await page.locator("[data-dialog-portal] input").waitFor()
-  await page.mouse.click(5, 5)
+  await page.mouse.click(400, 300)
   await page.waitForTimeout(100)
   const openAfterPress = await page.locator("[data-dialog-portal]").count()
   expect(

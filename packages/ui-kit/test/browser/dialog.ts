@@ -24,12 +24,7 @@ const Page = Html.component({
       view: (dialog) =>
         h.div(
           dialog.portal(h.div)?.children(
-            dialog.viewport(
-              h.div.attr(
-                "style",
-                "position:fixed;inset:0;display:grid;place-items:center"
-              )
-            ).children(dialog.popup(h.div).children(h.input))
+            dialog.popup(h.div).children(h.input)
           )
         )
     })

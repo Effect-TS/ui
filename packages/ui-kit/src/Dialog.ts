@@ -39,13 +39,14 @@
  * accessible bounds are the popup's.
  * With `topLayer: false` it stays in place instead, as **In place** below
  * describes.
- * The kit resets its box inline to an empty one at the viewport's corner,
- * with nothing visible of its own, so style the backdrop, viewport and popup
- * as fixed-position layers:
+ * The kit resets its box inline to one at the viewport's corner, with
+ * nothing visible of its own, that fits what is laid out in it: an unstyled
+ * popup shows there, as wide as its content. Style the backdrop, viewport and
+ * popup as fixed-position layers, which leave the portal empty:
  * `.viewport { position: fixed; inset: 0; display: grid; place-items: center }`.
  * With `modal: true`, the kit draws a transparent layer over the whole
- * viewport as the portal's first child, before the consumer's children. It
- * takes the presses meant for the page behind. A closed `keepMounted` portal
+ * viewport as the portal's first child, before the consumer's children and
+ * beneath them. It takes the presses meant for the page behind. A closed `keepMounted` portal
  * keeps it, inert, so the children after it keep their elements when the
  * dialog opens.
  *
@@ -529,9 +530,11 @@ const dismiss = (
     DialogEvents.RequestedClose({ reason })
   )
 
+// Below the portal's other children, so an unstyled popup laid out in it
+// stays pressable, and above the page.
 const blocker = new Html.Element<never>("div").attrs({
   role: "presentation",
-  style: "position:fixed;inset:0;" + noSelect
+  style: "position:fixed;inset:0;z-index:-1;" + noSelect
 })
 const layer = View.toNode(blocker)
 const inertLayer = View.toNode(blocker.attr("inert", ""))
