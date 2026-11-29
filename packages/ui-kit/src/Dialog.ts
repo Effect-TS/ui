@@ -1215,9 +1215,12 @@ export const DialogTrigger = <Msg, R = never>(
  * runs after the dialog's own.
  *
  * On a host that doesn't run mounts, such as `TestHost`, an open dialog
- * shows, so `HtmlPlay` finds it. On the server, an open dialog in place
- * renders without `hidden`, and one in the top layer stays hidden until the
- * client's first commit. On both, the dialog stays at `data-starting-style` and
+ * shows, so `HtmlPlay` finds it. Backdrop clicks request closure with reason
+ * `outside-press` unless `disablePointerDismissal` is set. Escape and other
+ * outside presses are not handled on these hosts. On the server, an open
+ * dialog in place renders without `hidden`, and one in the top layer stays
+ * hidden until the client's first commit. On both, the dialog stays at
+ * `data-starting-style` and
  * closes without waiting for a transition.
  *
  * History restore saves nothing of it: after Back, forward or a reload it
@@ -1409,8 +1412,8 @@ export const Dialog = Html.component({
       }
     )
 
-    const backdropPart = p.part("div", (b) =>
-      states(b)
+    const backdropPart = p.part("div", (b) => {
+      const part = states(b)
         .attrs({ role: "presentation", "data-dialog-backdrop": popupId })
         .forward((node) =>
           node.attr(
@@ -1420,7 +1423,13 @@ export const Dialog = Html.component({
               open ? noSelect : noSelect + ";" + passThrough
             )
           )
-        ))
+        )
+      // Avoid duplicate close requests: TrackDialog handles outside presses while mounted.
+      return model.mounted ? part : part.on(
+        "click",
+        ({ pointerType }) => DialogMessage.PressedOutside({ pointerType })
+      )
+    })
     const backdrop = View.wrapPart(
       backdropPart,
       <B extends View.PartTarget<"div">>(
@@ -1441,8 +1450,8 @@ export const Dialog = Html.component({
               withStyle(node.elementAttrs.style, passThrough)
             )
         ))
-    const popup = p.part("div", (b) =>
-      nesting(b)
+    const popup = p.part("div", (b) => {
+      const part = nesting(b)
         .attrs({
           id: popupId,
           role: "dialog",
@@ -1465,7 +1474,10 @@ export const Dialog = Html.component({
               descriptionId
             )
           })
-        ))
+        )
+      // Keeps a click inside from reaching a backdrop drawn around the popup.
+      return model.mounted ? part : part.on("click", () => undefined)
+    })
 
     const titlePart = p.part(
       ["h1", "h2", "h3", "h4", "h5", "h6"],

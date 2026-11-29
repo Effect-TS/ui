@@ -295,6 +295,24 @@ describe("Dialog", () => {
       }).pipe(Effect.provide(TestHost.layer())))
   }
 
+  it.effect("without mounts, a backdrop click asks to close, but not a click in a popup the backdrop holds", () =>
+    Effect.gen(function*() {
+      const scene = yield* Scene.make(Dialog, { open: true }, {
+        elements: Html,
+        view: (dialog: Parts, h: H) =>
+          h.div(
+            dialog.portal(h.div)?.children(
+              dialog.backdrop(h.div.class("backdrop"))?.children(
+                dialog.popup(h.div.class("popup"))
+              )
+            )
+          )
+      })
+      scene.expectMount(tracked(scene))
+        .click(popup).expectIgnored()
+        .click(backdrop).emitted(dismissed("outside-press"))
+    }))
+
   it.effect("reports transition state and waits for holdExit to be released before settling", () =>
     Effect.gen(function*() {
       const scene = yield* Scene.make(Dialog, { open: true }, standIn)
