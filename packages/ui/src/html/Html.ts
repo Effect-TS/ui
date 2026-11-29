@@ -1033,9 +1033,7 @@ export interface AriaAttributes {
 }
 
 /**
- * The values `attr` and `attrs` accept by attribute name: `role` takes an
- * `AriaRole`, `aria-*` names are those of `AriaAttributes` with their
- * values, and any other name takes a string.
+ * Attribute values for HTML builders, including custom attributes.
  *
  * An attribute object declared before the call needs `satisfies
  * Html.Attributes` or `as const` to keep its literal values. For a value
@@ -1054,20 +1052,18 @@ export interface Attributes extends AriaAttributes {
   readonly [name: string]: string | undefined
 }
 
-/** Narrows an `aria-*` name to the known ones, so a misspelling fails. */
 type AttributeName<Name extends string> = Name extends `aria-${string}`
   ? keyof AriaAttributes
   : Name
 
 /**
- * The value `attr` takes for `Name`. Indexing `Attributes` directly would
- * give `Object` members, such as `constructor`, their method types.
+ * Index `Attributes` only for `role` and `aria-*` so custom names such as
+ * `constructor` accept strings rather than inherited `Object` member types.
  */
 type AttributeValue<Name extends string> = Name extends
   keyof AriaAttributes | "role" ? Attributes[Name]
   : string | undefined
 
-/** Checks each value of an `attrs` record by its name. */
 type AttributeValues<A> = {
   readonly [K in keyof A]: AttributeValue<K & string>
 }
@@ -1075,7 +1071,6 @@ type AttributeValues<A> = {
 /** The keys of every member of `A`, where `keyof` keeps the shared ones. */
 type Keys<A> = A extends unknown ? keyof A : never
 
-/** Maps each unknown `aria-*` key of an `attrs` record to `never`. */
 type UnknownAria<A> = {
   readonly [
     K in Keys<A> as K extends keyof AriaAttributes ? never
@@ -1449,8 +1444,8 @@ export class VoidElement<
 }
 
 /**
- * Narrows `attr` and `attrs` to `Attributes`, as types only: the methods
- * are `View.ElementBuilder`'s.
+ * Adds compile-time attribute checks; runtime methods are inherited from
+ * `View.ElementBuilder`.
  *
  * @stability experimental
  * @category models
@@ -1464,8 +1459,7 @@ export interface VoidElement<
   out Tag extends string = string
 > {
   /**
-   * Sets an attribute, or removes it with `undefined`. Checked against
-   * `Attributes`.
+   * Sets an attribute, or removes it with `undefined`.
    *
    * @since 0.1.0
    */
@@ -1475,7 +1469,6 @@ export interface VoidElement<
   ): this
   /**
    * Sets several attributes, removing any whose value is `undefined`.
-   * Checked like `attr`.
    *
    * @since 0.1.0
    */
