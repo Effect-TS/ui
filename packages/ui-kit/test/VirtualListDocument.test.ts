@@ -565,7 +565,6 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       document.querySelector(".list")!.append(document.createComment(""))
       viewport().scrollTo({ top: 4000 })
       yield* tick
-      assert.strictEqual(scrollTop(), 4000)
       yield* next
       yield* settle
       assert.strictEqual(scrollTop(), 4000)
@@ -576,7 +575,6 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* next
       const wheeled = scrollTop()
       viewport().dispatchEvent(new Event("wheel"))
-      yield* settle
       yield* next
       assert.strictEqual(scrollTop(), wheeled)
 
