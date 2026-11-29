@@ -2,4 +2,4 @@
 "@effect/ui": minor
 ---
 
-Add `UiAtom.family`, which shares an `Atom.family` as one key whose readers each pick their member with `select` from their Model or props.
+Add `UiAtom.family`, which shares an `Atom.family` so each reader picks its member with `select` from its Model or props.

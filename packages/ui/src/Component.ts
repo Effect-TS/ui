@@ -517,9 +517,8 @@ export declare namespace SharedKey {
   }
 
   /**
-   * A key whose reader picks which owner it reads, as `UiAtom.family`'s
-   * does: its `reads` entry needs `select`, which returns an `Arg` from
-   * the reader's Model and props.
+   * A key with members, such as `UiAtom.family`'s: a `reads` entry for it
+   * needs `select`, returning an `Arg` from the reader's Model and props.
    *
    * @stability experimental
    * @category models
@@ -630,8 +629,8 @@ export const sharedKey: {
  * reader, such as one the owner points at with `aria-controls`. `onChange`
  * is the reader's message for a new shared value. An owner may be listed
  * under more than one name, but only one of them may have an `onChange`:
- * `define` throws otherwise. `select` picks the member a key such as
- * `UiAtom.family`'s reads, from the reader's Model and props.
+ * `define` throws otherwise. `select` picks the member of a key such as
+ * `UiAtom.family`'s.
  *
  * `owner: "self"` names the component being defined, which can't name
  * itself yet: an instance reads the nearest instance of its own kind above
@@ -2622,7 +2621,7 @@ type SharedEntry<E, O, Model, Props, Msg, SV, Rp> = [E] extends [Shared.Owner] ?
       }
       : { readonly select: (model: Model, props: Props) => SelectArg<O> })
 
-// What a selecting key's `select` returns, or `never` for an owner that has no members to pick.
+// What `select` returns for a key with members, else `never`.
 type SelectArg<O> = O extends SharedKey.Selecting<infer Arg> ? Arg : never
 
 // What `shares` reads of its own kind: `SV` once a `schema` or an annotated return fixes it. Inferred from
@@ -3333,7 +3332,7 @@ export interface DefineOptions<
    * component tells an owner whose `shares` has `collects`, from its Model, props and `id`.
    * `onChange` is its message when the value changes, delivered once per owner round before the next render, with the latest value.
    * One `onChange` per owner: `define` throws for an owner listed twice with one each.
-   * `select` is required for a key with members, such as `UiAtom.family`'s: it picks the member from the Model and props.
+   * `select` picks the member of a key such as `UiAtom.family`'s, from the Model and props.
    * `owner: "self"` reads the nearest instance of this component above, and is `optional: true`;
    * write `shares` before `reads`, so `report` and `onChange` are typed by it.
    */

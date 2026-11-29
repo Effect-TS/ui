@@ -5,8 +5,7 @@
  * like any other owner and re-renders when the Atom changes. `set` and
  * `refresh` write it with a silent Command. The value comes from the reader's
  * `AtomRegistry`, where the Atom stays mounted while a reader is. `family`
- * shares an `Atom.family` as one key, and each reader picks its member with
- * `select`.
+ * does the same for an `Atom.family`, with each reader picking its member.
  *
  * **Example** (A counter whose count is an Atom)
  *
@@ -174,8 +173,7 @@ export const share: {
 }
 
 /**
- * A family of Atoms shared with `family`: one `SharedKey` whose readers
- * each pick their member with `select`.
+ * An `Atom.family` shared with `family`, whose readers each pick a member.
  *
  * @stability experimental
  * @category models
@@ -193,7 +191,7 @@ export interface Family<in out Name extends string, in out Arg, in out A>
     Component.SharedKey.Selecting<Arg>
 {
   readonly family: (arg: Arg) => Atom.Atom<A>
-  /** Refreshes the member for `arg`. The Command is `${name}.refresh`, with `arg` in its args. */
+  /** Refreshes the member for `arg`. The Command is `${name}.refresh`. */
   refresh(arg: Arg): Write
 }
 
@@ -211,31 +209,28 @@ export interface WritableFamily<
   in out W
 > extends Family<Name, Arg, R> {
   readonly family: (arg: Arg) => Atom.Writable<R, W>
-  /** Writes `value` to the member for `arg`. The Command is `${name}.set`, with `arg` and `value` in its args. */
+  /** Writes `value` to the member for `arg`. The Command is `${name}.set`. */
   set(arg: Arg, value: W): Write
 }
 
 /**
- * Shares a family of Atoms, one per record, with components that each read
- * the member they pick.
+ * Shares an `Atom.family` as one key. Each reader reads the member that
+ * `select(model, props)` in its `reads` entry returns the argument for.
  *
  * **Details**
  *
- * A reader lists the key as `{ owner, select }`, and `select(model, props)`
- * returns the argument of the member it reads. When a props change or an
- * `update` makes `select` return another member, the reader moves to it
- * before it renders, in the same flush. It stays mounted and keeps its
- * Model. In the `update` that changes the selection, `$.reads` still holds
- * the old member, as `$.props` holds the old props. The move sends no
- * `onChange`, as mounting doesn't.
+ * When a props change or an `update` makes `select` return another
+ * argument, the reader moves to that member before it renders, in the same
+ * flush. It stays mounted, keeps its Model, and gets no `onChange`. In the
+ * `update` that changes the selection, `$.reads` still holds the old
+ * member, as `$.props` holds the old props.
  *
- * Pass an `Atom.family`, which returns the same Atom for an equal argument:
- * each member is mounted while it has a reader. `set(arg, value)` and
- * `refresh(arg)` name the member in their args, which are encoded as
- * `MessageLog.structural` does, so the log and `Story` show which one was
- * written. A reader may list a family once: to read two members, share the
- * same `Atom.family` again under another name. Everything else is as for
- * `share`.
+ * `family` must return the same Atom for an equal argument, as
+ * `Atom.family` does. `set(arg, value)` and `refresh(arg)` put `arg` in
+ * their args, encoded as `MessageLog.structural` does, so the log shows
+ * which member was written. A reader lists a family at most once: to read
+ * two members, share the `Atom.family` again under another name. Otherwise
+ * it behaves as `share`.
  *
  * **Example** (One view per todo, picked by id)
  *
@@ -305,9 +300,8 @@ export const family: {
     { arg: Schema.Any },
     (registry, { arg }) => registry.refresh(family(arg))
   )
-  // Each reader's `select`, the Model and props it last ran on, and the member it picked.
   const picks = new WeakMap<Kernel.Instance, Pick>()
-  // Like a keyed Layer, runs `select` again only once the Model or props change.
+  // Runs `select` again only once the Model or props change.
   const pick = (reader: Kernel.Instance, at: Pick) => {
     if (
       at.atom === undefined || at.model !== reader.model ||
@@ -413,7 +407,6 @@ const keyFor = (
       while (env.ctx === undefined) {
         if (env.cause === undefined && !pending) {
           pending = true
-          // One wakeup per reader and Layer: it rebinds to whatever the reader selects by then.
           if (waitingOn.get(reader) !== env) {
             const at = env
             waitingOn.set(reader, at)
@@ -504,7 +497,7 @@ const failed = (reader: Kernel.Instance, error: unknown): undefined => {
 // Readers already rebinding on their own keyed Layer's swap.
 const swapping = new WeakSet<Kernel.Instance>()
 
-// The building Layer each reader waits on to rebind.
+// The building Layer each reader waits on, so it queues one rebind per Layer.
 const waitingOn = new WeakMap<Kernel.Instance, Kernel.Env>()
 
 class Readers extends Set<Kernel.Instance> {

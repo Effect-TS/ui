@@ -747,11 +747,11 @@ requires `AtomRegistry` instead of an owner above, and `optional` and
 gives the value. State the tree owns still belongs in a Model.
 
 For one Atom per record, `UiAtom.family(todoAtom, { name: "Todo" })` shares
-an `Atom.family` as one key, and each reader picks its member with
+an `Atom.family`, and each reader picks its member with
 `reads: { todo: { owner: Todos, select: (model, props) => props.id } }`.
 When `select` returns another id, the reader moves to that member before it
-renders, keeping its Model, and sends no `onChange`. `Todos.set(id, value)`
-and `Todos.refresh(id)` name the member they write.
+renders. It keeps its Model and gets no `onChange`. `Todos.set(id, value)`
+and `Todos.refresh(id)` write one member.
 
 The Atom stays mounted while a reader is, so give shared state
 `Atom.keepAlive` or an idle TTL. `NativeApp.register` builds the app Layer
