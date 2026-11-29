@@ -492,7 +492,7 @@ export const make = (options: Options): {
         if (n.shadow !== undefined) ui.sendAccessibilityEvent(n.shadow, type)
       },
       measure(n) {
-        const rect = rectOf(n, false)
+        const rect = rectOf(n)
         if (rect == null) return undefined
         const [x, y, width, height] = rect as [number, number, number, number]
         return { x, y, width, height }
