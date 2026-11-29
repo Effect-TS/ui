@@ -147,8 +147,7 @@ export const defaultPort = 4774
 export const serverUrl = (port: number = defaultPort): string =>
   "http://127.0.0.1:" + port
 
-export const socketUrl = (server: string, path: string) => {
-  const url = new URL(path, server)
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-  return url.href
-}
+// Avoids `URL`, which hosts such as a bare JavaScriptCore context lack.
+// `path` is root-relative, so it replaces the server's path, query and hash.
+export const socketUrl = (server: string, path: string) =>
+  server.replace(/^(?:http|ws)(s?)(:\/\/[^/?#]*).*/is, "ws$1$2") + path
