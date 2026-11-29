@@ -127,7 +127,12 @@ import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
-import { isHorizontal, swipe, SwipeDirection } from "./internal/swipe.ts"
+import {
+  swipe,
+  SwipeDirection,
+  type SwipeReport,
+  touchActionOf
+} from "./internal/swipe.ts"
 
 /**
  * The directions a swipe can dismiss in.
@@ -231,7 +236,7 @@ const movementY = "--swipe-movement-y"
 export const trackSwipe = (
   node: HTMLElement,
   args: TrackSwipeArgs,
-  changes: Stream.Stream<TrackSwipeArgs> = Stream.empty
+  changes: Stream.Stream<TrackSwipeArgs>
 ): Stream.Stream<Event> =>
   Stream.callback<Event>((queue) => {
     const style = node.style
@@ -239,18 +244,13 @@ export const trackSwipe = (
     const touchAction = style.touchAction
     let current = args
     let swiping = false
-    let stop: (() => void) | undefined
+    let unswipe: () => void
     const report = (event: Event) => Queue.offerUnsafe(queue, event)
     const clear = () => {
       style.removeProperty(movementX)
       style.removeProperty(movementY)
     }
-    // Stops following presses. A swipe this cuts off goes back.
-    const cut = () => {
-      stop?.()
-      if (swiping) clear()
-    }
-    const onSwipe: Parameters<typeof swipe>[4] = (event) => {
+    const onSwipe: SwipeReport = (event) => {
       swiping = event._tag === "StartedSwipe"
       if (swiping) {
         // What the last dismissal left, before this swipe's movement.
@@ -265,27 +265,28 @@ export const trackSwipe = (
           : { _tag: "Cancelled" }
       )
     }
+    // Stops following presses. A swipe this cuts off goes back and is
+    // cancelled. When the mount ends, nothing reads the report.
+    const stop = () => {
+      unswipe()
+      if (swiping) {
+        clear()
+        report({ _tag: "Cancelled" })
+      }
+      swiping = false
+    }
     const start = () => {
       const { directions, distance, velocity } = current
-      const horizontal = directions.some(isHorizontal)
-      const vertical = !directions.every(isHorizontal)
-      // The browser keeps the pan along an axis no direction uses.
-      style.touchAction = horizontal
-        ? (vertical ? "none" : "pan-y")
-        : vertical
-        ? "pan-x"
-        : touchAction
-      stop = horizontal || vertical
-        ? swipe(
-          node,
-          directions,
-          movementX,
-          movementY,
-          onSwipe,
-          distance,
-          velocity
-        )
-        : undefined
+      style.touchAction = touchActionOf(directions) ?? touchAction
+      unswipe = swipe(
+        node,
+        directions,
+        movementX,
+        movementY,
+        onSwipe,
+        distance,
+        velocity
+      )
     }
     return Effect.acquireRelease(
       Effect.sync(start).pipe(
@@ -294,16 +295,14 @@ export const trackSwipe = (
             Effect.sync(() => {
               if (sameArgs(next, current)) return
               current = next
-              cut()
-              if (swiping) report({ _tag: "Cancelled" })
-              swiping = false
+              stop()
               start()
             })))
         )
       ),
       () =>
         Effect.sync(() => {
-          cut()
+          stop()
           style.touchAction = touchAction
         })
     )

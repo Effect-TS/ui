@@ -112,29 +112,47 @@ export const releaseVelocity = (
   }
 }
 
+// The `touch-action` that leaves the browser the pan along the axis no
+// direction uses. None with no directions.
+export const touchActionOf = (
+  directions: ReadonlyArray<SwipeDirection>
+): "none" | "pan-x" | "pan-y" | undefined => {
+  const horizontal = directions.some(isHorizontal)
+  const vertical = !directions.every(isHorizontal)
+  return horizontal
+    ? (vertical ? "none" : "pan-y")
+    : vertical
+    ? "pan-x"
+    : undefined
+}
+
+export type SwipeReport = (
+  event:
+    | { readonly _tag: "StartedSwipe" }
+    | {
+      readonly _tag: "EndedSwipe"
+      readonly dismissed: boolean
+      readonly direction: SwipeDirection
+    }
+) => void
+
 // Follows presses on `node` into swipes, until the returned function is
 // called. Movement is written straight to the node, in the two variables
-// named. A drag on an axis no direction allows gives up. A release
-// dismisses at `distance` px, or past `minSwipeThreshold` when faster than
-// `fast` px/ms. A dismissing swipe leaves its movement and
-// `data-swipe-direction` on the node for the exit.
+// named. A drag on an axis no direction allows gives up, and with no
+// directions no press is followed. A release dismisses at `distance` px,
+// or past `minSwipeThreshold` when faster than `fast` px/ms. A dismissing
+// swipe leaves its movement and `data-swipe-direction` on the node for the
+// exit.
 export const swipe = (
   node: HTMLElement,
   directions: ReadonlyArray<SwipeDirection>,
   movementX: string,
   movementY: string,
-  report: (
-    event:
-      | { readonly _tag: "StartedSwipe" }
-      | {
-        readonly _tag: "EndedSwipe"
-        readonly dismissed: boolean
-        readonly direction: SwipeDirection
-      }
-  ) => void,
+  report: SwipeReport,
   distance = 40,
   fast = fastSwipeVelocity
 ): () => void => {
+  if (directions.length === 0) return () => {}
   let stop: (() => void) | undefined
   const onPointerDown = (down: PointerEvent) => {
     if (
