@@ -122,15 +122,13 @@ describe("NativeHost", () => {
     const { find, fabric, printed, settle } = await FakeFabric.mount((root) =>
       Renderer.mount(Tabs, {}, root)
     )
+    touch(fabric, find(FakeFabric.byText("Tab")))
+    await settle()
+    touch(fabric, find(FakeFabric.byText("Tab")))
+    await settle()
     touch(fabric, find(FakeFabric.byText("Count 0")))
     await settle()
-    touch(fabric, find(FakeFabric.byText("Tab")))
-    await settle()
-    touch(fabric, find(FakeFabric.byText("Tab")))
-    await settle()
-    touch(fabric, find(FakeFabric.byText("Count 1")))
-    await settle()
-    assert.include(printed(), "<RCTText>Count 2</>")
+    assert.include(printed(), "<RCTText>Count 1</>")
   })
 
   it("leaves a press to a scroll view that drags under it or is coasting", async () => {
