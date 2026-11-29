@@ -136,6 +136,30 @@ describe("FileDrop", () => {
         )
     }))
 
+  it.effect("rejects dropped and picked files over maxSize after picking the rest", () =>
+    Effect.gen(function*() {
+      const fits = new File(["a".repeat(100)], "fits.txt")
+      const over = new File(["a".repeat(101)], "over.txt")
+      const scene = yield* HtmlScene.make(
+        FileDrop,
+        { multiple: true, maxSize: 100 },
+        standIn
+      )
+
+      scene.drop(zone, { files: [fits, over] })
+        .emitted(
+          { _tag: "Picked", files: [fits] },
+          { _tag: "Rejected", files: [over], reason: "file-too-large" }
+        )
+
+      scene.click(trigger)
+        .resolve(HtmlFiles.Pick, { opened: true, files: [fits, over] })
+        .emitted(
+          { _tag: "Picked", files: [fits] },
+          { _tag: "Rejected", files: [over], reason: "file-too-large" }
+        )
+    }))
+
   it("root accepts any element, trigger takes only button, and own attributes win", () => {
     const parts = Story.parts(FileDrop, {
       model: { dragOver: false },
