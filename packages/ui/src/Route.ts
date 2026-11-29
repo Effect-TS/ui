@@ -535,10 +535,11 @@ const printSearch = (search: unknown): string => {
   if (typeof search !== "object" || search === null) return ""
   const parts: Array<string> = []
   for (const [key, value] of Object.entries(search)) {
-    const encodedKey = encodeSearchComponent(key)
     for (const item of Array.isArray(value) ? value : [value]) {
       if (typeof item === "string") {
-        parts.push(`${encodedKey}=${encodeSearchComponent(item)}`)
+        parts.push(
+          `${encodeSearchComponent(key)}=${encodeSearchComponent(item)}`
+        )
       }
     }
   }
