@@ -39,6 +39,7 @@ import {
   Tracer
 } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import * as Socket from "effect/socket/Socket"
 import { TestClock } from "effect/testing"
 import { vi } from "vitest"
 import { Counter, CounterMessage } from "./fixtures/components.ts"
@@ -3663,6 +3664,53 @@ describe("Runtime", () => {
           replay.divergence
         ], [1, 2, undefined])
       })))
+
+    it.effect("socket warns once while retrying, reports a throwing WebSocket constructor as terminal, and is quiet when its Scope closes", () =>
+      Effect.gen(function*() {
+        // `undefined` makes the WebSocket constructor throw.
+        const run = (readyState: number | undefined) => {
+          const warnings: Array<string> = []
+          let opened = 0
+          const logger = Logger.make<unknown, void>((options) => {
+            if (options.logLevel === "Warn") {
+              warnings.push(
+                String((options.message as ReadonlyArray<unknown>)[0])
+              )
+            }
+          })
+          return Layer.build(
+            MessageLog.socket("ws://log").pipe(Layer.provide(
+              Layer.succeed(Socket.WebSocketConstructor, () => {
+                opened++
+                if (readyState === undefined) {
+                  throw new TypeError("WebSocket is not available")
+                }
+                return {
+                  readyState,
+                  addEventListener: () => {},
+                  removeEventListener: () => {},
+                  close: () => {},
+                  send: () => {}
+                }
+              })
+            ))
+          ).pipe(
+            Effect.andThen(TestClock.adjust("1 second")),
+            Effect.scoped,
+            Effect.provide(Logger.layer([logger])),
+            Effect.map(() => [opened, warnings] as const)
+          )
+        }
+        // Closed: retried at 0, 200 and 600 millis, warned once.
+        assert.deepStrictEqual(yield* run(3), [3, [
+          "MessageLog: lost the connection to ws://log, retrying"
+        ]])
+        // Open when the Scope closes.
+        assert.deepStrictEqual(yield* run(1), [1, []])
+        assert.deepStrictEqual(yield* run(undefined), [1, [
+          "MessageLog: the connection to ws://log failed, not retrying"
+        ]])
+      }))
 
     it.effect("makeEncoded queues on record, batches as Wire frames, recovers when onBatch dies, and drops after its Scope", () =>
       Effect.gen(function*() {

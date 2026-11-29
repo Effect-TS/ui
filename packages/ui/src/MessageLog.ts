@@ -2322,6 +2322,8 @@ const slotOf = (entry: WireEntry): string => {
  * releases its retained frames when its `Unmounted` leaves the buffer.
  * Retained frames precede the buffer in sequence order on each connection.
  * A lost connection is retried with backoff, and one warning is logged.
+ * A defect, such as a throwing WebSocket constructor, is logged and not
+ * retried.
  *
  * @stability experimental
  * @category layers
@@ -2453,15 +2455,14 @@ export const socket = (url: string, options?: {
 
       let warned = false
       yield* connection.pipe(
-        Effect.tapCause((cause) =>
-          warned ? Effect.void : Effect.suspend(() => {
-            warned = true
-            return Effect.logWarning(
-              `MessageLog: lost the connection to ${url}, retrying`,
-              cause
-            )
-          })
-        ),
+        Effect.tapError((error) => {
+          if (warned) return Effect.void
+          warned = true
+          return Effect.logWarning(
+            `MessageLog: lost the connection to ${url}, retrying`,
+            error
+          )
+        }),
         Effect.retry(
           Schedule.min([
             Schedule.exponential("200 millis"),
@@ -2469,6 +2470,12 @@ export const socket = (url: string, options?: {
           ])
         ),
         Effect.forever,
+        Effect.catchDefect((defect) =>
+          Effect.logWarning(
+            `MessageLog: the connection to ${url} failed, not retrying`,
+            defect
+          )
+        ),
         Effect.forkScoped
       )
 
