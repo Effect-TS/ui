@@ -1,5 +1,11 @@
 import * as HtmlSubscription from "@effect/ui/html/HtmlSubscription"
-import { perDocument, saved } from "./dom.ts"
+import {
+  composedParent,
+  isElement,
+  isHTMLElement,
+  perDocument,
+  saved
+} from "./dom.ts"
 
 // A dialog drawn in place, with `topLayer: false`, is never modal.
 export const modalOf = (props: {
@@ -8,92 +14,192 @@ export const modalOf = (props: {
 }): boolean | "trap-focus" =>
   props.topLayer === false ? false : props.modal ?? true
 
+// `keep` layers stay usable above a hiding layer, as with a non-modal
+// dialog opened above a modal dialog.
+export type LayerMode = "keep" | "hide" | "inert"
+
 interface Layer {
   readonly inside: Element
   readonly also: ReadonlyArray<Element>
   readonly order: number
+  readonly mode: LayerMode
+}
+
+interface Marking {
+  readonly undo: () => void
+  readonly blocks: (target: Node) => boolean
 }
 
 interface Stack {
   readonly layers: Array<Layer>
-  marked: Layer | undefined
-  unmark: (() => void) | undefined
+  // The top layer, the top inert layer and the kept layers above them.
+  marked: ReadonlyArray<Layer | undefined>
+  marking: Marking | undefined
   locks: number
   unlock: (() => void) | undefined
 }
 
 const stackOf = perDocument((): Stack => ({
   layers: [],
-  marked: undefined,
-  unmark: undefined,
+  marked: [undefined, undefined],
+  marking: undefined,
   locks: 0,
   unlock: undefined
 }))
+
+const within = (outer: Node, node: Node | null): boolean => {
+  for (; node !== null; node = composedParent(node)) {
+    if (node === outer) return true
+  }
+  return false
+}
 
 // `timer` and `marquee` are left out, as their implicit `aria-live` is off.
 const liveRegions =
   "[aria-live],[role=\"alert\"],[role=\"status\"],[role=\"log\"],output"
 
-const hide = ({ also, inside }: Layer): () => void => {
+// A trap-focus layer above an inert layer hides the underlying popup with
+// `aria-hidden`, so it still receives presses. The page outside stays inert.
+const hide = (
+  { also, inside }: Layer,
+  inert: Element | undefined,
+  kept: ReadonlyArray<Element>
+): Marking => {
   const body = inside.ownerDocument.body
-  if (body === null) return () => {}
-  // Walking body does not enter shadow roots, so walk each ancestor root too.
-  const roots: Array<ParentNode> = [body]
-  const keep = new Set<Node>()
-  const keepPath = (element: Node) => {
-    for (
-      let node: Node | null | undefined = element;
-      node != null && !keep.has(node);
-      node = node.parentNode ?? (node as Partial<ShadowRoot>).host
-    ) {
-      keep.add(node)
-      if (node.nodeType === 11) roots.push(node as ShadowRoot)
-    }
+  if (body === null) return { undo: () => {}, blocks: () => false }
+  const inertFor = (child: Element) =>
+    inert !== undefined && !within(inert, child)
+  // The kit's marks, with the value each attribute had before.
+  const marks = new Map<Element, readonly [string, string | null]>()
+  const unmark = (
+    element: Element,
+    [name, before]: readonly [string, string | null]
+  ) => {
+    marks.delete(element)
+    if (before === null) element.removeAttribute(name)
+    else element.setAttribute(name, before)
   }
-  keepPath(inside)
-  also.forEach(keepPath)
-  const live = roots.flatMap((root) =>
-    Array.from(root.querySelectorAll(liveRegions))
-  )
-  live.forEach(keepPath)
-  const stops = new Set<Node>([inside, ...also, ...live])
-  const hidden: Array<readonly [Element, string | null]> = []
-  const walk = (parent: ParentNode) => {
-    if (stops.has(parent)) return
-    for (const child of Array.from(parent.children)) {
-      if (child.localName === "script") continue
-      if (keep.has(child)) {
-        walk(child)
-        continue
+  let keep = new Set<Node>()
+  let stops = new Set<Node>()
+  const observer = new MutationObserver((records) => sync(records))
+  const mark = () => {
+    // Walking body does not enter shadow roots, so walk each ancestor root too.
+    const roots: Array<ParentNode> = [body]
+    keep = new Set()
+    stops = new Set()
+    const stop = (element: Element) => {
+      for (
+        let node: Node | null = element;
+        node !== null && !keep.has(node);
+        node = composedParent(node)
+      ) {
+        keep.add(node)
+        if (node.nodeType === 11) roots.push(node as ShadowRoot)
       }
-      const before = child.getAttribute("aria-hidden")
-      if (before !== null && before !== "false") continue
-      child.setAttribute("aria-hidden", "true")
-      hidden.push([child, before])
+      stops.add(element)
     }
+    ;[inside, ...also, ...kept].forEach(stop)
+    roots.forEach((root) => root.querySelectorAll(liveRegions).forEach(stop))
+    const next = new Map<Element, string>()
+    const walk = (parent: ParentNode) => {
+      for (const child of Array.from(parent.children)) {
+        if (child.localName === "script") continue
+        if (!keep.has(child)) {
+          // `inert` applies to HTML elements only, so the others are hidden,
+          // and `blocks` covers their focus.
+          next.set(
+            child,
+            inertFor(child) && isHTMLElement(child) ? "inert" : "aria-hidden"
+          )
+        } else if (!stops.has(child)) walk(child)
+      }
+    }
+    roots.forEach(walk)
+    for (const [element, mark] of marks) {
+      if (next.get(element) !== mark[0]) unmark(element, mark)
+    }
+    for (const [element, name] of next) {
+      if (marks.has(element) || element.hasAttribute("inert")) continue
+      const before = element.getAttribute(name)
+      if (before !== null && before !== "false") continue
+      element.setAttribute(name, name === "inert" ? "" : "true")
+      marks.set(element, [name, before])
+    }
+    roots.forEach((root) =>
+      observer.observe(root, {
+        childList: true,
+        subtree: true,
+        attributeFilter: ["role", "aria-live"]
+      })
+    )
   }
-  roots.forEach(walk)
-  return () => {
-    for (const [element, before] of hidden) {
-      if (before === null) element.removeAttribute("aria-hidden")
-      else element.setAttribute("aria-hidden", before)
+  // Only a change beside a kept path, a marked element moving, a live region
+  // arriving, or an element gaining or losing a live role can change the marks.
+  const sync = (records: ReadonlyArray<MutationRecord>) => {
+    if (
+      records.some(({ addedNodes, target, type }) =>
+        type === "attributes"
+          ? (target as Element).matches(liveRegions) !== stops.has(target) :
+          keep.has(target) && !stops.has(target) ||
+          Array.from(addedNodes).some((node) =>
+            isElement(node) &&
+            (marks.has(node) || node.matches(liveRegions) ||
+              node.querySelector(liveRegions) !== null)
+          )
+      )
+    ) mark()
+  }
+  mark()
+  return {
+    undo: () => {
+      observer.disconnect()
+      marks.forEach((mark, element) => unmark(element, mark))
+    },
+    blocks: (target) => {
+      sync(observer.takeRecords())
+      for (
+        let node: Node | null = target, child: Node | null = null;
+        node !== null;
+        child = node, node = composedParent(node)
+      ) {
+        if (stops.has(node)) return false
+        if (keep.has(node)) return isElement(child) && inertFor(child)
+      }
+      return false
     }
   }
 }
 
-const refresh = (stack: Stack) => {
-  const top = stack.layers.reduce<Layer | undefined>(
+const topOf = (layers: ReadonlyArray<Layer>): Layer | undefined =>
+  layers.reduce<Layer | undefined>(
     (top, layer) =>
-      top === undefined || top.inside.contains(layer.inside) ||
-        (!layer.inside.contains(top.inside) && layer.order >= top.order)
+      top === undefined || within(top.inside, layer.inside) ||
+        (!within(layer.inside, top.inside) && layer.order >= top.order)
         ? layer
         : top,
     undefined
   )
-  if (top === stack.marked) return
-  stack.unmark?.()
-  stack.marked = top
-  stack.unmark = top === undefined ? undefined : hide(top)
+
+const refresh = (stack: Stack) => {
+  const hiding = stack.layers.filter((layer) => layer.mode !== "keep")
+  const top = topOf(hiding)
+  const marked = [
+    top,
+    topOf(hiding.filter((layer) => layer.mode === "inert")),
+    ...stack.layers.filter((layer) =>
+      layer.mode === "keep" && top !== undefined && layer.order > top.order
+    )
+  ]
+  if (
+    marked.length === stack.marked.length &&
+    marked.every((layer, i) => layer === stack.marked[i])
+  ) return
+  stack.marking?.undo()
+  stack.marked = marked
+  const [, inert, ...kept] = marked
+  stack.marking = top === undefined
+    ? undefined
+    : hide(top, inert?.inside, kept.map((layer) => layer!.inside))
 }
 
 let lastOrder = 0
@@ -103,18 +209,29 @@ export const nextLayerOrder = (): number => ++lastOrder
 export const hideOthers = (
   inside: Element,
   order: number,
-  also: ReadonlyArray<Element> = []
+  also: ReadonlyArray<Element>,
+  mode: LayerMode = "hide"
 ): () => void => {
   const stack = stackOf(inside.ownerDocument)
-  const entry = { inside, also, order }
+  const entry = { inside, also, order, mode }
   stack.layers.push(entry)
   refresh(stack)
-  const unhold = HtmlSubscription.holdModal(inside)
+  const unhold = mode === "keep"
+    ? undefined
+    : HtmlSubscription.holdModal(inside)
   return () => {
     stack.layers.splice(stack.layers.indexOf(entry), 1)
     refresh(stack)
-    unhold()
+    unhold?.()
   }
+}
+
+// Whether focus on `target` escapes the inert page behind `inside`: on an
+// element `inert` doesn't apply to, such as an SVG, or one added this task.
+export const blocked = (inside: Element, target: Node): boolean => {
+  const stack = stackOf(inside.ownerDocument)
+  return stack.marked[1]?.inside === inside &&
+    stack.marking?.blocks(target) === true
 }
 
 const overflows = (style: CSSStyleDeclaration): boolean =>
@@ -122,22 +239,6 @@ const overflows = (style: CSSStyleDeclaration): boolean =>
     style.overflow + style.overflowY + style.overflowX
   ) &&
   style.display !== "inline" && style.display !== "contents"
-
-const gutterHolds = (html: HTMLElement, scroller: HTMLElement): boolean => {
-  if (
-    typeof CSS === "undefined" || !CSS.supports("scrollbar-gutter", "stable")
-  ) return false
-  const gutter = html.style.scrollbarGutter
-  const overflowY = scroller.style.overflowY
-  html.style.scrollbarGutter = "stable"
-  scroller.style.overflowY = "scroll"
-  const before = scroller.offsetWidth
-  scroller.style.overflowY = "hidden"
-  const after = scroller.offsetWidth
-  scroller.style.overflowY = overflowY
-  html.style.scrollbarGutter = gutter
-  return before === after
-}
 
 const lock = (document: Document): (() => void) | undefined => {
   const view = document.defaultView
@@ -153,19 +254,20 @@ const lock = (document: Document): (() => void) | undefined => {
     ? "stable both-edges"
     : "stable"
   const scrollbar = view.innerWidth - html.clientWidth > 0
-  if (!scrollbar || gutterHolds(html, scroller)) {
-    const restore = [
-      saved(html, ["scrollbarGutter"]),
-      saved(scroller, ["overflowX", "overflowY"])
-    ]
-    if (scrollbar) html.style.scrollbarGutter = gutter
-    scroller.style.overflowX = "hidden"
-    scroller.style.overflowY = "hidden"
-    return () => restore.forEach((undo) => undo())
-  }
-  // Without a stable gutter the scrollbar would go and the page would shift,
-  // so `<html>` keeps its scrollbar and `<body>`, cut to the viewport, holds
-  // the page at its scroll position.
+  const width = scrollbar ? scroller.offsetWidth : 0
+  const held = [
+    saved(html, ["scrollbarGutter"]),
+    saved(scroller, ["overflowX", "overflowY"])
+  ]
+  const undo = () => held.forEach((restore) => restore())
+  if (scrollbar) html.style.scrollbarGutter = gutter
+  scroller.style.overflowX = "hidden"
+  scroller.style.overflowY = "hidden"
+  if (!scrollbar || scroller.offsetWidth === width) return undo
+  undo()
+  // Without a stable gutter the scrollbar went and the page shifted, so
+  // `<html>` keeps its scrollbar and `<body>`, cut to the viewport, holds the
+  // page at its scroll position.
   const bodyStyle = view.getComputedStyle(body)
   const top = html.scrollTop
   const left = html.scrollLeft
@@ -215,7 +317,8 @@ export const holdScroll = (node: HTMLElement, touch: boolean): () => void => {
   return wide ? lockScroll(node.ownerDocument) : () => {}
 }
 
-// With `hide`, screen readers see only `node` and those elements.
+// With `hide`, screen readers see only `node`, those elements, live regions
+// and newer `keep` layers.
 export const holdLayer = (
   node: HTMLElement,
   order: number,
@@ -223,12 +326,13 @@ export const holdLayer = (
     readonly scroll: boolean
     readonly touch: boolean
     readonly hide: ReadonlyArray<Element> | undefined
+    readonly mode?: LayerMode | undefined
   }
 ): () => void => {
   const unlock = options.scroll ? holdScroll(node, options.touch) : undefined
   const shown = options.hide === undefined
     ? undefined
-    : hideOthers(node, order, options.hide)
+    : hideOthers(node, order, options.hide, options.mode)
   return () => {
     unlock?.()
     shown?.()
