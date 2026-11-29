@@ -31,7 +31,9 @@
  * method composes text in a field, its `value` is left alone until
  * `compositionend`. When the host writes a focused field's `value`, the
  * selection stays where the user left it: a rejected edit puts it back, and a
- * normalized value keeps it with the text around it.
+ * normalized value keeps it with the text around it. A `details` the browser
+ * toggled keeps its state until its `toggle` is sent, then shows the Model's
+ * value if `update` didn't follow.
  *
  * A `dialog` is closed, open, or open as a modal: `.open(b)` and `.modal(b)`
  * set the same state, and the last call wins. A modal's close requests, such
