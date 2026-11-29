@@ -1081,32 +1081,26 @@ describe("BrowserRouter", { concurrent: false }, () => {
         ).toBe("ab")
       }).pipe(Effect.scoped))
 
-    describe("after a replaceState outside the Router clears the #hash", () => {
-      const startCleared = Effect.fnUntraced(function*() {
+    it.effect("keeps a #hash cleared outside the Router in the entries it writes", () =>
+      Effect.gen(function*() {
         window.history.replaceState(null, "", "/list#token")
         const context = yield* Layer.build(
           BrowserRouter.layer({ routes: ListRoute })
         )
-        window.history.replaceState(window.history.state, "", "/list")
-        return Context.get(context, Router.Router)
-      })
-
-      it.effect("a push leaves the outgoing entry cleared", () =>
-        Effect.gen(function*() {
-          const router = yield* startCleared()
-          yield* router.navigate("/other")
-          window.history.back()
-          yield* tick
-          expect(url() + window.location.hash).toBe("/list")
-        }).pipe(Effect.scoped))
-
-      it.effect("a search patch leaves the #hash cleared", () =>
-        Effect.gen(function*() {
-          const router = yield* startCleared()
-          yield* router.patchSearch(ListOnly.List(), { q: "a" })
-          expect(url() + window.location.hash).toBe("/list?q=a")
-        }).pipe(Effect.scoped))
-    })
+        const router = Context.get(context, Router.Router)
+        // `replaceState` fires no event, so the Router isn't told.
+        const clear = () =>
+          window.history.replaceState(window.history.state, "", url())
+        clear()
+        yield* router.patchSearch(ListOnly.List(), { q: "a" })
+        expect(url() + window.location.hash).toBe("/list?q=a")
+        yield* router.navigate("/list?q=a#token")
+        clear()
+        yield* router.navigate("/other")
+        window.history.back()
+        yield* tick
+        expect(url() + window.location.hash).toBe("/list?q=a")
+      }).pipe(Effect.scoped))
 
     it.effect("a link to its own page's search is loud", () =>
       Effect.gen(function*() {
