@@ -8,7 +8,7 @@ import { inSafeArea, type Point } from "./safeArea.ts"
 // point outside the trigger, so the point is clamped to the trigger's box.
 // `report` receives `true` outside the area and `false` inside it. After
 // the first report, it is called only when that value changes.
-// A touch is no hover, so its events are skipped. The listeners stay until
+// Touch is skipped, since a tap doesn't hover. The listeners stay until
 // `signal` aborts.
 export const watchHoverArea = (
   node: HTMLElement,

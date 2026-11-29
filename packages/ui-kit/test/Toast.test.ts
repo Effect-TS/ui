@@ -356,8 +356,8 @@ describe("ToastProvider", { concurrent: false }, () => {
       yield* tick
       assert.isNull(byId("t1"))
 
-      // A tap beside the stack the mouse rests on isn't the mouse leaving,
-      // while the mouse moving over the page is, with no pointerleave.
+      // A tap beside the stack doesn't end the mouse's hover; the mouse
+      // moving over the page does, even with no pointerleave.
       byId("post")!.click()
       region.dispatchEvent(
         new PointerEvent("pointerenter", { pointerType: "mouse" })

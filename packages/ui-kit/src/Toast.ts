@@ -564,8 +564,8 @@ const TrackViewport = Mount.makeStream(
           focused = false
           Queue.offerUnsafe(queue, "BlurredViewport")
         }
-        // A toast removed under the pointer sends no pointerleave. A tap's
-        // pointerover isn't the hovering pointer moving.
+        // A toast removed under the pointer sends no pointerleave, so a
+        // hovering pointer moving over anything else stands in for it.
         const onPointerOver = (event: PointerEvent) => {
           if (
             hovering && isHover(event) && !event.composedPath().includes(node)

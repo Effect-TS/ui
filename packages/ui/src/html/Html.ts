@@ -732,11 +732,10 @@ export interface FocusOutPayload extends FocusWithinPayload, BlurPayload {}
  * with a handler, except the drop target's events: `dragenter`, `dragleave`,
  * `dragover` and `drop` go to the active drop target, as `dropTarget` describes.
  *
- * `pointerenter` and `pointerleave` come in pairs for every pointer, so a
- * tap enters with its press and leaves with its release. Check
- * `pointerType` to treat only a mouse or pen as hovering. An element drawn
- * over another takes the pointer off the one below without a move, and
- * gives it back once it is gone: the leave and the enter then report the
+ * `pointerenter` and `pointerleave` fire for every pointer, a tap included,
+ * so check `pointerType` to treat only a mouse or pen as hovering. An
+ * element drawn over another takes the pointer off the one below without a
+ * move and gives it back once gone: the leave and the enter then report the
  * same position, which tells them from the pointer leaving and coming back.
  *
  * `pointerdown` starts every press. A `mousedown` may not follow it: a

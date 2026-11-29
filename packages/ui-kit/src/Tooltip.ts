@@ -402,10 +402,9 @@ const TrackTooltip = Mount.makeStream(
             const controller = new AbortController()
             const { signal } = controller
             Queue.offerUnsafe(queue, TooltipMessage.ShowedPositioner())
-            // A mouse press, or a tap's, outside the trigger and positioner,
-            // in the capture phase so a handler that stops it can't hide it.
-            // The triangle only gives the pointer time to reach the popup,
-            // so a press there is outside.
+            // Capture, so a handler that stops the press can't hide it. The
+            // triangle only gives the pointer time to reach the popup, so a
+            // press there is outside.
             listenTrees(node, "mousedown", (event) => {
               const target = elementOf(event.target)
               if (
@@ -444,10 +443,9 @@ const TrackTooltip = Mount.makeStream(
     )
 )
 
-// Escape anywhere, listened for on the document while the tooltip shows,
-// so a tooltip opened by hovering can be dismissed without moving focus or
-// the pointer: its default is cancelled, so an enclosing dialog stays open,
-// and an Escape something else already handled is skipped.
+// Escape anywhere dismisses a shown tooltip, so one opened by hovering
+// closes without moving focus or the pointer. Its default is cancelled so an
+// enclosing dialog stays open, and an Escape already handled is skipped.
 const dismissals = [onEscape(TooltipMessage.PressedEscape())]
 
 const requestedOpen = TooltipEvents.RequestedOpen()
