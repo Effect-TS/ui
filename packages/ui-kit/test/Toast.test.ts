@@ -7,7 +7,7 @@ import { Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { holdExits, popovers } from "./utils/document.ts"
+import { holdExits, popovers, resizeObservers } from "./utils/document.ts"
 
 // The first post is a loading toast; Complete turns it into a timed success.
 const PosterMessage = UiSchema.TaggedEnum({
@@ -130,31 +130,6 @@ const press = (target: EventTarget, key: string) => {
   target.dispatchEvent(event)
   return event.defaultPrevented
 }
-
-const resizes: Array<() => void> = []
-const fakeResizeObserver = Effect.acquireRelease(
-  Effect.sync(() => {
-    const original = Object.getOwnPropertyDescriptor(window, "ResizeObserver")
-    Object.defineProperty(window, "ResizeObserver", {
-      configurable: true,
-      value: class {
-        constructor(callback: () => void) {
-          resizes.push(callback)
-        }
-        observe() {}
-        disconnect() {}
-      }
-    })
-    return original
-  }),
-  (original) =>
-    Effect.sync(() => {
-      resizes.length = 0
-      if (original === undefined) {
-        delete (window as { ResizeObserver?: unknown }).ResizeObserver
-      } else Object.defineProperty(window, "ResizeObserver", original)
-    })
-)
 
 describe("ToastProvider", { concurrent: false }, () => {
   it.effect("a loading toast stays until completed, and hovering restarts the full dismissal timeout", () =>
@@ -360,18 +335,14 @@ describe("ToastProvider", { concurrent: false }, () => {
   // transition short on every frame of it.
   it.effect("a resize that keeps the width leaves the toast's height alone, and one that changes it measures again", () =>
     Effect.gen(function*() {
-      yield* fakeResizeObserver
+      const { resize } = yield* resizeObservers
       const { byId } = yield* mountPage(0)
       byId("post")!.click()
       yield* tick
       const t1 = byId("t1")!
-      const size = { width: 100, height: 40 }
-      Object.defineProperties(t1, {
-        offsetWidth: { get: () => size.width },
-        offsetHeight: { get: () => size.height }
-      })
-      const resize = () => resizes.forEach((callback) => callback())
-      resize()
+      let offsetHeight = 40
+      Object.defineProperty(t1, "offsetHeight", { get: () => offsetHeight })
+      resize(100)
       yield* tick
       const height = () => t1.style.getPropertyValue("--toast-height")
       assert.strictEqual(height(), "40px")
@@ -381,14 +352,13 @@ describe("ToastProvider", { concurrent: false }, () => {
         records
       ) => (writes += records.length))
       observer.observe(t1, { attributes: true, attributeFilter: ["style"] })
-      size.height = 80
-      resize()
+      offsetHeight = 80
+      resize(100)
       yield* tick
       observer.disconnect()
       assert.strictEqual(writes, 0)
 
-      size.width = 200
-      resize()
+      resize(200)
       yield* tick
       assert.strictEqual(height(), "80px")
     }))

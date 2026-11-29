@@ -86,9 +86,8 @@
  * A toast closes after its `timeout`, or the provider's, 5000 ms by
  * default. `0` and `type: "loading"` turn it off. Every timer pauses
  * while the stack is expanded, the window doesn't have focus or the page is
- * hidden, and starts
- * again from the full timeout when it resumes. A toast added while paused
- * waits for the resume.
+ * hidden, and starts again from the full timeout when it resumes. A toast
+ * added while paused waits for the resume.
  *
  * **Layering**
  *
@@ -199,7 +198,7 @@ import {
 } from "./internal/attributes.ts"
 import { activeOf, focusVisible } from "./internal/dom.ts"
 import { keepOnTop, layered } from "./internal/topLayer.ts"
-import { finite } from "./internal/transition.ts"
+import { frameOf, whenFinished } from "./internal/transition.ts"
 
 /**
  * The content of a toast, as a sender posts it in `RequestedAdd`.
@@ -216,8 +215,8 @@ import { finite } from "./internal/transition.ts"
  * - `timeout`: milliseconds before the toast closes on its own, the
  *   provider's `timeout` by default. `0` keeps it until it's closed.
  * - `priority`: `"high"` announces the toast at once, in an assertive
- *   live region, and makes the root an `alertdialog`. `"low"`, the default, waits for the
- *   screen reader to be idle.
+ *   live region, and makes the root an `alertdialog`. `"low"`, the
+ *   default, waits for the screen reader to be idle.
  *
  * @stability experimental
  * @category schemas
@@ -395,7 +394,6 @@ const heights = (node: HTMLElement) =>
           const previous = node.style.height
           node.style.height = "auto"
           const height = node.offsetHeight
-          width = node.offsetWidth
           node.style.height = previous
           if (height === last) return
           last = height
@@ -404,8 +402,11 @@ const heights = (node: HTMLElement) =>
         // Only a width change: a height-only resize can be the consumer's
         // height transition, which writing `height: auto` would cut short.
         const resize = typeof ResizeObserver === "function"
-          ? new ResizeObserver(() => {
-            if (node.offsetWidth !== width) measure()
+          ? new ResizeObserver((entries) => {
+            const next = entries[0]!.contentRect.width
+            if (next === width) return
+            width = next
+            measure()
           })
           : undefined
         const mutation = new MutationObserver(measure)
@@ -428,13 +429,16 @@ const heights = (node: HTMLElement) =>
 // Once the finite transitions and animations the ending style starts have
 // run. Without any, at once.
 const exited = (node: HTMLElement) =>
-  Stream.fromEffect(Effect.promise(async (): Promise<Tracked> => {
-    await new Promise(requestAnimationFrame)
-    const animations = typeof node.getAnimations === "function"
-      ? node.getAnimations().filter(finite)
-      : []
-    await Promise.allSettled(animations.map((animation) => animation.finished))
-    return { _tag: "Finished" }
+  Stream.fromEffect(Effect.callback<Tracked>((resume) => {
+    const frame = frameOf(node.ownerDocument.defaultView)
+    frame(() =>
+      whenFinished(
+        () => [node],
+        frame,
+        () => node.isConnected,
+        () => resume(Effect.succeed({ _tag: "Finished" }))
+      )
+    )
   }))
 
 // Measures a toast until it closes, then reports when its exit transition
