@@ -265,7 +265,7 @@ const Page = Html.component({
         },
         view: (dialog) =>
           h.div(
-            dialog.portal(h.dialog)?.children(
+            dialog.portal(h.div)?.children(
               dialog.popup(h.div).children(form)
             )
           )

@@ -14,10 +14,10 @@
  * | Part           | Element                                              |
  * | :------------- | :--------------------------------------------------- |
  * | `trigger`      | `<button>` that opens the alert dialog               |
- * | `portal`       | `<dialog>` in the top layer, around the parts below  |
+ * | `portal`       | `<div>` in the top layer, around the parts below     |
  * | `backdrop`     | `<div>` that covers the page                         |
  * | `viewport`     | `<div>` that positions the popup                     |
- * | `popup`        | `<div>` with the alert dialog's content              |
+ * | `popup`        | `<div>` with the alertdialog role and the content    |
  * | `title`        | a heading, `<h1>` to `<h6>`, that labels it          |
  * | `description`  | `<p>` that describes it                              |
  * | `close`        | `<button>` that closes it                            |
@@ -27,7 +27,7 @@
  * Each part takes the consumer's builder and returns it with the part
  * applied, and the consumer adds the children, as for a `Dialog`. The portal
  * returns `undefined` while the alert dialog is closed, unless
- * `keepMounted`. Give it a `title` and a `description`: the portal is
+ * `keepMounted`. Give it a `title` and a `description`: the popup is
  * labelled by the one and described by the other, which a screen reader
  * announces as the alert dialog opens.
  *
@@ -97,7 +97,7 @@
  *       view: (alertDialog) =>
  *         h.div(
  *           alertDialog.trigger(h.button).children("Discard draft"),
- *           alertDialog.portal(h.dialog)?.children(
+ *           alertDialog.portal(h.div)?.children(
  *             alertDialog.popup(h.div.class("popup")).children(
  *               alertDialog.title(h.h2).children("Discard draft?"),
  *               alertDialog.description(h.p).children("You can't undo this."),
@@ -109,11 +109,10 @@
  *     })
  * })
  *
- * // The portal is an alert dialog, labelled by its title.
  * const { html } = await Effect.runPromise(HtmlServer.renderToHtml(Editor, {}))
  * const title = /<h2 id="([^"]+)"/.exec(html)?.[1]
- * if (title === undefined || !/<dialog[^>]* role="alertdialog"/.test(html) || !html.includes(`aria-labelledby="${title}"`)) {
- *   throw new Error("the portal isn't an alert dialog labelled by its title")
+ * if (title === undefined || !/<div[^>]* role="alertdialog"/.test(html) || !html.includes(`aria-labelledby="${title}"`)) {
+ *   throw new Error("the popup isn't an alert dialog labelled by its title")
  * }
  * ```
  *
@@ -181,7 +180,7 @@ const alert = (node: View.ElementBuilder<any, any, any, any>) =>
  * `trigger-press`, `escape-key`, `close-press` or `close-watcher`, never
  * `outside-press` or `focus-out`.
  *
- * On top of the `Dialog`'s attributes, the portal's `role="alertdialog"` wins
+ * On top of the `Dialog`'s attributes, the popup's `role="alertdialog"` wins
  * over the consumer's, whether the consumer set it on the builder it passes
  * in or chained it after the part.
  *
@@ -215,6 +214,6 @@ export const AlertDialog = <Msg, RV = never, RF = never>(
     view: (dialog) =>
       options.view({
         ...dialog,
-        portal: (element) => dialog.portal(element)?.forward(alert)
+        popup: (element) => dialog.popup(element).forward(alert)
       })
   })

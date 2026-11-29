@@ -100,7 +100,7 @@ const Page = Html.component({
             popover.trigger({ element: h.button.attr("data-generated", "") })
               .children("D"),
             popover.finalFocus(h.button.attr("id", "final")).children("Final"),
-            popover.portal(h.dialog)?.children(
+            popover.portal(h.div)?.children(
               popover.positioner(h.div.attr("data-positioner", "")).children(
                 popover.popup(h.div).children(
                   popover.viewport(h.div.attr("id", "viewport")).children(

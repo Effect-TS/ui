@@ -18,9 +18,9 @@ type Msg = typeof Msg.Type
 type DialogElement<R> = Html.Element<
   Msg,
   R,
-  Html.EventsOf<"dialog">,
-  HTMLDialogElement,
-  "dialog"
+  Html.EventsOf<"div">,
+  HTMLDivElement,
+  "div"
 >
 
 declare const h: View.Helper<Msg, unknown> & View.Tags<Html.Elements, Msg>
@@ -43,9 +43,9 @@ it("wraps portal as an optional dialog builder and preserves its requirements", 
   const child = AlertDialog(h, {
     props: { open: true },
     view: (alertDialog) => {
-      const portal = alertDialog.portal(h.dialog.onMount(NeedsClock()))
+      const portal = alertDialog.portal(h.div.onMount(NeedsClock()))
       expect(portal).type.toBe<DialogElement<Clock> | undefined>()
-      expect(alertDialog.portal).type.not.toBeCallableWith(h.div)
+      expect(alertDialog.portal).type.not.toBeCallableWith(h.dialog)
       return h.div(portal)
     }
   })

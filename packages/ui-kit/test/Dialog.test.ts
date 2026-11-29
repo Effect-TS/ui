@@ -30,11 +30,7 @@ const standIn = {
       ),
       dialog.trigger(h.button.attr("id", "other")).children("Other"),
       dialog.portal(
-        h.dialog.attrs({
-          id: "mine",
-          "aria-describedby": "extra",
-          style: "z-index:2"
-        })
+        h.div.attrs({ id: "mine", style: "z-index:2" })
       )?.children(
         dialog.backdrop(
           h.div.class("backdrop").attrs({ role: "none", "data-closed": "" })
@@ -42,7 +38,11 @@ const standIn = {
         dialog.viewport(h.div.class("viewport").attr("data-nested", ""))
           .children(
             dialog.popup(
-              h.div.class("popup").attrs({ "data-open": "", tabindex: "0" })
+              h.div.class("popup").attrs({
+                "data-open": "",
+                tabindex: "0",
+                "aria-describedby": "extra"
+              })
             ).children(
               dialog.title(h.h2.attr("id", "heading")).children("Settings"),
               dialog.description(h.p).children("For this workspace."),
@@ -57,7 +57,7 @@ const standIn = {
 
 const trigger = Locator.text("Open", { exact: true })
 const close = Locator.text("Close", { exact: true })
-const portal = Locator.tag("dialog")
+const portal = Locator.attr("data-dialog-portal")
 const popup = Locator.attr("class", "popup")
 const viewport = Locator.attr("class", "viewport")
 const backdrop = Locator.attr("class", "backdrop")
@@ -109,8 +109,8 @@ describe("Dialog", () => {
       scene.props({ open: true })
       scene.expectMount(tracked(scene))
       assert.strictEqual(partsOf(scene).openMethod, "mouse")
-      const id = scene.get(portal).attrs?.id
-      assert.notStrictEqual(id, "mine")
+      const id = scene.get(popup).attrs?.id
+      assert.isString(id)
       assert.deepInclude(scene.get(trigger).attrs, {
         "aria-expanded": "true",
         "aria-controls": id,
@@ -139,7 +139,7 @@ describe("Dialog", () => {
       assert.isNull(partsOf(scene).openMethod)
     }))
 
-  it.effect("labels the portal with the drawn title and description, and draws a layer for a modal", () =>
+  it.effect("labels the popup with the drawn title and description, and draws a layer for a modal", () =>
     Effect.gen(function*() {
       const scene = yield* Scene.make(
         Dialog,
@@ -148,25 +148,26 @@ describe("Dialog", () => {
       )
       scene.expectMount(tracked(scene))
       assert.strictEqual(partsOf(scene).openMethod, "touch")
-      assert.deepInclude(scene.get(portal).props, {
-        open: false,
-        popoverOpen: true
-      })
+      assert.deepInclude(scene.get(portal).props, { popoverOpen: true })
       scene.mounted(tracked(scene), sent("ShowedPortal"))
       const dialog = scene.get(portal)
-      assert.deepInclude(dialog.props, { open: false, popoverOpen: true })
+      assert.deepInclude(dialog.props, { popoverOpen: true })
       assert.strictEqual(dialog.attrs?.popover, "manual")
-      assert.isUndefined(dialog.attrs?.["aria-modal"])
-      assert.strictEqual(dialog.attrs?.["aria-labelledby"], "heading")
+      const labelled = scene.get(popup).attrs
+      assert.deepInclude(labelled, {
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-labelledby": "heading"
+      })
       assert.strictEqual(scene.get(Locator.tag("h2")).attrs?.id, "heading")
       // A token list keeps the consumer's tokens.
       assert.strictEqual(
-        dialog.attrs?.["aria-describedby"],
+        labelled?.["aria-describedby"],
         "extra " + scene.get(Locator.tag("p")).attrs?.id
       )
       assert.match(
         dialog.attrs?.style ?? "",
-        /^z-index:2;position:fixed;inset:0;width:0;height:0;/
+        /^z-index:2;position:fixed;/
       )
       const [layer] = (dialog as View.Element<unknown>)
         .children as ReadonlyArray<View.Element<unknown>>
@@ -174,7 +175,7 @@ describe("Dialog", () => {
       assert.isUndefined(layer!.attrs.inert)
       assert.match(
         layer!.attrs.style ?? "",
-        /^position:fixed;inset:0;user-select:none/
+        /^position:fixed;inset:0;z-index:-1;user-select:none/
       )
       assert.deepInclude(scene.get(backdrop).attrs, {
         role: "presentation",
@@ -196,7 +197,7 @@ describe("Dialog", () => {
       assert.strictEqual(
         scene.get(Locator.text("Next", { exact: true })).attrs
           ?.["data-final-focus"],
-        dialog.attrs?.id
+        labelled?.id
       )
     }))
 
@@ -206,16 +207,19 @@ describe("Dialog", () => {
         elements: Html,
         view: (dialog: Parts, h: H) =>
           h.div(
-            dialog.portal(h.dialog.attr("aria-labelledby", "outside"))
-              ?.children(dialog.popup(h.div.class("popup")))
+            dialog.portal(h.div)?.children(
+              dialog.popup(
+                h.div.class("popup").attr("aria-labelledby", "outside")
+              )
+            )
           )
       })
       scene.expectMount(tracked(scene))
       assert.strictEqual(
-        scene.get(portal).attrs?.["aria-labelledby"],
+        scene.get(popup).attrs?.["aria-labelledby"],
         "outside"
       )
-      assert.isUndefined(scene.get(portal).attrs?.["aria-describedby"])
+      assert.isUndefined(scene.get(popup).attrs?.["aria-describedby"])
     }))
 
   it.effect("reports close methods and ignores outside dismissal when disabled", () =>
@@ -272,7 +276,7 @@ describe("Dialog", () => {
               view: (dialog) =>
                 h.div(
                   dialog.trigger(h.button).children("Settings"),
-                  dialog.portal(h.dialog)?.children(
+                  dialog.portal(h.div)?.children(
                     dialog.popup(h.div).children(
                       dialog.title(h.h2).children("Settings"),
                       dialog.close(h.button).children("Close")
@@ -353,10 +357,7 @@ describe("Dialog", () => {
         { open: false, keepMounted: true },
         standIn
       )
-      assert.deepInclude(scene.get(portal).props, {
-        open: false,
-        popoverOpen: false
-      })
+      assert.deepInclude(scene.get(portal).props, { popoverOpen: false })
       assert.deepInclude(scene.get(popup).attrs, { "data-closed": "" })
       const [layer, child] = (scene.get(portal) as View.Element<unknown>)
         .children as ReadonlyArray<View.Element<unknown>>
@@ -364,7 +365,7 @@ describe("Dialog", () => {
       assert.strictEqual(child!.attrs.class, "backdrop")
     }))
 
-  it.effect("the other modes draw no layer, and only a non-modal dialog sets aria-modal, to false", () =>
+  it.effect("the other modes draw no layer, and a non-modal popup has no aria-modal", () =>
     Effect.gen(function*() {
       const scene = yield* Scene.make(
         Dialog,
@@ -376,11 +377,8 @@ describe("Dialog", () => {
         sent("ShowedPortal")
       )
       assert.deepInclude(scene.get(portal).attrs, { popover: "manual" })
-      assert.isUndefined(scene.get(portal).attrs?.["aria-modal"])
-      assert.deepInclude(scene.get(portal).props, {
-        open: false,
-        popoverOpen: true
-      })
+      assert.strictEqual(scene.get(popup).attrs?.["aria-modal"], "true")
+      assert.deepInclude(scene.get(portal).props, { popoverOpen: true })
       assert.strictEqual(
         ((scene.get(portal) as View.Element<unknown>)
           .children[0] as View.Element<
@@ -392,7 +390,7 @@ describe("Dialog", () => {
       assert.isUndefined(scene.get(Locator.tag("input")).attrs?.autofocus)
       scene.expectMount(tracked(scene))
       assert.strictEqual(scene.get(portal).props?.popoverOpen, true)
-      assert.strictEqual(scene.get(portal).attrs?.["aria-modal"], "false")
+      assert.isUndefined(scene.get(popup).attrs?.["aria-modal"])
     }))
 
   it.effect("a nested dialog can force a backdrop, and a parent ignores Escape", () =>
@@ -436,7 +434,7 @@ const Nested = Html.component({
       props: { open: true },
       view: (outerDialog) =>
         h.div(
-          outerDialog.portal(h.dialog)?.children(
+          outerDialog.portal(h.div)?.children(
             outerDialog.backdrop(h.div.class("outer-backdrop")),
             outerDialog.popup(h.div.class("outer")).children(
               Dialog(h, {
@@ -450,7 +448,7 @@ const Nested = Html.component({
                 view: (innerDialog) =>
                   h.div(
                     innerDialog.trigger(h.button).children("Confirm"),
-                    innerDialog.portal(h.dialog)?.children(
+                    innerDialog.portal(h.div)?.children(
                       innerDialog.backdrop(h.div.class("inner-backdrop")),
                       innerDialog.popup(h.div.class("inner")).children(
                         innerDialog.close(h.button).children("Keep")

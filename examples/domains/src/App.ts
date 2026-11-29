@@ -315,7 +315,7 @@ const CartDialog = AppDef.fragment((h, model: AppModel) => {
             model.cart.length > 0 &&
               h.span.class("cart-count").children(String(model.cart.length))
           ),
-          dialog.portal(h.dialog.class("dialog-overlay"))?.children(
+          dialog.portal(h.div.class("dialog-overlay"))?.children(
             dialog.backdrop(h.div.class("dialog-backdrop")),
             dialog.popup(h.div.class("cart-panel")).children(
               h.div.class("cart-heading").children(
@@ -577,7 +577,7 @@ const TldDialog = AppDef.fragment((h, model: AppModel) =>
             Icon(h, "chevron-down")
           )
         ),
-        dialog.portal(h.dialog.class("dialog-overlay"))?.children(
+        dialog.portal(h.div.class("dialog-overlay"))?.children(
           dialog.backdrop(h.div.class("dialog-backdrop filters-backdrop")),
           dialog.popup(h.div.class("filters-panel tld-panel")).children(
             dialog.title(h.h2.class("sr-only")).children("Filter by TLD"),
@@ -647,7 +647,7 @@ const FiltersDialog = AppDef.fragment((h, model: AppModel) =>
                 "has-active-filters"
             )
         ).children(Icon(h, "filter")),
-        dialog.portal(h.dialog.class("dialog-overlay"))?.children(
+        dialog.portal(h.div.class("dialog-overlay"))?.children(
           dialog.backdrop(h.div.class("dialog-backdrop filters-backdrop")),
           dialog.popup(h.div.class("filters-panel")).children(
             dialog.title(h.h2.class("sr-only")).children("Filters and sort"),

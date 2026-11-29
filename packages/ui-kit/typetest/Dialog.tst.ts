@@ -16,9 +16,9 @@ type Button = Html.Element<
 type DialogElement = Html.Element<
   Msg,
   never,
-  Html.EventsOf<"dialog">,
-  HTMLDialogElement,
-  "dialog"
+  Html.EventsOf<"div">,
+  HTMLDivElement,
+  "div"
 >
 type Div = Html.Element<Msg, never, Html.EventsOf<"div">, HTMLDivElement, "div">
 type H2 = Html.Element<
@@ -52,7 +52,7 @@ describe("Dialog", () => {
           h.button.class("open").on("click", Msg.Clicked())
         )
         expect(trigger).type.toBe<Button>()
-        expect(dialog.portal(h.dialog)).type.toBe<DialogElement | undefined>()
+        expect(dialog.portal(h.div)).type.toBe<DialogElement | undefined>()
         expect(dialog.backdrop(h.div)).type.toBe<Div | undefined>()
         expect(dialog.viewport(h.div)).type.toBe<Div>()
         expect(dialog.popup(h.div)).type.toBe<Div>()
@@ -69,7 +69,7 @@ describe("Dialog", () => {
         >()
 
         expect(dialog.trigger).type.not.toBeCallableWith(h.div)
-        expect(dialog.portal).type.not.toBeCallableWith(h.div)
+        expect(dialog.portal).type.not.toBeCallableWith(h.dialog)
         expect(dialog.backdrop).type.not.toBeCallableWith(h.span)
         expect(dialog.viewport).type.not.toBeCallableWith(h.span)
         expect(dialog.popup).type.not.toBeCallableWith(h.span)
@@ -78,7 +78,7 @@ describe("Dialog", () => {
         expect(dialog.close).type.not.toBeCallableWith(h.a)
         return h.div(
           trigger.children("Open"),
-          dialog.portal(h.dialog)?.children(dialog.popup(h.div))
+          dialog.portal(h.div)?.children(dialog.popup(h.div))
         )
       }
     })
