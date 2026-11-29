@@ -164,7 +164,8 @@ export const makeHost = (
     states.set(state.value, state)
   }
   let lastPointer: Html.PointerType | undefined
-  // The `open` each `details` last had when the host wrote it or saw it toggle.
+  // The `open` each `details` had when the host last set or checked it, or saw
+  // it toggle.
   const opens = new WeakMap<globalThis.Node, unknown>()
   let restore: Set<globalThis.Node> | undefined
   let transition: ViewTransition | undefined
@@ -892,8 +893,8 @@ export const makeHost = (
           }
           values.set(name, value)
         }
-        if (name === "open" && !opens.has(node)) opens.set(node, element.open)
         if (element[name] !== value) writeControlled(element, name, value)
+        else if (name === "open") opens.set(node, value)
         if (name === "value" && !composing.has(node)) edits.delete(node)
         return
       }

@@ -73,6 +73,13 @@ const clicksWhenConnected = (name: string, before?: () => void) =>
     }
   )
 
+/** Holds back the next `toggle`, as a browser sends it in a later task and happy-dom sends it at once. */
+const holdToggle = () =>
+  document.addEventListener("toggle", (event) => event.stopPropagation(), {
+    capture: true,
+    once: true
+  })
+
 const container = Effect.acquireRelease(
   Effect.sync(() => document.body.appendChild(document.createElement("div"))),
   (element) => Effect.sync(() => element.remove())
@@ -411,12 +418,7 @@ describe("BrowserHost", { concurrent: false }, () => {
         const root = yield* BrowserHost.mountEffect(Fold, {}, app)
         const details = app.querySelector("details")!
         details.open = true
-        // A browser sends `toggle` in a later task; happy-dom sends it at once.
-        document.addEventListener(
-          "toggle",
-          (event) => event.stopPropagation(),
-          { capture: true, once: true }
-        )
+        holdToggle()
         details.open = false
         yield* tick
         expect(details.open).toBe(false)
@@ -435,25 +437,15 @@ describe("BrowserHost", { concurrent: false }, () => {
           init: () => true,
           update: { Released: () => false },
           view: (h, controlled) =>
-            h.div.children(
-              (controlled ? h.details.open(false) : h.details).children(
-                h.summary("More"),
-                "Details"
-              ),
-              h.button.on("click", () => ({ _tag: "Released" as const }))
-                .children("Release")
-            )
+            (controlled ? h.details.open(false) : h.details)
+              .children(h.summary("More"), "Details")
         })
         const app = yield* container
-        yield* BrowserHost.mountEffect(Fold, {}, app)
+        const root = yield* BrowserHost.mountEffect(Fold, {}, app)
         const details = app.querySelector("details")!
-        document.addEventListener(
-          "toggle",
-          (event) => event.stopPropagation(),
-          { capture: true, once: true }
-        )
+        holdToggle()
         details.open = true
-        HtmlLocator.click(app.querySelector("button")!)
+        root.send({ _tag: "Released" })
         yield* tick
         expect(details.open).toBe(false)
       }).pipe(Effect.scoped))
