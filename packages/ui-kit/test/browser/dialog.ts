@@ -16,7 +16,11 @@ const Page = Html.component({
   update: { RequestedClose: () => ({ open: false }) },
   view: (h, model) =>
     Dialog(h, {
-      props: { open: model.open, holdExit: search.has("holdExit") },
+      props: {
+        open: model.open,
+        holdExit: search.has("holdExit"),
+        modal: search.has("trapFocus") ? "trap-focus" : true
+      },
       onEmit: {
         RequestedOpen: () => undefined,
         RequestedClose: () => Message.RequestedClose(),

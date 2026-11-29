@@ -875,12 +875,19 @@ const TrackDialog = Mount.makeStream(
         handoff = true
         queueMicrotask(() => (handoff = false))
       }
+      // Takes focus back from what `inert` misses, and reports whether it did.
+      const reclaim = (target: Node | null): boolean => {
+        if (!current.open || target === null || !blocked(node, target)) {
+          return false
+        }
+        if (lastFocused === null || !takes(lastFocused)) handOff(popup())
+        return true
+      }
+      // Focus moving into an iframe's document sends this one only `blur`.
+      const onBlur = () => queueMicrotask(() => reclaim(focusedNow()))
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
-        if (current.open && target !== null && blocked(node, target)) {
-          if (lastFocused === null || !takes(lastFocused)) handOff(popup())
-          return
-        }
+        if (reclaim(target)) return
         focusInside = target !== null && node.contains(target)
         if (focusInside) lastFocused = target as HTMLElement
         else if (isHTMLElement(target) && visited.push(target) > 20) {
@@ -1048,6 +1055,7 @@ const TrackDialog = Mount.makeStream(
           listenTrees(node, "focusin", onFocusIn, captured)
           node.addEventListener("beforetoggle", onBeforeToggle, { signal })
           node.addEventListener("focusout", onFocusOut, { signal })
+          document.defaultView?.addEventListener("blur", onBlur, { signal })
           if (document.body !== null) {
             page.observe(document.body, { subtree: true, childList: true })
           }
