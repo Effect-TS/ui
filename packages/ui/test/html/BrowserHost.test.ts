@@ -4346,13 +4346,21 @@ describe("BrowserHost", { concurrent: false }, () => {
         const image = new File(["x"], "a.png", { type: "image/png" })
         const cancelled = [
           paste((clipboard) => clipboard.items.add(image)),
-          paste((clipboard) => clipboard.setData("text/plain", "hello"))
+          paste((clipboard) => clipboard.setData("text/plain", "hello")),
+          // A refused text read still reports the files.
+          paste((clipboard) => {
+            clipboard.items.add(image)
+            clipboard.getData = () => {
+              throw new Error("denied")
+            }
+          })
         ]
         expect(pastes).toEqual([
           { text: "", files: [image] },
-          { text: "hello", files: [] }
+          { text: "hello", files: [] },
+          { text: "", files: [image] }
         ])
-        expect(cancelled).toEqual([true, false])
+        expect(cancelled).toEqual([true, false, true])
       }).pipe(Effect.scoped))
 
     it.effect("HtmlCommand.select places a range in the value the same update wrote, and finds a field without a selection", () =>
