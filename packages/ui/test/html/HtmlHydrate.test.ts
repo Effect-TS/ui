@@ -486,6 +486,26 @@ describe("HtmlHydrate", () => {
       assert.isFalse(stale.isConnected)
     }).pipe(Effect.scoped))
 
+  it.effect("adopts an element with the attributes its properties write on a mount", () =>
+    Effect.gen(function*() {
+      const Page = Html.component({
+        name: "Page",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.div.prop("className", "note").prop("tabIndex", -1)
+      })
+      const { html, state } = yield* HtmlServer.renderToHtml(Page, {})
+      const app = yield* container(html)
+      yield* HtmlHydrate.hydrateEffect(Page, {}, app, state)
+      assert.strictEqual(
+        app.firstElementChild!.outerHTML,
+        "<div class=\"note\" tabindex=\"-1\"></div>"
+      )
+    }).pipe(Effect.scoped))
+
   describe("children whose state decodes asynchronously", () => {
     it.effect("drop the server's attributes and children the view doesn't render once they adopt", () =>
       Effect.gen(function*() {
