@@ -194,7 +194,9 @@ const none: PanProps = {}
 const rest = 100
 
 let owner: NativeNode | undefined
+// The last event's time, and the time `vx` and `vy` were measured.
 let t = 0
+let measured = 0
 const g = {
   x0: 0,
   y0: 0,
@@ -292,6 +294,7 @@ const pan: Recognizer = (phase, n, payload) => {
       if (now > t) {
         g.vx = (x - g.moveX) / (now - t)
         g.vy = (y - g.moveY) / (now - t)
+        measured = now
       }
       g.dx += x - g.moveX
       g.dy += y - g.moveY
@@ -312,7 +315,7 @@ const pan: Recognizer = (phase, n, payload) => {
     if (phase === 4 && props(owner).cancelable === false) return false
     if (phase === 2) {
       g.numberActiveTouches = 0
-      if (timeOf(payload) - t > rest) g.vx = g.vy = 0
+      if (timeOf(payload) - measured > rest) g.vx = g.vy = 0
     }
     return end(phase === 2 ? "panEnd" : "panCancel")
   }
