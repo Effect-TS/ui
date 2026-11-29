@@ -864,12 +864,14 @@ lives. Annotate `node` with the node the body needs. A view issues it with
 its args and maps the result to a message:
 `h.canvas.onMount(DrawChart({ points }).pipe(Mount.map(toMessage)))`.
 If the body has nothing to report, end it with `Effect.as(Component.noop)`. An element takes one mount. Args with no real Schema, such as a
-callback, need `Schema.declare`. Mounts never run on the server or in
-`TestHost`. A `Scene` tracks the mounts in its view:
+callback, need `Schema.declare`. Mounts never run on the server, and
+`TestHost` records them without running their bodies. A `Scene` tracks the mounts in its view:
 `expectMount(DrawChart({ points }))` asserts on the rendered args and
 acknowledges the mount running, and `mounted(DrawChart, result)` sends what
 the body would have produced. A mount nothing acknowledged fails the next message step
-and the end of the test.
+and the end of the test. A `Play` has the same two steps for every mount in
+the tree, a child's included, and `mounted(locator, DrawChart, result)` picks
+the mount on one element. A mount a `Play` never answers doesn't fail it.
 
 ### Document and window events
 

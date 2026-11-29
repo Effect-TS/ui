@@ -5012,7 +5012,7 @@ describe("Runtime", () => {
         provideHost
       ))
 
-    it.effect("TestHost never runs onMount", () =>
+    it.effect("TestHost records onMount without running its body", () =>
       provideHost(Effect.gen(function*() {
         const Auto = Component.define({
           name: "Auto",
@@ -5041,7 +5041,7 @@ describe("Runtime", () => {
           tags(root).filter((tag) =>
             tag === "MountStarted" || tag === "MountEnded"
           ),
-          []
+          ["MountStarted"]
         )
       })))
 

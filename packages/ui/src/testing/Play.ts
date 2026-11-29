@@ -23,6 +23,11 @@
  * `expectIgnored()`. Commands, events and sends need no acknowledgement,
  * since Layers and real components answered them.
  *
+ * `TestHost` never runs a mount's body. `mounted` sends what the body
+ * would have, to the mount's own instance, so a parent's Play answers its
+ * children's mounts. A mount nothing answers stays live and doesn't fail
+ * the test.
+ *
  * **Example** (Saving through a real Command)
  *
  * ```ts import.meta.vitest
@@ -67,6 +72,7 @@ import type * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 import type * as Component from "../Component.ts"
 import * as internal from "../internal/play.ts"
+import type * as Mount from "../Mount.ts"
 import type * as View from "../View.ts"
 import type * as Case from "./Case.ts"
 import type * as Locator from "./Locator.ts"
@@ -135,6 +141,34 @@ export interface Play<Model, Msg, Events, Props = never> {
     event: string,
     payload?: unknown
   ): Effect.Effect<void, StepError>
+  /**
+   * Settles, sends `result` to the instance of the one live mount in the
+   * tree matching `target`, as its body would, then settles again. The
+   * message goes through the instance's `update`, at any depth, and the log
+   * records it as it would in an app.
+   *
+   * A definition matches by name; an issued mount also matches the args. A
+   * mount that ends with `Component.noop` takes no result. A mount ends
+   * after one result, except one from `Mount.makeStream`, which takes one
+   * per step. Throws when no mount matches, or several do, listing each with
+   * its path and element.
+   */
+  mounted<D extends Scene.MountTarget>(
+    target: D,
+    ...result: Scene.MountedResult<D>
+  ): Effect.Effect<void, StepError>
+  /** As `mounted(target, ...result)`, matching only the mount on the one element `locator` matches. */
+  mounted<D extends Scene.MountTarget>(
+    locator: Locator.Locator,
+    target: D,
+    ...result: Scene.MountedResult<D>
+  ): Effect.Effect<void, StepError>
+  /**
+   * Asserts, once the tree has settled, that exactly one live mount is
+   * `mount`: the same definition, with the args the view last rendered
+   * equal to its args. Optional: a mount nothing names doesn't fail a Play.
+   */
+  expectMount(mount: Mount.Any): Effect.Effect<void, StepError>
   /** Asserts on the elements `locator` matches, once the tree has settled. */
   expect(locator: Locator.Locator): Expect
   /**
