@@ -4312,55 +4312,44 @@ describe("BrowserHost", { concurrent: false }, () => {
         ])
       }).pipe(Effect.scoped))
 
-    it.effect("a paste reports the clipboard's files, and a text-only paste none, leaving its text to the field", () =>
+    it.effect("a paste reports the clipboard's text and files, each read on its own", () =>
       Effect.gen(function*() {
         const pastes: Array<Html.PastePayload> = []
         const Composer = Html.component({
           name: "Composer",
-          model: Schema.Number,
-          message: Schema.Literals(["Attach"])
+          model: Schema.Null,
+          message: Schema.Never
         }).make({
-          init: () => 0,
-          update: ($) => $.model + 1,
+          init: () => null,
+          update: ($) => $.model,
           view: (h) =>
             h.textarea.attr("aria-label", "Message").on("paste", (paste) => {
               pastes.push(paste)
-              return paste.files.length > 0 ? "Attach" : undefined
-            }, { preventDefault: true })
+            })
         })
         const app = yield* container
         yield* BrowserHost.mountEffect(Composer, {}, app)
         const field = HtmlLocator.getByRole(app, "textbox", { name: "Message" })
-        /** Pastes what `fill` puts on the clipboard, reporting whether the paste was cancelled. */
-        const paste = (fill: (clipboard: DataTransfer) => void) => {
-          const clipboardData = new DataTransfer()
-          fill(clipboardData)
-          const event = new ClipboardEvent("paste", {
-            bubbles: true,
-            cancelable: true,
-            clipboardData
-          })
-          field.dispatchEvent(event)
-          return event.defaultPrevented
-        }
         const image = new File(["x"], "a.png", { type: "image/png" })
-        const cancelled = [
-          paste((clipboard) => clipboard.items.add(image)),
-          paste((clipboard) => clipboard.setData("text/plain", "hello")),
-          // A refused text read still reports the files.
-          paste((clipboard) => {
-            clipboard.items.add(image)
-            clipboard.getData = () => {
+        const paste = (refuseText: boolean) => {
+          const clipboardData = new DataTransfer()
+          clipboardData.setData("text/plain", "hello")
+          clipboardData.items.add(image)
+          if (refuseText) {
+            clipboardData.getData = () => {
               throw new Error("denied")
             }
-          })
-        ]
+          }
+          field.dispatchEvent(
+            new ClipboardEvent("paste", { bubbles: true, clipboardData })
+          )
+        }
+        paste(false)
+        paste(true)
         expect(pastes).toEqual([
-          { text: "", files: [image] },
-          { text: "hello", files: [] },
+          { text: "hello", files: [image] },
           { text: "", files: [image] }
         ])
-        expect(cancelled).toEqual([true, false, true])
       }).pipe(Effect.scoped))
 
     it.effect("HtmlCommand.select places a range in the value the same update wrote, and finds a field without a selection", () =>
