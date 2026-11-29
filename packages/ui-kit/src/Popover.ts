@@ -249,7 +249,6 @@
  *     )
  * })
  *
- * // The portal is an ordinary hidden element in the card, not a popover.
  * const { html } = await Effect.runPromise(HtmlServer.renderToHtml(Demo, {}))
  * if (html.includes("popover=")) throw new Error("the popover is in the top layer")
  * if (!/<div[^>]* hidden[^>]* style="position:static/.test(html)) throw new Error("the portal has a box of its own")

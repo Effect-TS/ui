@@ -109,7 +109,6 @@
  *     })
  * })
  *
- * // The popup is an alert dialog, labelled by its title.
  * const { html } = await Effect.runPromise(HtmlServer.renderToHtml(Editor, {}))
  * const title = /<h2 id="([^"]+)"/.exec(html)?.[1]
  * if (title === undefined || !/<div[^>]* role="alertdialog"/.test(html) || !html.includes(`aria-labelledby="${title}"`)) {

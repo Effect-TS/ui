@@ -2,4 +2,4 @@
 "@effect/ui-kit": patch
 ---
 
-`Dialog`, `AlertDialog`, `Drawer` and `Popover` put the dialog role, `aria-modal` and the labels on the popup, and the portal is a plain `<div>` (`portal(h.div)`) as wide as the viewport and with no height, so an open dialog is visible to Playwright and assistive technology even unstyled, and the portal takes no presses. The modal layer sits beneath the portal's other children, so an unstyled popup stays pressable.
+Move dialog roles, `aria-modal` and accessible labels to the popup in `Dialog`, `AlertDialog`, `Drawer` and `Popover`, so Playwright recognizes an open, unstyled popup as visible. The portal uses `portal(h.div)` and has zero height in the top layer to preserve click-through outside the popup.

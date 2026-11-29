@@ -532,8 +532,6 @@ const dismiss = (
     DialogEvents.RequestedClose({ reason })
   )
 
-// Beneath the portal's other children, so an unstyled popup laid out in it
-// stays pressable, and above the page.
 const blocker = blockers("data-dialog-blocker")
 
 const closestOf = (

@@ -54,14 +54,12 @@ const boxReset =
 
 export const portalBox = "position:fixed;inset:0;width:0;height:0;" + boxReset
 
-// A dialog's portal in the top layer: as wide as the viewport, so an unstyled
-// popup laid out in it keeps a width, and no height, so the portal itself
-// takes no presses.
+// Viewport width gives unstyled popups a width; zero height prevents the
+// portal from intercepting presses outside the popup.
 export const dialogBox = "position:fixed;inset:0;width:auto;height:0;" +
   boxReset
 
-// A dialog's portal, which the kit finds it by instead of `<dialog>`, so a
-// consumer's own `<dialog>` doesn't confuse it.
+// Distinguish kit portals from the consumer's own <dialog> elements.
 export const dialogPortal = "[data-dialog-portal]"
 
 export const atDocumentOrigin = "position:absolute;inset:0 auto auto 0"
