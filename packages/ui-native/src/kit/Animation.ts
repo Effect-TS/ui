@@ -515,7 +515,8 @@ export const set = (
     // are set, by their place in it, and with `transition` they become its
     // targets. Fabric shows a transform flattened, one item per leaf.
     const was = n.props.transform as ReadonlyArray<object> | undefined
-    const targets: Record<string, Layer> = { ...shown }
+    const targets: Record<string, Layer> | undefined = transition &&
+      { ...shown }
     let flat: Array<object> | undefined
     let items: Array<object> | undefined
     let i = 0
@@ -525,7 +526,7 @@ export const set = (
         const v = style[key] as number | undefined
         if (typeof value !== "number" || v === undefined) return
         n.host.set(n, key, v)
-        targets[key] = { ...layer, value: v }
+        if (targets !== undefined) targets[key] = { ...layer, value: v }
         return
       }
       const v = (style.transform as Transforms | undefined)?.[+item]?.[
@@ -533,14 +534,16 @@ export const set = (
       ]
       if (typeof value === "number" && v !== undefined) {
         ;(flat ??= [...was!])[i] = { [k]: v }
-        items ??= [...layer.value as Transforms]
-        items[+item] = { ...items[+item], [k]: v }
+        if (targets !== undefined) {
+          items ??= [...layer.value as Transforms]
+          items[+item] = { ...items[+item], [k]: v }
+        }
       }
       i++
     })
     if (flat !== undefined) n.host.set(n, "transform", flat)
     n.host.commit()
-    if (transition === undefined) return
+    if (targets === undefined) return
     if (items !== undefined) {
       targets.transform = { ...shown.transform!, value: items as Transforms }
     }
@@ -846,11 +849,14 @@ const setSpec = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
   let moved = false
   for (const key in spec) {
     const layer = spec[key]!
-    const shown = resolve(layer.value, true)
     const was = last?.[key]?.value ?? layer.from ?? layer.value
+    // An expression is a new target even where it has the same value.
+    const same = JSON.stringify(layer.value) === JSON.stringify(was)
+    if (last?.[key] !== undefined && same) continue
+    const shown = resolve(layer.value, true)
     if (JSON.stringify(shown) !== JSON.stringify(resolve(was, true))) {
       moved = true
-    } else if (last?.[key] !== undefined) continue
+    }
     host.set(n, key, shown)
   }
   if (spec === undefined) plain.delete(n)

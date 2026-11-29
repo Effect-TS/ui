@@ -102,17 +102,27 @@ let boxName = ""
 
 const Box = Native.component({
   name: "Box",
-  model: Schema.Struct({ ended: Schema.Number }),
-  message: UiSchema.TaggedEnum({ Ended: {} })
+  model: Schema.Struct({ ended: Schema.Number, follow: Schema.Boolean }),
+  message: UiSchema.TaggedEnum({ Ended: {}, Follow: {} })
 }).make({
-  init: () => ({ ended: 0 }),
-  update: { Ended: ($) => $.evolve({ ended: (n) => n + 1 }) },
+  init: () => ({ ended: 0, follow: false }),
+  update: {
+    Ended: ($) => $.evolve({ ended: (n) => n + 1 }),
+    Follow: ($) => $.evolve({ follow: () => true })
+  },
   view: (h, model) =>
     h.view(
       pipe(
         h.view.style({ height: 10 }).on("animationEnd", { _tag: "Ended" }),
         Animation.named(boxName = h.id("box")),
-        Animation.style({ opacity: 1 })
+        Animation.style({
+          opacity: model.follow
+            ? Animation.interpolate(Animation.scroll("list", "y"), [0, 80], [
+              1,
+              0
+            ])
+            : 1
+        })
       ),
       h.text("ended " + model.ended)
     )
@@ -396,6 +406,12 @@ describe("Animation", { concurrent: false }, () => {
     await settle()
     await settle()
     assert.include(printed(), "ended 3")
+    assert.strictEqual(opacity(), 1)
+
+    // An expression of the same value is still a new target.
+    Animation.set(boxName, { opacity: 0.25 })
+    root.send({ _tag: "Follow" })
+    await settle()
     assert.strictEqual(opacity(), 1)
     await close()
   })
