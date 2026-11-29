@@ -2,4 +2,4 @@
 "@effect/ui": minor
 ---
 
-A `paste` payload now has `files`, the files on the clipboard, so a handler can take a pasted image. It is `[]` for a text-only paste.
+Paste handlers now receive clipboard `files` alongside `text`, including pasted images. `files` is empty when no files are available.
