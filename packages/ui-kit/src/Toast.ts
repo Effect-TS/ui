@@ -312,36 +312,13 @@ export const ToastProviderEvents = UiSchema.TaggedEnum({
  */
 export type ToastProviderEvents = typeof ToastProviderEvents.Type
 
-const requests = {
+// The first three are what senders post. The rest are facts from the parts,
+// the viewport's and the toasts' mounts, and the timers.
+const ToastProviderMessage = UiSchema.TaggedEnum({
   RequestedAdd: { toast: ToastData },
   // Every field but `id` is optional, so a toast's fields are also a change's.
   RequestedUpdate: ToastData.fields,
-  RequestedClose: { id: Schema.String }
-}
-
-/**
- * What a sender posts to a `ToastProvider`: `RequestedAdd`,
- * `RequestedUpdate` and `RequestedClose`, as the module describes.
- *
- * @stability experimental
- * @category schemas
- * @since 0.1.0
- */
-export const ToastRequest = UiSchema.TaggedEnum(requests)
-
-/**
- * What a sender posts to a `ToastProvider`.
- *
- * @stability experimental
- * @category models
- * @since 0.1.0
- */
-export type ToastRequest = typeof ToastRequest.Type
-
-// The requests, then facts from the parts, the viewport's and the toasts'
-// mounts, and the timers.
-const ToastProviderMessage = UiSchema.TaggedEnum({
-  ...requests,
+  RequestedClose: { id: Schema.String },
   ClickedClose: { id: Schema.String },
   PressedEscape: { id: Schema.String },
   EnteredViewport: {},

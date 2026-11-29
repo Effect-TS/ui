@@ -58,6 +58,7 @@
  * @stability experimental
  * @since 0.1.0
  */
+import type * as Component from "@effect/ui/Component"
 import * as Html from "@effect/ui/html/Html"
 import * as Subscription from "@effect/ui/Subscription"
 import * as View from "@effect/ui/View"
@@ -67,7 +68,17 @@ import * as Layer from "effect/Layer"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
-import { type ToastData, ToastProvider, ToastRequest } from "./Toast.ts"
+import { type ToastData, ToastProvider } from "./Toast.ts"
+
+/**
+ * What a `Toaster` posts to a `ToastProvider`: `RequestedAdd`,
+ * `RequestedUpdate` or `RequestedClose`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type ToastRequest = Component.Shared.Receives<typeof ToastProvider>
 
 /**
  * Posts toasts to the `ToastProvider` above the app's `ToasterRelay`.
@@ -111,9 +122,9 @@ export class Toaster extends Context.Service<Toaster, {
       const post = (request: ToastRequest) =>
         Effect.asVoid(Queue.offer(queue, request))
       return Toaster.of({
-        add: (toast) => post(ToastRequest.RequestedAdd({ toast })),
-        update: (changes) => post(ToastRequest.RequestedUpdate(changes)),
-        close: (id) => post(ToastRequest.RequestedClose({ id })),
+        add: (toast) => post({ _tag: "RequestedAdd", toast }),
+        update: (changes) => post({ ...changes, _tag: "RequestedUpdate" }),
+        close: (id) => post({ _tag: "RequestedClose", id }),
         requests: Stream.fromQueue(queue)
       })
     })
@@ -138,7 +149,7 @@ const relayed = [
 export const ToasterRelay = Html.component({
   name: "ToasterRelay",
   model: Schema.Null,
-  message: ToastRequest
+  message: ToastProvider.receives
 }).make({
   init: () => null,
   update: ($, request) => $.send(ToastProvider, request),
