@@ -26,7 +26,8 @@ export const make = () => {
   const commands: Array<readonly [number, string, ReadonlyArray<unknown>]> = []
   const accessibilityEvents: Array<readonly [number, string]> = []
   const responders: Array<readonly [number, boolean, boolean]> = []
-  const rects = new Map<number, readonly [number, number, number, number]>()
+  type Rect = readonly [number, number, number, number]
+  const rects = new Map<number, readonly [screen: Rect, layout: Rect]>()
   const count = (name: string) => (calls[name] = (calls[name] ?? 0) + 1)
   // Fabric asserts this in ShadowNodeFamily::setParent.
   const parents = new Map<number, number>()
@@ -122,8 +123,8 @@ export const make = () => {
     dispatchCommand(node: any, command, args) {
       commands.push([node.tag, command, args])
     },
-    getBoundingClientRect(node: any) {
-      return rects.get(node.tag)
+    getBoundingClientRect(node: any, includeTransform) {
+      return rects.get(node.tag)?.[includeTransform ? 0 : 1]
     },
     sendAccessibilityEvent(node: any, type) {
       accessibilityEvents.push([node.tag, type])
@@ -144,9 +145,12 @@ export const make = () => {
     responders,
     /** The LayoutAnimation config of each completeRoot, `undefined` for none. */
     layouts,
-    /** Places the view with `tag` on screen, for hit tests and `measure`. */
-    place: (n: ShadowNode, rect: readonly [number, number, number, number]) =>
-      rects.set(n.tag, rect),
+    /**
+     * Places the view with `tag` on screen, for hit tests and `measure`.
+     * `layout` is its rect before scroll offsets and transforms.
+     */
+    place: (n: ShadowNode, rect: Rect, layout: Rect = rect) =>
+      rects.set(n.tag, [rect, layout]),
     reset: () => {
       for (const k in calls) delete calls[k]
     },
