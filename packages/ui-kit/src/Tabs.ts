@@ -50,7 +50,8 @@
  * - `data-ending-style`: present while a panel that stopped being active
  *   plays its exit, until its animations and transitions finish. An exit
  *   must start by the time `MutationObserver` callbacks for the attribute
- *   have run; a panel with none leaves before the next paint
+ *   have run. Panels do not wait for exits started in a later animation
+ *   frame; a panel with no exit leaves before the next paint
  *
  * On `indicator`, as custom properties in pixels, measured from the list's
  * padding box: `--active-tab-left`, `--active-tab-right`, `--active-tab-top`,
@@ -434,7 +435,7 @@ const navigate = <V extends string>(
 
 const PanelArgs = { args: { value: Schema.String } }
 
-// Waits for the first frame, which shows the starting style.
+// Keep the starting style through the first paint.
 const EnterPanel = Mount.make(
   "EnterPanel",
   PanelArgs,
@@ -451,10 +452,8 @@ const EnterPanel = Mount.make(
       : Effect.never
 )
 
-// Checks for an exit a microtask after the commit, once MutationObserver
-// callbacks have run but before the page can paint, so a panel with no exit
-// leaves with the next panel's first frame. Its own name restarts the mount
-// when an entering panel starts leaving.
+// Check after attribute observers, before paint. A separate mount name
+// restarts tracking when an entering panel starts leaving.
 const LeavePanel = Mount.make(
   "LeavePanel",
   { ...PanelArgs, beforeCommit: true },

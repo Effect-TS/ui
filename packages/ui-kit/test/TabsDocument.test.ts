@@ -176,7 +176,6 @@ describe("Tabs in a document", { concurrent: false }, () => {
       yield* microtasks
       assert.strictEqual(drawn(), "b")
 
-      // An exit that a MutationObserver starts when the attribute appears.
       const exits: Array<Promise<Animation>> = []
       const observer = new MutationObserver((records) => {
         for (const { target } of records) {
