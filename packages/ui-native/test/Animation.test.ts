@@ -102,17 +102,24 @@ let boxName = ""
 
 const Box = Native.component({
   name: "Box",
-  model: Schema.Struct({ ended: Schema.Number }),
-  message: UiSchema.TaggedEnum({ Ended: {} })
+  model: Schema.Struct({ ended: Schema.Number, follow: Schema.Boolean }),
+  message: UiSchema.TaggedEnum({ Ended: {}, Follow: {} })
 }).make({
-  init: () => ({ ended: 0 }),
-  update: { Ended: ($) => $.evolve({ ended: (n) => n + 1 }) },
+  init: () => ({ ended: 0, follow: false }),
+  update: {
+    Ended: ($) => $.evolve({ ended: (n) => n + 1 }),
+    Follow: ($) => $.evolve({ follow: () => true })
+  },
   view: (h, model) =>
     h.view(
       pipe(
         h.view.style({ height: 10 }).on("animationEnd", { _tag: "Ended" }),
         Animation.named(boxName = h.id("box")),
-        Animation.style({ opacity: 1 })
+        Animation.style({
+          opacity: model.follow
+            ? Animation.add(Animation.scroll("l", "y"), 1)
+            : 1
+        })
       ),
       h.text("ended " + model.ended)
     )
@@ -378,6 +385,32 @@ describe("Animation", { concurrent: false }, () => {
       await close()
     }
   )
+
+  it("keeps what set shows without a native driver until a render changes the target", async () => {
+    const { close, find, printed, root, settle } = await FakeFabric.mount((
+      root
+    ) => Renderer.mount(Box, {}, root))
+    const opacity = () => find((n) => n.props.height === 10).props.opacity
+    Animation.set(boxName, { opacity: 0.25 })
+    root.send({ _tag: "Ended" })
+    await settle()
+    assert.include(printed(), "ended 1")
+    assert.strictEqual(opacity(), 0.25)
+
+    // The transition sets the target to 0.5. Its end event triggers a render
+    // targeting 1, which fires a second end event.
+    Animation.set(boxName, { opacity: 0.5 }, Animation.immediate)
+    await settle()
+    assert.include(printed(), "ended 3")
+    assert.strictEqual(opacity(), 1)
+
+    // The expression replaces the numeric target but still resolves to 1.
+    Animation.set(boxName, { opacity: 0.25 })
+    root.send({ _tag: "Follow" })
+    await settle()
+    assert.strictEqual(opacity(), 1)
+    await close()
+  })
 
   it("drives a sticky header from scroll events, across recreated views, until removed", async () => {
     const before = { nodes: animated.nodes(), events: animated.events() }
