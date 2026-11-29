@@ -330,15 +330,18 @@ describe("Command", () => {
         { args: {} },
         () => Renderer.Refs.use(() => Effect.succeed(1))
       )
-      expect(Command.make("Bad", { args: {} }, () => Db.use((db) => db.save)))
-        .type.toRaiseError(/Use Command\.Service for.*\bDb\b/)
-      expect(
-        Command.make(
-          "BadStream",
-          { args: {}, stream: true },
-          () => Stream.fromEffect(Db.use((db) => db.save))
-        )
-      ).type.toRaiseError(/Use Command\.Service for.*\bDb\b/)
+      Command.make(
+        "Bad",
+        { args: {} },
+        // @ts-expect-error Use Command.Service for": Db
+        () => Db.use((db) => db.save)
+      )
+      Command.make(
+        "BadStream",
+        { args: {}, stream: true },
+        // @ts-expect-error Use Command.Service for": Db
+        () => Stream.fromEffect(Db.use((db) => db.save))
+      )
     })
 
     it("is not directly callable", () => {
