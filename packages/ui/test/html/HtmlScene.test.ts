@@ -665,6 +665,10 @@ describe("HtmlScene", () => {
                 h.span.key(String(model.includes("text"))).on("pointerup", "up")
                   .on("click", "text").children("Text")
               ),
+              h.label.prop("htmlFor", "b").on("click", "for").children("For"),
+              h.label.attr("for", "b").children(
+                h.a.prop("href", "#x").on("click", "link").children("Link")
+              ),
               h.output(model.join("|"))
             )
         })
@@ -672,7 +676,9 @@ describe("HtmlScene", () => {
         scene.click("Disable")
           .click(Locator.attr("usemap"))
           .click("Text")
-          .expect(log).toHaveText("off|map|up|text|b")
+          .click("For")
+          .click("Link")
+          .expect(log).toHaveText("off|map|up|text|b|for|b|link")
       }))
 
     it.effect("skips child-only press handlers when the parent handles click, and honors unconditional child cancellation", () =>

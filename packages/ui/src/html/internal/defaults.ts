@@ -13,6 +13,16 @@ const inputType = (node: Locator.Node): string =>
     typeof node.props?.type === "string" ? node.props.type : node.attrs?.type
   ) ?? "text"
 
+/** A string attribute, or the property that reflects it. */
+const reflected = (
+  node: Locator.Node,
+  name: string,
+  property = name
+): string | undefined => {
+  const set = node.props?.[property]
+  return typeof set === "string" ? set : node.attrs?.[name]
+}
+
 /** An attribute set, or a property set to `true`. */
 const flag = (node: Locator.Node, name: string): boolean =>
   node.props?.[name] === true ||
@@ -271,12 +281,12 @@ const isLabelable = (node: Locator.Node): boolean =>
 const isInteractive = (node: Locator.Node): boolean => {
   switch (node.tag) {
     case "a":
-      return node.attrs?.href !== undefined
+      return reflected(node, "href") !== undefined
     case "audio":
     case "video":
-      return node.attrs?.controls !== undefined
+      return flag(node, "controls")
     case "img":
-      return node.attrs?.usemap !== undefined
+      return reflected(node, "usemap", "useMap") !== undefined
     case "meter":
     case "output":
     case "progress":
@@ -296,12 +306,12 @@ const controlOf = (
   root: Locator.Node,
   label: Locator.Node
 ): Locator.Node | undefined => {
-  const id = label.attrs?.for
+  const id = reflected(label, "for", "htmlFor")
   const control = id === undefined
     ? Locator.elements(label).find((node) =>
       node !== label && isLabelable(node)
     )
-    : Locator.elements(root).find((node) => node.attrs?.id === id)
+    : Locator.elements(root).find((node) => reflected(node, "id") === id)
   return control !== undefined && isLabelable(control) ? control : undefined
 }
 
