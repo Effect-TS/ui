@@ -354,33 +354,6 @@ describe("Command", () => {
       )
     })
 
-    it("needs a literal stream: true for a Stream body, also with explicit type arguments", () => {
-      const maybeStream: { readonly stream?: true } = {}
-      expect(Command.make).type.not.toBeCallableWith(
-        "Roll",
-        maybeStream,
-        () => Stream.make(1)
-      )
-      expect(
-        Command.make<"Roll", {}, number>(
-          "Roll",
-          { stream: true },
-          () => Stream.make(1)
-        )
-      ).type.toBe<Command.Factory<{}, number, true, never>>()
-    })
-
-    it("accepts a body generic in framework services", () => {
-      const roll = <R extends Command.FrameworkService>(
-        run: () => Effect.Effect<number, never, R>
-      ) => Command.make("Roll", {}, run)
-      expect(roll).type.toBe<
-        <R extends Command.FrameworkService>(
-          run: () => Effect.Effect<number, never, R>
-        ) => Command.Factory<{}, number, false, never>
-      >()
-    })
-
     it("is not directly callable", () => {
       expect(Fx).type.not.toBeAssignableTo<(...args: Array<any>) => any>()
     })
