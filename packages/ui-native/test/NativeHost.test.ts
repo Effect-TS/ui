@@ -128,9 +128,11 @@ describe("NativeHost", () => {
     // Native shows "TIMO" already, so the field isn't cloned.
     assert.strictEqual(input(), before)
 
-    // Nothing renders for a rejected edit, so the host puts "TIMO" back.
+    // Nothing renders for a rejected edit, so the host puts "TIMO" back and commits it.
     fabric.emit(before, "topChange", { text: "TIMOS", eventCount: 3 })
     await settle()
+    assert.strictEqual(input().props.text, "TIMO")
+    assert.strictEqual(input().props.mostRecentEventCount, 3)
     touch(fabric, find(FakeFabric.byText("Count 0")))
     await settle()
     const tag = input().tag
