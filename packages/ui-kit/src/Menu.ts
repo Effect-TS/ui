@@ -1589,7 +1589,7 @@ const watch = (
       if (field !== null) field.focus({ preventScroll: true })
       else if (current.active !== null) focusActive(false)
       else if (current.initialFocus) popup().focus({ preventScroll: true })
-      if (node.contains(document.activeElement)) keepFocus(anchor, signal)
+      if (node.contains(document.activeElement)) keepFocus(anchor)
       if (!current.started) {
         frame(() => frame(() => send(MenuMessage.RenderedFirstFrame())))
       }

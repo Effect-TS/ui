@@ -1120,7 +1120,7 @@ const watch = (
       align()
       arrows()
       focusActive(false)
-      if (current.pressing) keepFocus(trigger(), signal)
+      if (current.pressing) keepFocus(trigger())
       if (!current.aligned) reveal()
       if (!current.started) {
         frame(() => frame(() => send(SelectMessage.RenderedFirstFrame())))
