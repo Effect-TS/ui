@@ -195,7 +195,8 @@ export const attr = (name: string, value?: string | RegExp): Locator =>
   )
 
 /**
- * Elements whose `class` attribute has the token `name`.
+ * Elements whose `class` attribute has the token `name`. Tokens are split on
+ * HTML's ASCII whitespace, as in CSS, so `className("")` matches nothing.
  *
  * @stability experimental
  * @category locators
@@ -206,7 +207,8 @@ export const className = (name: string): Locator =>
     `.${name}`,
     (root) =>
       elements(root).filter((node) =>
-        own(node.attrs, "class")?.split(/\s+/).includes(name) === true
+        name !== "" &&
+        own(node.attrs, "class")?.split(/[\t\n\f\r ]/).includes(name) === true
       )
   )
 

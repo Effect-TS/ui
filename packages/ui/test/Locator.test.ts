@@ -16,10 +16,12 @@ describe("Locator", () => {
       "ul",
       {},
       el("li", { id: "a", class: "row" }),
-      el("li", { id: "b", class: "selected  row" }),
-      el("li", { id: "c", class: "rows" })
+      el("li", { id: "b", class: " selected\trow" }),
+      el("li", { id: "c", class: "rows" }),
+      el("li", { id: "d", class: "row\u00a0selected" })
     )
     expect(ids(tree, Locator.className("row"))).toEqual(["a", "b"])
+    expect(ids(tree, Locator.className(""))).toEqual([])
     expect(ids(tree, Locator.attr("class", "row"))).toEqual(["a"])
     expect(Locator.className("row").description).toBe(".row")
   })
