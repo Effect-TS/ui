@@ -581,8 +581,9 @@ const inDialogAbove = (
   return index === -1 || index > orderOf(stack, node)
 }
 
-// A popover that isn't in the stack of layers, such as a toast. One that is,
-// such as a `Dismissal` layer drawn as a popover, leaves Escape to the stack.
+// A popover that isn't in the stack of layers, such as a toast or a tooltip.
+// One that is, such as a `Dismissal` layer drawn as a popover, leaves Escape
+// to the stack.
 const inOtherLayer = (
   stack: Stack,
   node: HTMLElement,
@@ -592,7 +593,8 @@ const inOtherLayer = (
   return other != null && other !== node && !other.contains(node) &&
     !node.contains(other) &&
     !stack.layers.some((layer) =>
-      layer.node.contains(target) && !layer.node.contains(node)
+      !layer.escapeOnly && layer.node.contains(target) &&
+      !layer.node.contains(node)
     )
 }
 
@@ -919,7 +921,7 @@ const TrackDialog = Mount.makeStream(
         if (
           focused !== null && !node.contains(focused) &&
           stack.layers.some((other) =>
-            other.open() && other.node.contains(focused) &&
+            !other.escapeOnly && other.open() && other.node.contains(focused) &&
             !parents.includes(other)
           )
         ) return

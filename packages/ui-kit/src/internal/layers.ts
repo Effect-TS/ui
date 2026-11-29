@@ -19,6 +19,8 @@ export interface Layer {
   readonly open: () => boolean
   readonly takes: (claim: Claim) => boolean
   readonly cancelled: () => void
+  // Routes Escape only: a dialog treats focus in it as in no layer.
+  readonly escapeOnly?: true
 }
 
 export interface Stack {
@@ -171,7 +173,8 @@ export const joinEscape = (
     node,
     open,
     takes: (claim) => claim === "escape-key",
-    cancelled: () => {}
+    cancelled: () => {},
+    escapeOnly: true
   }
   stack.layers.push(layer)
   signal.addEventListener("abort", () => {

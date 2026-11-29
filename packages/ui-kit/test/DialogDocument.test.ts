@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { Component, UiSchema } from "@effect/ui"
-import { Dialog, DialogTrigger, ToastProvider, Tooltip } from "@effect/ui-kit"
+import {
+  Dialog,
+  DialogTrigger,
+  PreviewCard,
+  ToastProvider,
+  Tooltip
+} from "@effect/ui-kit"
 import {
   BrowserHost,
   Html,
@@ -372,13 +378,14 @@ const Shell = Html.component({
   ]
 })
 
-// A modal with a tooltip in it.
+// A modal with a tooltip in it, and a preview card open outside it.
 const HintMessage = UiSchema.TaggedEnum({
   RequestedHint: { open: Schema.Boolean },
   RequestedClose: {}
 })
 const Hinted = Html.component({
   name: "Hinted",
+  props: Schema.Struct({ card: Schema.Boolean }),
   model: Schema.Struct({ open: Schema.Boolean, hint: Schema.Boolean }),
   message: HintMessage
 }).make({
@@ -397,6 +404,25 @@ const Hinted = Html.component({
       },
       view: (dialog) =>
         h.div(
+          PreviewCard(h, {
+            props: { open: h.props.card },
+            onEmit: {
+              RequestedOpen: () => undefined,
+              RequestedClose: () => undefined,
+              Settled: () => undefined
+            },
+            view: (card) =>
+              h.div(
+                card.trigger({ element: h.a.attr("href", "/a") }).children("A"),
+                card.portal(h.div)?.children(
+                  card.positioner(h.div).children(
+                    card.popup(h.div).children(
+                      h.a.attrs({ id: "card-link", href: "/b" }).children("B")
+                    )
+                  )
+                )
+              )
+          }),
           dialog.portal(h.dialog)?.children(
             dialog.popup(h.div).children(
               Tooltip(h, {
@@ -749,7 +775,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
     Effect.gen(function*() {
       yield* popovers
       const app = yield* container
-      const root = yield* BrowserHost.mountEffect(Hinted, {}, app)
+      const root = yield* BrowserHost.mountEffect(Hinted, { card: false }, app)
       yield* tick
       byId("hinted").focus()
       root.send(HintMessage.RequestedHint({ open: true }))
@@ -763,6 +789,17 @@ describe("Dialog in a document", { concurrent: false }, () => {
       yield* tick
       yield* tick
       assert.isFalse(root.model()!.open)
+    }))
+
+  it.effect("a modal leaves Tab from a preview card open outside it to the browser", () =>
+    Effect.gen(function*() {
+      yield* popovers
+      const app = yield* container
+      yield* BrowserHost.mountEffect(Hinted, { card: true }, app)
+      yield* tick
+      byId("card-link").focus()
+      assert.isFalse(tab())
+      assert.strictEqual(document.activeElement?.id, "card-link")
     }))
 
   it.effect("a modal hides the page from screen readers and locks its scroll, until its close starts", () =>
