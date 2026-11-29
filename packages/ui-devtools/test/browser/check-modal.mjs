@@ -6,11 +6,10 @@ await run("modal", async ({ browser, expect, failures, url }) => {
   await page.goto(url + "modal.html")
   await page.waitForSelector("body[data-ready]", { state: "attached" })
   await page.waitForSelector("dialog:popover-open", { state: "attached" })
-  // A pressed popovertarget opens a popover above both inspectors.
   await page.getByRole("button", { name: "Menu" }).click()
   await page.waitForSelector("#menu:popover-open", { state: "attached" })
 
-  // Press the launcher's centre, so whatever is on top there takes the click.
+  // Use a mouse click so a covering backdrop receives it instead of the launcher.
   const frame = page.frameLocator("iframe[data-effect-ui-devtools]").last()
   const launcher = frame.getByRole("button", {
     name: "Open the Effect UI inspector"

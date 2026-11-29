@@ -40,7 +40,6 @@ const Main = BrowserHost.mount(Scene, {}, document.getElementById("root")!)
   )
 
 Layer.launch(Main).pipe(Effect.runFork)
-// A second, independent inspector.
 Layer.launch(DevTools.layer({ position: "TopLeft", webMcp: false })).pipe(
   Effect.runFork
 )

@@ -66,8 +66,7 @@ const corners: { readonly [P in Position]: string } = {
   BottomRight: "bottom:12px;right:12px"
 }
 
-// Dialogs and popovers sit in the top layer, above any z-index, and a modal's backdrop would take the
-// panel's clicks. Joining the top layer last puts the element above everything already there.
+// Top-layer order, not z-index, determines whether a backdrop covers the inspector.
 const raise = (element: HTMLElement) => {
   if (typeof element.showPopover !== "function") return
   if (element.matches(":popover-open")) element.hidePopover()
@@ -456,16 +455,14 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
 
         const root = inner.documentElement
         raise(frame)
-        // A popover or dialog that opens later, a page's or a painted copy's, joins above the frame, so
-        // the frame re-joins once the show is done. Any inspector's own frame or highlight is skipped, so
-        // two inspectors on one page don't keep raising each other.
+        // Wait until opening finishes, and ignore inspector elements to avoid a raise loop between inspectors.
         const opened = (event: Event) => {
           if (
             !(event.target as Element).matches(
               ":popover-open:not([data-effect-ui-devtools],[data-effect-ui-devtools-highlight])"
             ) || !frame.isConnected
           ) return
-          // Chromium can leave parts of the panel unhittable if the frame re-joins with layout pending.
+          // Flush layout before raising the frame or Chromium can leave parts of the panel unclickable.
           root.getBoundingClientRect()
           raise(frame)
         }
