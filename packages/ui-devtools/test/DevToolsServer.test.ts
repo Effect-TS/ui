@@ -461,6 +461,22 @@ describe("DevToolsServer", { concurrent: false }, () => {
     30_000
   )
 
+  it.live("headless log connects with the provided WebSocket constructor", () =>
+    Effect.gen(function*() {
+      const urls: Array<string> = []
+      yield* Layer.build(
+        DevToolsHeadless.layerWebSocket({ server: "http://127.0.0.1:4774" })
+          .pipe(Layer.provide(
+            Layer.succeed(Socket.WebSocketConstructor, (url) => {
+              urls.push(String(url))
+              throw new Error("no WebSocket on this host")
+            })
+          ))
+      )
+      yield* until(() => urls.length > 0)
+      assert.deepStrictEqual(urls, ["ws://127.0.0.1:4774/log"])
+    }).pipe(Effect.scoped))
+
   it.live(
     "shows live state that left the page's buffer before the server started",
     () =>
