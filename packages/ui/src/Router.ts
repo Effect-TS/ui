@@ -1868,12 +1868,21 @@ const build = (
       )
     }
 
+    /** Adopts the entry's hash: a `replaceState` outside the Router fires no event. */
+    const syncHash = () => {
+      // A queued replace is newer than the entry, and a reverted pop is still on another one.
+      if (queued !== undefined || reverting > 0) return
+      const hash = split(history.current().url)[1]
+      if (hash !== current.hash) current = { ...current, hash }
+    }
+
     const navigate = (
       href: string,
       replace: boolean,
       source: "href" | "route"
     ): Outcome => {
       if (blocks.size > 0) return "blocked"
+      syncHash()
       const [url, hash] = split(href)
       const found = routes.resolve(url)
       if (Option.isNone(found)) {
@@ -1931,6 +1940,7 @@ const build = (
       if (
         at._tag !== held._tag || routes.printPath(at) !== routes.printPath(held)
       ) return "stale"
+      syncHash()
       const union = routes as Route.AnyUnion & UnionInternals
       const declared = new Set(Object.keys(union.routes[at._tag]?.search ?? {}))
       const search: Record<string, unknown> = {
