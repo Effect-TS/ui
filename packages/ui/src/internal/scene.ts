@@ -427,29 +427,36 @@ const trackMounts = (
   return engine.update(state, { ack: { ...state.ack, mounts, tree } })
 }
 
-/** The one mount of the scene matching `target`. Throws when none or several do, listing them. */
-const findMount = (
-  state: engine.State<any, any, any, any>,
+/**
+ * The one of `candidates` matching `target`. Throws when none or several do,
+ * listing `all` with `describe`.
+ *
+ * @internal
+ */
+export const pickMount = <A extends { readonly mount: Mount.Any }>(
+  step: string,
+  kind: string,
   target: Mount.Definition.Any | Mount.Any,
-  step: string
-): engine.LiveMount => {
-  const rendered = state.ack.mounts
-  const found = rendered.filter((live) =>
-    Mount.isDefinition(target)
+  all: ReadonlyArray<A>,
+  candidates: ReadonlyArray<A> = all,
+  describe: (live: A) => string = (live) =>
+    engine.describeMount(live.mount as View.Mount<any>)
+): A => {
+  const byName = Mount.isDefinition(target)
+  const found = candidates.filter((live) =>
+    byName
       ? live.mount.name === target.name
       : Mount.sameArgs(live.mount, target)
   )
   if (found.length === 1) return found[0]!
-  const wanted = Mount.isDefinition(target)
+  const wanted = byName
     ? target.name
     : engine.describeMount(target as View.Mount<any>)
-  const list = rendered.length === 0
-    ? "nothing"
-    : rendered.map((live) => engine.describeMount(live.mount)).join(", ")
+  const list = all.length === 0 ? "nothing" : all.map(describe).join(", ")
   throw new Error(
     found.length === 0
-      ? `${step}: no rendered mount matches ${wanted}; mounts: ${list}`
-      : `${step}: ${found.length} rendered mounts match ${wanted}; mounts: ${list}`
+      ? `${step}: no ${kind} mount matches ${wanted}; mounts: ${list}`
+      : `${step}: ${found.length} ${kind} mounts match ${wanted}; mounts: ${list}`
   )
 }
 
@@ -677,7 +684,7 @@ export class SceneCursor extends Cursor {
     ...result: ReadonlyArray<unknown>
   ): this {
     const step = this.name("mounted")
-    const live = findMount(this.state, target, step)
+    const live = pickMount(step, "rendered", target, this.state.ack.mounts)
     if (live.ended && !live.mount.stream) {
       throw new Error(
         `${step}: the mount ${
@@ -701,7 +708,12 @@ export class SceneCursor extends Cursor {
     )
   }
   expectMount(mount: Mount.Any): this {
-    const live = findMount(this.state, mount, this.name("expectMount"))
+    const live = pickMount(
+      this.name("expectMount"),
+      "rendered",
+      mount,
+      this.state.ack.mounts
+    )
     return this.replace(
       withMount(this.state, live, { ...live, acknowledged: true })
     )

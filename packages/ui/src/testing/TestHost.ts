@@ -356,12 +356,8 @@ export const makeHost = (): Renderer.Host<TestNode> & {
     runsMounts: (running, send) =>
       Effect.flatMap(Queue.unbounded<unknown>(), (results) => {
         const mount: TestMount = {
-          get path() {
-            return running.path
-          },
-          get node() {
-            return running.node
-          },
+          path: running.path,
+          node: running.node,
           get mount() {
             return running.mount
           },

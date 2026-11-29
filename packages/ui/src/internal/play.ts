@@ -42,7 +42,7 @@ export class PlayCursor {
   readonly root: TestHost.TestRoot<any, any, any>
   readonly settle: Effect.Effect<void, StepError>
 
-  private readonly testHost: TestHost.TestHost
+  private readonly mounts: () => ReadonlyArray<TestHost.TestMount>
 
   constructor(
     module: string,
@@ -51,7 +51,7 @@ export class PlayCursor {
   ) {
     this.module = module
     this.root = root
-    this.testHost = testHost
+    this.mounts = testHost.host.mounts
     this.settle = Effect.provideService(
       TestHost.settle,
       TestHost.TestHost,
@@ -222,33 +222,21 @@ export class PlayCursor {
     element: TestHost.TestElement | undefined,
     step: string
   ): TestHost.TestMount {
-    const live = this.testHost.host.mounts().filter((mount) =>
+    const live = this.mounts().filter((mount) =>
       ancestors(mount.node).includes(this.root.container)
     )
-    const found = live.filter((mount) =>
-      (element === undefined || mount.node === element) &&
-      (Mount.isDefinition(target)
-        ? mount.mount.name === target.name
-        : Mount.sameArgs(mount.mount, target))
-    )
-    if (found.length === 1) return found[0]!
-    const wanted = (Mount.isDefinition(target)
-      ? target.name
-      : engine.describeMount(target as never)) +
-      (element === undefined ? "" : ` on <${element.tag}>`)
-    const list = live.length === 0 ?
-      " nothing" :
-      live.map((mount) =>
-        `\n  - ${
-          engine.describeMount(mount.mount as never)
-        } at ${mount.path} on <${(mount.node as TestHost.TestElement).tag}>`
-      ).join("")
-    throw new Error(
-      `${this.name(step)}: ${
-        found.length === 0
-          ? "no live mount matches"
-          : `${found.length} live mounts match`
-      } ${wanted}; mounts:${list}`
+    return scene.pickMount(
+      this.name(step),
+      "live",
+      target,
+      live,
+      element === undefined
+        ? live
+        : live.filter((mount) => mount.node === element),
+      (mount) =>
+        `${engine.describeMount(mount.mount as never)} at ${mount.path} on <${
+          (mount.node as TestHost.TestElement).tag
+        }>`
     )
   }
 
