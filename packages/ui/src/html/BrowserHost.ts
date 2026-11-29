@@ -83,9 +83,9 @@
  * it, else after it, and a caret at the end stays at the end. When the text
  * changed on both sides of the caret, as when a character typed next to a
  * separator moves it, the caret keeps its offset.
- * A `details` the browser toggled isn't written until its `toggle` is sent,
- * since a browser merges toggles queued for one element and a write in
- * between would cancel the user's change out of the toggle the Model gets.
+ * A `details` the browser toggled isn't written until its `toggle` is sent:
+ * browsers merge the toggles queued for an element, so a write in between
+ * would hide the user's change from the Model.
  * A field's `value` isn't written while an input method composes text in it,
  * from `compositionstart`, or an `input` that says it's composing, to
  * `compositionend`, so a patch or a rejected `input` can't replace the text

@@ -164,8 +164,7 @@ export const makeHost = (
     states.set(state.value, state)
   }
   let lastPointer: Html.PointerType | undefined
-  // The `open` each `details` had when the host last set or checked it, or saw
-  // it toggle.
+  // Each `details`' `open` as the host last wrote, checked or saw it toggle.
   const opens = new WeakMap<globalThis.Node, unknown>()
   let restore: Set<globalThis.Node> | undefined
   let transition: ViewTransition | undefined
@@ -185,8 +184,8 @@ export const makeHost = (
       (composing.has(element) || (value !== "" && element.type === "file"))
     ) return
     if (name === "open") {
-      // The browser toggled this `details` and its `toggle` is still queued.
-      // Writing now would coalesce the two away; the `toggle` restores instead.
+      // The browser changed it and its `toggle` is still queued: a write now
+      // would coalesce the two away, so the `toggle` restores instead.
       if (opens.get(element) === value) return
       opens.set(element, value)
     }
@@ -854,8 +853,7 @@ export const makeHost = (
         const popover = name === "popoverOpen"
         if (value === undefined && !dialog && !popover) {
           values?.delete(name)
-          // Letting go of `open` resets it, even past a queued `toggle`, and
-          // stops tracking it, so taking it back writes like a first time.
+          // Skips the guard and stays untracked, so retaking `open` writes it.
           if (name === "open") {
             opens.delete(node)
             element.open = false
