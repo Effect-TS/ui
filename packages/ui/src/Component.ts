@@ -70,6 +70,7 @@ import * as Command from "./Command.ts"
 import * as child from "./internal/child.ts"
 import * as heads from "./internal/heads.ts"
 import { keeper } from "./internal/keptRun.ts"
+import type * as Kernel from "./internal/kernel.ts"
 import * as layerRun from "./internal/layerRun.ts"
 import * as internalLazy from "./internal/lazy.ts"
 import * as internalNoop from "./internal/noop.ts"
@@ -371,8 +372,8 @@ export declare namespace Shared {
   export type Of<C> = C extends
     Headless<infer _P, infer _E, infer _Parts, infer _R, infer _Rcv, infer Sh>
     ? Sh
-    : C extends SharedKey<infer Name, infer _V, infer _Rcv, infer _Rp>
-      ? Shared<Name>
+    : C extends SharedKey<infer _Name, infer _V, infer _Rcv, infer _Rp, infer R>
+      ? R
     : never
 
   /**
@@ -401,7 +402,8 @@ export declare namespace Shared {
     infer V,
     infer _Rp
   > ? V
-    : C extends SharedKey<infer _Name, infer V, infer _Rcv, infer _Rp> ? V
+    : C extends
+      SharedKey<infer _Name, infer V, infer _Rcv, infer _Rp, infer _R> ? V
     : never
 
   /**
@@ -413,7 +415,8 @@ export declare namespace Shared {
    */
   export type Receives<C> = C extends
     Headless<infer _P, infer _E, infer _Parts, infer _R, infer Rcv> ? Rcv
-    : C extends SharedKey<infer _Name, infer _V, infer Rcv, infer _Rp> ? Rcv
+    : C extends SharedKey<infer _Name, infer _V, infer Rcv, infer _Rp, infer _R>
+      ? Rcv
     : never
 
   /**
@@ -435,7 +438,8 @@ export declare namespace Shared {
     infer _V,
     infer Rp
   > ? Rp
-    : C extends SharedKey<infer _Name, infer _V, infer _Rcv, infer Rp> ? Rp
+    : C extends SharedKey<infer _Name, infer _V, infer _Rcv, infer Rp, infer _R>
+      ? Rp
     : never
 
   /**
@@ -456,6 +460,10 @@ export declare namespace Shared {
  * The owner adopts the key through `shares.key`. Reads and sends targeting
  * either the component or its key resolve to the same owner instance.
  *
+ * `R` is what reading the key requires: `Shared<Name>`, an owner above,
+ * unless the key brings its own owner from outside the tree, as
+ * `UiAtom.share` does with the `AtomRegistry`.
+ *
  * @stability experimental
  * @category models
  * @since 0.1.0
@@ -464,13 +472,15 @@ export interface SharedKey<
   in out Name extends string,
   in out V,
   in out Rcv = never,
-  in out Rp = never
+  in out Rp = never,
+  in out R = Shared<Name>
 > extends SharedKey.Any {
   readonly "~@effect/ui/Component/SharedKey": {
     readonly _Name: Types.Invariant<Name>
     readonly _V: Types.Invariant<V>
     readonly _Rcv: Types.Invariant<Rcv>
     readonly _Rp: Types.Invariant<Rp>
+    readonly _R: Types.Invariant<R>
   }
   readonly name: Name
   readonly sharesSchema: Schema.Codec<V, any>
@@ -496,6 +506,14 @@ export declare namespace SharedKey {
     readonly name: string
     readonly sharesSchema: Schema.Codec<any, any> | undefined
     readonly receives: Schema.Codec<any, any>
+    /**
+     * The owner of a key from outside the tree, for a reader, in place of the nearest one above.
+     *
+     * @internal
+     */
+    readonly "~owner"?:
+      | ((reader: Kernel.Instance) => Kernel.Instance | undefined)
+      | undefined
   }
 }
 
@@ -2569,7 +2587,10 @@ type SharedEntry<E, O, Model, Props, Msg, SV, Rp> = [E] extends [Shared.Owner] ?
     }
   : {
     readonly owner: O
-    readonly optional?: boolean | undefined
+    readonly optional?:
+      | ([Shared.Of<O>] extends [Shared.Any] ? boolean
+        : "This owner is never missing: it isn't above the reader")
+      | undefined
     readonly report?:
       | ([Shared.Report<O>] extends [never] ?
         "This owner collects no reports: its shares has no collects"

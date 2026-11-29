@@ -81,6 +81,12 @@ export * as Subscription from "./Subscription.ts"
  * @stability experimental
  * @since 0.1.0
  */
+export * as UiAtom from "./UiAtom.ts"
+
+/**
+ * @stability experimental
+ * @since 0.1.0
+ */
 export * as UiSchema from "./UiSchema.ts"
 
 /**

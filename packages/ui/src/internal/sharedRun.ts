@@ -7,7 +7,8 @@ import { keyOf, ownerValue, readsOf } from "./shared.ts"
 
 type Inst = Kernel.Instance
 
-interface Owning {
+/** @internal */
+export interface Owning {
   value: unknown
   readonly readers: Set<Inst>
   seq: number | undefined | void
@@ -134,7 +135,8 @@ const bindAll = (inst: Inst): boolean => {
   for (const read of readsOf(definitionOf(inst))) {
     const owned = read.key
     const was = reading.owners.get(owned)
-    const owner = nearest(inst, owned)
+    // A key from outside the tree brings its own owner.
+    const owner = owned["~owner"]?.(inst) ?? nearest(inst, owned)
     if (owner === was && (owner !== undefined || read.optional)) continue
     Kernel.markDirty(inst)
     if (was !== undefined) {

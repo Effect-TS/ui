@@ -736,6 +736,25 @@ is, and its fields read only the nearest fieldset:
 A value that reads its own kind would refer to its own type, so give `shares`
 a `schema` or annotate what it returns.
 
+An effect Atom can be an owner too, for state an app already keeps in Atoms
+or shares with code outside the tree.
+`UiAtom.share(countAtom, { name: "Count", schema: Schema.Number })` returns
+a shared key that readers list in `reads`, and `Count.set(value)` and
+`Count.refresh()` are silent Commands that write the Atom. The value comes
+from the `AtomRegistry` in the reader's services, so reading or writing
+requires `AtomRegistry` instead of an owner above, and `optional` and
+`report` don't apply. In a `Story` or `Scene`, `.shared(Count, value)`
+gives the value. State the tree owns still belongs in a Model.
+
+The Atom stays mounted while a reader is, so give shared state
+`Atom.keepAlive` or an idle TTL. `NativeApp.register` builds the app Layer
+once per surface, so `AtomRegistry.layer` there gives each surface its own
+registry: to share one, create it with `AtomRegistry.make()` at module level
+and provide it with `Layer.succeed`. A server render reads each Atom from the
+request's registry as it renders, so an `AsyncResult` Atom renders as
+`Initial` unless the app waits for it first. `Atom.searchParam` and the
+window-focus Atoms only work in a browser.
+
 Every owner update re-runs its closure, and headless children in it
 re-render each time, so put normal components directly under an owner.
 Every reader re-renders when the shared value changes, so keep readers few
