@@ -292,7 +292,8 @@ import {
   override
 } from "./internal/dom.ts"
 import { type TextFilter, textFilter } from "./internal/filter.ts"
-import { isHover, methodOf, onEscape, onHover } from "./internal/interaction.ts"
+import { isHover, methodOf, onHover } from "./internal/interaction.ts"
+import { joinEscape } from "./internal/layers.ts"
 import { grouped, keyed } from "./internal/list.ts"
 import {
   barTriggers,
@@ -2025,14 +2026,16 @@ const watch = (
       }
     }
 
+    const open = () =>
+      current.open
+
     const controller = new AbortController()
     const { signal } = controller
 
     return Effect.acquireRelease(
       Effect.sync(() => {
         listenOutside(node, signal, {
-          open: () =>
-            current.open,
+          open,
           anyButton: () =>
             current.context,
           inside,
@@ -2053,12 +2056,22 @@ const watch = (
           passive: true,
           signal
         })
-        // The window sees the capture phase before the document, where the host delegates item handlers.
         if (current.nested) {
+          // The window sees the capture phase before the document, where the host delegates item handlers.
           view?.addEventListener("pointerenter", onPointerEnter, {
             capture: true,
             signal
           })
+        } else {
+          // A root menu opened by hover leaves focus elsewhere, so it also
+          // hears Escape on the document, after its popup's own handler.
+          joinEscape(
+            node,
+            signal,
+            () =>
+              send(MenuMessage.PressedKey({ key: "Escape", action: null })),
+            open
+          )
         }
         document.addEventListener("mouseout", onTriggerLeave, {
           capture: true,
@@ -2220,10 +2233,6 @@ const MenuLongPress = Mount.makeStream(
 )
 
 const blocker = blockers("data-menu-blocker")
-
-const escapes = [
-  onEscape(MenuMessage.PressedKey({ key: "Escape", action: null }))
-]
 
 const hiddenBox = "display:none"
 
@@ -2976,8 +2985,6 @@ export const Menu = Html.component({
         : next
     }
   },
-  subscriptions: ({ props }) =>
-    props.open && props.parentItem === undefined ? escapes : [],
   parts: (p, model) => {
     const props = p.props
     const parent = parentOf(p)

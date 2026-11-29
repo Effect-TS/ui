@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { Component, UiSchema } from "@effect/ui"
-import { Dialog, DialogTrigger, ToastProvider } from "@effect/ui-kit"
+import {
+  Dialog,
+  DialogTrigger,
+  PreviewCard,
+  ToastProvider,
+  Tooltip
+} from "@effect/ui-kit"
 import {
   BrowserHost,
   Html,
@@ -372,6 +378,75 @@ const Shell = Html.component({
   ]
 })
 
+// A modal with a tooltip in it, and a preview card open outside it.
+const HintMessage = UiSchema.TaggedEnum({
+  RequestedHint: { open: Schema.Boolean },
+  RequestedClose: {}
+})
+const Hinted = Html.component({
+  name: "Hinted",
+  props: Schema.Struct({ card: Schema.Boolean }),
+  model: Schema.Struct({ open: Schema.Boolean, hint: Schema.Boolean }),
+  message: HintMessage
+}).make({
+  init: () => ({ open: true, hint: false }),
+  update: {
+    RequestedHint: ($, { open }) => ({ ...$.model, hint: open }),
+    RequestedClose: ($) => ({ ...$.model, open: false })
+  },
+  view: (h, model) =>
+    Dialog(h, {
+      props: { open: model.open, modal: true },
+      onEmit: {
+        RequestedOpen: () => undefined,
+        RequestedClose: () => HintMessage.RequestedClose(),
+        Settled: () => undefined
+      },
+      view: (dialog) =>
+        h.div(
+          PreviewCard(h, {
+            props: { open: h.props.card },
+            onEmit: {
+              RequestedOpen: () => undefined,
+              RequestedClose: () => undefined,
+              Settled: () => undefined
+            },
+            view: (card) =>
+              h.div(
+                card.trigger({ element: h.a.attr("href", "/a") }).children("A"),
+                card.portal(h.div)?.children(
+                  card.positioner(h.div).children(
+                    card.popup(h.div).children(
+                      h.a.attrs({ id: "card-link", href: "/b" }).children("B")
+                    )
+                  )
+                )
+              )
+          }),
+          dialog.portal(h.div)?.children(
+            dialog.popup(h.div).children(
+              Tooltip(h, {
+                props: { open: model.hint },
+                onEmit: (event) =>
+                  HintMessage.RequestedHint({
+                    open: event._tag === "RequestedOpen"
+                  }),
+                view: (tooltip) =>
+                  h.div(
+                    tooltip.trigger(h.button.attr("id", "hinted")).children(
+                      "B"
+                    ),
+                    tooltip.positioner(h.div).children(
+                      tooltip.popup(h.div).children("Bold")
+                    )
+                  )
+              })
+            )
+          )
+        )
+    })
+})
+
 const mountPage = Effect.fnUntraced(
   function*(overrides: Partial<Config>, into?: Element) {
     if (into === undefined) yield* popovers
@@ -694,6 +769,37 @@ describe("Dialog in a document", { concurrent: false }, () => {
         "RequestedClose escape-key",
         "?"
       ])
+    }))
+
+  it.effect("Escape closes a tooltip open in a modal first, and the modal only on the next press", () =>
+    Effect.gen(function*() {
+      yield* popovers
+      const app = yield* container
+      const root = yield* BrowserHost.mountEffect(Hinted, { card: false }, app)
+      yield* tick
+      byId("hinted").focus()
+      root.send(HintMessage.RequestedHint({ open: true }))
+      yield* tick
+      escape({}, byId("hinted"))
+      yield* tick
+      yield* tick
+      assert.deepStrictEqual(root.model(), { open: true, hint: false })
+      assert.strictEqual(document.activeElement?.id, "hinted")
+      escape({}, byId("hinted"))
+      yield* tick
+      yield* tick
+      assert.isFalse(root.model()!.open)
+    }))
+
+  it.effect("a modal leaves Tab from a preview card open outside it to the browser", () =>
+    Effect.gen(function*() {
+      yield* popovers
+      const app = yield* container
+      yield* BrowserHost.mountEffect(Hinted, { card: true }, app)
+      yield* tick
+      byId("card-link").focus()
+      assert.isFalse(tab())
+      assert.strictEqual(document.activeElement?.id, "card-link")
     }))
 
   it.effect("a modal hides the page from screen readers and locks its scroll, until its close starts", () =>

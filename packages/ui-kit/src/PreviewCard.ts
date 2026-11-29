@@ -228,13 +228,8 @@ import { detachedChannel } from "./internal/detached.ts"
 import { elementOf, focusVisible } from "./internal/dom.ts"
 import { watchHoverArea } from "./internal/hoverArea.ts"
 import { lineUnder } from "./internal/inlineRect.ts"
-import {
-  isHover,
-  onEscape,
-  onHover,
-  Point,
-  pointOf
-} from "./internal/interaction.ts"
+import { isHover, onHover, Point, pointOf } from "./internal/interaction.ts"
+import { joinEscape } from "./internal/layers.ts"
 import { listenOutside } from "./internal/outside.ts"
 import { makeTrackPresence, returningFocus } from "./internal/presence.ts"
 import { layered, portalStyle } from "./internal/topLayer.ts"
@@ -542,8 +537,6 @@ const WaitBeforeClosing = Command.make(
     )
 )
 
-const escape = onEscape(PreviewCardMessage.PressedEscape())
-
 const TrackPreviewCardPresence = makeTrackPresence<PreviewCardMessage>(
   "TrackPreviewCardPresence",
   {
@@ -792,6 +785,7 @@ const watchPointer = (
           pressed: () => send(PreviewCardMessage.PressedOutside()),
           left: () => send(PreviewCardMessage.FocusedOutside())
         })
+        joinEscape(node, signal, () => send(PreviewCardMessage.PressedEscape()))
         watchHoverArea(node, signal, () => current.triggers, (away) =>
           send(
             away
@@ -1128,10 +1122,8 @@ export const PreviewCard = Html.component({
       stepViewport($.model, change, $.props.open),
     ChangedPlacement: ($, { placement }) => $.evolve({ placement })
   },
-  subscriptions: ({ props }) => [
-    ...(props.open ? [escape] : []),
-    ...(props.id === undefined ? [] : [detached.subscription(props.id)])
-  ],
+  subscriptions: ({ props }) =>
+    props.id === undefined ? [] : [detached.subscription(props.id)],
   parts: (p, model) => {
     const props = p.props
     const open = props.open

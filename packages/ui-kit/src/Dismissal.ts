@@ -10,7 +10,9 @@
  * nested layer takes precedence over its ancestor; otherwise, the later
  * mount takes precedence. `Dialog`, `AlertDialog`, `Popover` and `Drawer`
  * share this stack. They claim every reason, even when configured to ignore
- * it, such as an outside press with `disablePointerDismissal`.
+ * it, such as an outside press with `disablePointerDismissal`. An open
+ * `Tooltip`, `PreviewCard`, `NavigationMenu` or root `Menu` joins it for
+ * `escape-key` only, so Escape closes it before the dialog around it.
  * A modal dialog still traps Tab while a custom layer inside it is open.
  *
  * Each event selects the topmost layer that accepts its reason. Closing
@@ -77,11 +79,12 @@ import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { isElement } from "./internal/dom.ts"
-import { onScrollbar, trackComposing } from "./internal/interaction.ts"
+import { onScrollbar } from "./internal/interaction.ts"
 import {
   claimPress,
   join,
   type Layer,
+  listenEscape,
   rewatch,
   stackOf,
   topFor
@@ -204,14 +207,6 @@ export const trackDismissal = (
       return !selector ||
         !path.some((target) => isElement(target) && target.matches(selector))
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== "Escape" || event.defaultPrevented ||
-        composing(event) || !top("escape-key", event)
-      ) return
-      event.preventDefault()
-      send("escape-key")
-    }
     const onPointerDown = (event: PointerEvent) => {
       const { pointerType, target } = event
       if (
@@ -241,10 +236,9 @@ export const trackDismissal = (
 
     const controller = new AbortController()
     const { signal } = controller
-    const composing = trackComposing(document, signal)
     return Effect.acquireRelease(
       Effect.sync(() => {
-        document.addEventListener("keydown", onKeyDown, { signal })
+        listenEscape(stack, layer, signal, () => send("escape-key"))
         const capture = { capture: true, signal }
         document.addEventListener("pointerdown", onPointerDown, capture)
         document.addEventListener("focusin", onFocusIn, capture)

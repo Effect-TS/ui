@@ -92,7 +92,8 @@
  * when it receives focus to open the tooltip or keep it open after the
  * pointer leaves. Other focus events are ignored. Escape closes an open
  * tooltip wherever focus is, so a tooltip opened by hovering can be
- * dismissed without moving the pointer. Activating the trigger closes it:
+ * dismissed without moving the pointer, and an enclosing dialog stays open
+ * until the next Escape. Activating the trigger closes it:
  * a click, or the keys the element activates on (Enter or Space on a
  * button, Enter on a link). A link trigger needs an `href`: without one it
  * isn't focusable and isn't a link.
@@ -184,7 +185,8 @@ import {
 } from "./internal/attributes.ts"
 import { elementOf, listenTrees } from "./internal/dom.ts"
 import { watchHoverArea } from "./internal/hoverArea.ts"
-import { onEscape, onHover } from "./internal/interaction.ts"
+import { onHover } from "./internal/interaction.ts"
+import { joinEscape } from "./internal/layers.ts"
 import { layered } from "./internal/topLayer.ts"
 import * as Positioning from "./Positioning.ts"
 
@@ -413,6 +415,9 @@ const TrackTooltip = Mount.makeStream(
                   target.closest(args.trigger) === null)
               ) Queue.offerUnsafe(queue, TooltipMessage.PressedOutside())
             }, { capture: true, signal })
+            joinEscape(node, signal, () => {
+              Queue.offerUnsafe(queue, TooltipMessage.PressedEscape())
+            })
             watchHoverArea(
               node,
               signal,
@@ -442,11 +447,6 @@ const TrackTooltip = Mount.makeStream(
       )
     )
 )
-
-// Escape anywhere dismisses a shown tooltip, so one opened by hovering
-// closes without moving focus or the pointer. Its default is cancelled so an
-// enclosing dialog stays open, and an Escape already handled is skipped.
-const dismissals = [onEscape(TooltipMessage.PressedEscape())]
 
 const requestedOpen = TooltipEvents.RequestedOpen()
 const requestedClose = TooltipEvents.RequestedClose()
@@ -819,8 +819,6 @@ export const Tooltip = Html.component({
     },
     ChangedPlacement: ($, { placement }) => $.evolve({ placement })
   },
-  // Only an open tooltip listens on the document.
-  subscriptions: ({ props }) => shownBy(props) ? dismissals : [],
   parts: (p, model) => {
     const shown = shownBy(p.props)
     const placement = model.placement
