@@ -169,7 +169,12 @@ export const fire = (
 // When each scroll view stopped coasting, or `Infinity` while it coasts.
 const coasting = new WeakMap<NativeNode, number>()
 
-let target: NativeNode | undefined
+/**
+ * The element the current touch started on.
+ *
+ * @internal
+ */
+export let target: NativeNode | undefined
 let taken = false
 // Whether a `"handled"` scroll view takes only the touch's press, leaving
 // the touch to the pans.
