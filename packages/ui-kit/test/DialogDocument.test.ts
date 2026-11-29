@@ -1083,6 +1083,50 @@ describe("Dialog in a document", { concurrent: false }, () => {
       )
     }))
 
+  it.effect("focus an app moves into the popup as it shows, also to a slotted field, stays after the opening frame", () =>
+    Effect.gen(function*() {
+      yield* popovers
+      const host = yield* container
+      const shadow = host.attachShadow({ mode: "open" })
+      const projected = host.appendChild(document.createElement("input"))
+      projected.slot = "field"
+      let redirected: Element | undefined
+      const redirect = (event: FocusEvent) => {
+        const target = event.target as Element
+        if (target.id !== "first" || redirected) return
+        redirected = target
+        const slot = document.createElement("slot")
+        slot.name = "field"
+        target.after(slot)
+        projected.focus()
+      }
+      // Chromium skips `first`'s `focusin` after the redirect; happy-dom
+      // still dispatches it, so suppress it to match the browser.
+      const drop = (event: FocusEvent) => {
+        if (event.target === redirected) event.stopImmediatePropagation()
+      }
+      const original = window.requestAnimationFrame
+      const queued: Array<FrameRequestCallback> = []
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          window.requestAnimationFrame = (f) => queued.push(f)
+          document.addEventListener("focus", redirect, true)
+          document.addEventListener("focusin", drop, true)
+        }),
+        () =>
+          Effect.sync(() => {
+            window.requestAnimationFrame = original
+            document.removeEventListener("focus", redirect, true)
+            document.removeEventListener("focusin", drop, true)
+          })
+      )
+      yield* mountPage({}, shadow.appendChild(document.createElement("div")))
+      assert.strictEqual(document.activeElement, projected)
+      for (const f of queued.splice(0)) f(performance.now())
+      yield* tick
+      assert.strictEqual(document.activeElement, projected)
+    }))
+
   it.effect("initialFocus: false takes back the focus the browser gives the dialog's first field", () =>
     Effect.gen(function*() {
       yield* mountPage({ a: false, initialFocus: false })

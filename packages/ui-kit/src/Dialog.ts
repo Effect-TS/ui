@@ -268,6 +268,7 @@ import {
   isHTMLElement,
   listenTrees,
   rootOf,
+  showsIn,
   tabbablesIn
 } from "./internal/dom.ts"
 import {
@@ -652,6 +653,8 @@ const TrackDialog = Mount.makeStream(
         ? active
         : null
       const visited: Array<HTMLElement> = []
+      let moves = 0
+      let handoff = false
       let added = new WeakSet<Node>()
       const record = (records: ReadonlyArray<MutationRecord>) => {
         for (const { addedNodes } of records) {
@@ -834,6 +837,20 @@ const TrackDialog = Mount.makeStream(
         send(DialogMessage.PressedOutside({ pointerType: pointerType ?? "" }))
       }
 
+      // A redirect in a `focus` handler can prevent the original element's
+      // `focusin`, so count moves during `focus` instead.
+      const onFocus = (event: FocusEvent) => {
+        if (!showsIn(node, event.target as Node | null)) return
+        if (handoff) handoff = false
+        else moves++
+      }
+      // Ignore the browser's initial focus handoff, which runs synchronously
+      // as the popover shows. Later focus moves still count.
+      const onBeforeToggle = (event: ToggleEvent) => {
+        if (event.newState !== "open") return
+        handoff = true
+        queueMicrotask(() => (handoff = false))
+      }
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
         focusInside = target !== null && node.contains(target)
@@ -869,9 +886,10 @@ const TrackDialog = Mount.makeStream(
       }
       const observer = new MutationObserver(recover)
 
-      const opening = (from: Element | null) =>
+      const opening = (from: Element | null, since = moves) =>
         frame(() => {
-          if (current.open && topmost("focus")) focusFirst(from)
+          const moved = moves > since && showsIn(popup(), focusedNow())
+          if (current.open && topmost("focus") && !moved) focusFirst(from)
           const focused = focusedNow()
           focusInside = node.contains(focused)
           if (focusInside) lastFocused = focused as HTMLElement
@@ -982,7 +1000,8 @@ const TrackDialog = Mount.makeStream(
         if (showed || signal.aborted) return
         showed = true
         raiseAboveShown(node, signal)
-        opening(active)
+        // Include focus moves made during mounting, before this call.
+        opening(active, 0)
       }
 
       return Effect.acquireRelease(
@@ -994,7 +1013,9 @@ const TrackDialog = Mount.makeStream(
           listenTrees(node, "pointerup", onPointerEnd, captured)
           listenTrees(node, "pointercancel", onPointerEnd, captured)
           listenTrees(node, "click", onClick, captured)
+          listenTrees(node, "focus", onFocus, captured)
           listenTrees(node, "focusin", onFocusIn, captured)
+          node.addEventListener("beforetoggle", onBeforeToggle, { signal })
           node.addEventListener("focusout", onFocusOut, { signal })
           if (document.body !== null) {
             page.observe(document.body, { subtree: true, childList: true })
