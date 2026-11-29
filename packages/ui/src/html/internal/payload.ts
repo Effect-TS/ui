@@ -97,12 +97,20 @@ const selectionOf = (target: EventTarget | null) => {
   }
 }
 
-/** The clipboard's plain text. A browser may refuse the read, which counts as no text. */
-const pastedText = (event: Event): string => {
+/**
+ * The clipboard's plain text and files, copied during dispatch, since the
+ * clipboard empties after it. A browser may refuse the read, which counts as
+ * neither.
+ */
+const pastePayload = (event: Event): Html.PastePayload => {
+  const clipboard = (event as ClipboardEvent).clipboardData
   try {
-    return (event as ClipboardEvent).clipboardData?.getData("text/plain") ?? ""
+    return {
+      text: clipboard?.getData("text/plain") ?? "",
+      files: clipboard?.files ? Array.from(clipboard.files) : noFiles
+    }
   } catch {
-    return ""
+    return { text: "", files: noFiles }
   }
 }
 
@@ -251,7 +259,7 @@ export const payloadOf = (
     case "selectionchange":
       return selectionOf(element)
     case "paste":
-      return { text: pastedText(event) }
+      return pastePayload(event)
     case "submit": {
       const form =
         (element.localName === "form" ? element : target) as HTMLFormElement

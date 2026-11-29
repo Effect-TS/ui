@@ -429,9 +429,17 @@ export interface InputPayload extends ValuePayload {
 
 /**
  * The payload of `paste`: the clipboard's plain text, or `""` when it has
- * none or the browser won't let it be read. With `{ preventDefault: true }`
- * a handler that returns a message cancels the paste, so the element's text
- * stays as it is and the Model decides what the pasted text does.
+ * none or the browser won't let it be read, and the files it holds, such as
+ * a copied image. With `{ preventDefault: true }` a handler that returns a
+ * message cancels the paste, so the element's text stays as it is and the
+ * Model decides what the pasted text does. One that returns `undefined`
+ * leaves the paste to the element.
+ *
+ * **Details**
+ *
+ * `files` is empty unless the clipboard holds files. As with
+ * `InputPayload`, send a `File` on to a Command and keep plain facts about
+ * it, such as its name and size, in the Model.
  *
  * @stability experimental
  * @category events
@@ -439,6 +447,7 @@ export interface InputPayload extends ValuePayload {
  */
 export interface PastePayload {
   readonly text: string
+  readonly files: ReadonlyArray<File>
 }
 
 /**
