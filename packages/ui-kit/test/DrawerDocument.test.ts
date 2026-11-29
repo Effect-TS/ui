@@ -105,7 +105,7 @@ const Page = Html.component({
           props.area
             ? drawer.swipeArea({ element: h.div.attr("id", "area") })
             : undefined,
-          drawer.portal(h.dialog)?.children(
+          drawer.portal(h.div)?.children(
             drawer.backdrop(h.div.attr("id", "backdrop")),
             drawer.viewport(h.div.attr("id", "viewport")).children(
               drawer.popup(h.div.attr("id", "popup")).children(

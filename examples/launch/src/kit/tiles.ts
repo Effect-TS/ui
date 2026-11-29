@@ -642,7 +642,7 @@ const pictures: Record<Module, Picture> = {
       view: (dialog) =>
         h.div.class("kit-overlay").children(
           lines(h, [50, 64]),
-          dialog.portal(h.dialog.class("kit-portal"))?.children(
+          dialog.portal(h.div.class("kit-portal"))?.children(
             dialog.backdrop(h.div.class("kit-backdrop")),
             dialog.popup(h.div.class("kit-popup kit-dialog"))
               .children(
@@ -660,7 +660,7 @@ const pictures: Record<Module, Picture> = {
       view: (drawer) =>
         h.div.class("kit-overlay").children(
           lines(h, [56, 40]),
-          drawer.portal(h.dialog.class("kit-portal"))?.children(
+          drawer.portal(h.div.class("kit-portal"))?.children(
             drawer.viewport(h.div.class("kit-viewport")).children(
               drawer.popup(h.div.class("kit-sheet")).children(
                 bar(h, 34, true),
@@ -918,7 +918,7 @@ const pictures: Record<Module, Picture> = {
         h.div.class("kit-overlay kit-under").children(
           popover.trigger({ element: h.button.class("kit-button") })
             .children("Share"),
-          popover.portal(h.dialog.class("kit-portal"))?.children(
+          popover.portal(h.div.class("kit-portal"))?.children(
             popover.positioner(h.div.class("kit-positioner"))
               .children(
                 popover.popup(h.div.class("kit-popup kit-popover"))

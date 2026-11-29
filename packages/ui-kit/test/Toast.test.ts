@@ -382,7 +382,7 @@ const Above = Html.component({
           Dialog(h, {
             props: { open: state !== "closed" },
             view: (dialog) => {
-              const portal = dialog.portal(h.dialog)?.children(
+              const portal = dialog.portal(h.div)?.children(
                 dialog.popup(h.div)
               )
               return state === "replaced" ? h.section(portal) : h.div(portal)
@@ -416,7 +416,7 @@ describe("ToastProvider above a dialog", { concurrent: false }, () => {
       const proto = window.HTMLElement.prototype as any
       const show = proto.showPopover
       proto.showPopover = function(this: HTMLElement) {
-        shown.push(this.localName)
+        shown.push(this.hasAttribute("data-dialog-portal") ? "portal" : this.id)
         return show.call(this)
       }
       const container = yield* Effect.acquireRelease(
@@ -433,7 +433,7 @@ describe("ToastProvider above a dialog", { concurrent: false }, () => {
       shown.length = 0
       container.querySelector<HTMLElement>("#open")!.click()
       yield* tick
-      assert.deepStrictEqual(shown, ["dialog", "div"])
+      assert.deepStrictEqual(shown, ["portal", "toasts"])
       shown.length = 0
       // The new portal shows only once the held transition runs its update.
       container.querySelector<HTMLElement>("#replace")!.click()
@@ -441,6 +441,6 @@ describe("ToastProvider above a dialog", { concurrent: false }, () => {
       assert.deepStrictEqual(shown, [])
       transitions.shift()!()
       yield* tick
-      assert.deepStrictEqual(shown, ["dialog", "div"])
+      assert.deepStrictEqual(shown, ["portal", "toasts"])
     }))
 })

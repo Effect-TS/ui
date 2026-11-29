@@ -38,7 +38,7 @@ const standIn = {
         openOnHover: true,
         disabled: true
       }).children("Off"),
-      popover.portal(h.dialog.attr("style", "z-index:2"))?.children(
+      popover.portal(h.div.attr("style", "z-index:2"))?.children(
         popover.backdrop(h.div.class("backdrop")),
         popover.positioner(
           h.div.class("positioner").attrs({ role: "none", style: "color:red" })
@@ -56,7 +56,7 @@ const standIn = {
 const press = Locator.text("Press", { exact: true })
 const hover = Locator.text("Hover", { exact: true })
 const off = Locator.text("Off", { exact: true })
-const portal = Locator.tag("dialog")
+const portal = Locator.attr("data-dialog-portal")
 const backdrop = Locator.attr("class", "backdrop")
 const positioner = Locator.attr("class", "positioner")
 const popup = Locator.attr("class", "popup")
@@ -122,7 +122,8 @@ describe("Popover", () => {
         scene.get(portal).attrs?.style ?? "",
         /^z-index:2;position:fixed;inset:0;.*;position:absolute;inset:0 auto auto 0$/
       )
-      assert.strictEqual(scene.get(portal).attrs?.["aria-modal"], "false")
+      assert.strictEqual(scene.get(popup).attrs?.role, "dialog")
+      assert.isUndefined(scene.get(popup).attrs?.["aria-modal"])
       assert.deepInclude(scene.get(positioner).attrs, {
         role: "presentation",
         "data-side": "bottom",

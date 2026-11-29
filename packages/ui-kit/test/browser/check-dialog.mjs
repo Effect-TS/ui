@@ -16,10 +16,10 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
   )
 
   await page.goto(url + "dialog.html?shadow")
-  await page.locator("dialog input").waitFor()
+  await page.locator("[data-dialog-portal] input").waitFor()
   await page.mouse.click(5, 5)
   await page.waitForTimeout(100)
-  const openAfterPress = await page.locator("dialog").count()
+  const openAfterPress = await page.locator("[data-dialog-portal]").count()
   expect(
     openAfterPress === 0,
     "A press outside closes a modal dialog in a shadow root",
@@ -27,7 +27,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
   )
 
   await page.goto(url + "dialog.html?shadow")
-  await page.locator("dialog input").waitFor()
+  await page.locator("[data-dialog-portal] input").waitFor()
   await page.evaluate(() => {
     const host = document.getElementById("root")
     host.tabIndex = 0
@@ -35,7 +35,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
   })
   await page.keyboard.press("Escape")
   await page.waitForTimeout(100)
-  const openAfterEscape = await page.locator("dialog").count()
+  const openAfterEscape = await page.locator("[data-dialog-portal]").count()
   expect(
     openAfterEscape === 0,
     "Escape closes a modal dialog while its shadow host has focus",
@@ -46,7 +46,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
   const aboveInClosedRoot = async () => {
     await page.goto(url + "dialog.html?shadow=closed")
     await page.waitForFunction(() =>
-      shadow.querySelector("dialog input") !== null
+      shadow.querySelector("[data-dialog-portal] input") !== null
     )
     await page.evaluate(() => {
       const above = shadow.appendChild(document.createElement("button"))
@@ -56,7 +56,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     })
   }
   const open = () =>
-    page.evaluate(() => shadow.querySelector("dialog") !== null)
+    page.evaluate(() => shadow.querySelector("[data-dialog-portal]") !== null)
 
   // A keydown sent while Escape bubbles leaves Escape handled once.
   await aboveInClosedRoot()

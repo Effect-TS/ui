@@ -12,6 +12,7 @@ import {
 } from "./dom.ts"
 import { isAndroid } from "./platform.ts"
 import { clamp } from "./range.ts"
+import { dialogPortal } from "./topLayer.ts"
 
 export const TrackKeyboardArgs = {
   open: Schema.Boolean,
@@ -80,7 +81,7 @@ const dialogOf = (node: Node): Node | null => {
     current !== null;
     current = parentOf(current)
   ) {
-    if (isElement(current) && current.localName === "dialog") return current
+    if (isElement(current) && current.matches(dialogPortal)) return current
   }
   return null
 }

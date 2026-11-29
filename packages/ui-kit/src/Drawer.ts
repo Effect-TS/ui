@@ -3,9 +3,9 @@
  * or a navigation drawer, and is swiped away.
  *
  * `Drawer` is a headless component over a `Dialog`: the `Dialog` keeps the
- * `<dialog>`, focus, dismissal, transitions and nesting, and the drawer adds
- * the swipe. The consumer owns whether the drawer is open and where it
- * rests, passes them as `open` and `snapPoint`, and stores what
+ * portal and the dialog role, focus, dismissal, transitions and nesting, and
+ * the drawer adds the swipe. The consumer owns whether the drawer is open and
+ * where it rests, passes them as `open` and `snapPoint`, and stores what
  * `RequestedOpen`, `RequestedClose` and `Snapped` ask for. A refused close
  * keeps the drawer open, and a swipe that asked for it slides back.
  *
@@ -15,7 +15,7 @@
  * | :------------- | :------------------------------------------------------- |
  * | `trigger`      | `<button>` that opens the drawer                         |
  * | `swipeArea`    | `<div>` outside the portal that a swipe opens the drawer from |
- * | `portal`       | `<dialog>` in the top layer, around the parts below      |
+ * | `portal`       | `<div>` in the top layer, around the parts below         |
  * | `backdrop`     | `<div>` that covers the page                             |
  * | `viewport`     | `<div>` that positions the popup                         |
  * | `popup`        | `<div>` with the drawer's content, which a swipe moves   |
@@ -25,7 +25,7 @@
  * | `title`, `description`, `close`, `initialFocus`, `finalFocus` | as for a `Dialog` |
  *
  * Each part takes the consumer's builder and returns it, as a `Dialog`'s do:
- * `drawer.portal(h.dialog)?.children(drawer.popup(h.div).children(...))`.
+ * `drawer.portal(h.div)?.children(drawer.popup(h.div).children(...))`.
  * `swipeArea` takes `{ element, swipeDirection, disabled }` and can be drawn
  * more than once. Its direction is the opposite of the drawer's by default.
  *
@@ -155,7 +155,7 @@
  *       view: (drawer) =>
  *         h.div(
  *           drawer.trigger(h.button).children("Filters"),
- *           drawer.portal(h.dialog)?.children(
+ *           drawer.portal(h.div)?.children(
  *             drawer.backdrop(h.div.class("backdrop")),
  *             drawer.viewport(h.div.class("viewport")).children(
  *               drawer.popup(h.div.class("sheet")).children(
@@ -211,6 +211,7 @@ import {
 } from "./internal/drawerKeyboard.ts"
 import { modalOf } from "./internal/modal.ts"
 import { clamp } from "./internal/range.ts"
+import { dialogPortal } from "./internal/topLayer.ts"
 
 /**
  * The direction a swipe dismisses a drawer in, which is also the edge it
@@ -1037,7 +1038,7 @@ const TrackSwipe = Mount.makeStream(
         let measured = ""
         const send = (message: DrawerMessage) =>
           Queue.offerUnsafe(queue, message)
-        const portal = () => node.closest("dialog")
+        const portal = () => node.closest(dialogPortal)
         const directions = (): ReadonlyArray<DrawerSwipeDirection> =>
           args.snapping
             ? [args.direction, opposite[args.direction]]
@@ -1046,7 +1047,7 @@ const TrackSwipe = Mount.makeStream(
         const inOwn = (target: EventTarget | null): Element | null => {
           const element = elementOf(target)
           return element !== null && node.contains(element) &&
-              element.closest("dialog") === portal()
+              element.closest(dialogPortal) === portal()
             ? element
             : null
         }

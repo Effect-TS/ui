@@ -29,10 +29,12 @@ const Page = Html.component({
       },
       view: (alertDialog) =>
         h.div(
-          alertDialog.portal(h.dialog.attr("role", "dialog"))?.attr(
-            "role",
-            "region"
-          ).children(alertDialog.popup(h.div))
+          alertDialog.portal(h.div)?.children(
+            alertDialog.popup(h.div.attr("role", "dialog")).attr(
+              "role",
+              "region"
+            )
+          )
         )
     })
 })
@@ -43,9 +45,12 @@ it.effect("opens as a modal alertdialog and ignores a press on its layer despite
     const app = yield* container
     const root = yield* BrowserHost.mountEffect(Page, {}, app)
     yield* tick
-    const dialog = app.querySelector("dialog")!
+    const dialog = app.querySelector("[data-dialog-portal]")!
     assert.strictEqual(dialog.getAttribute("popover"), "manual")
-    assert.strictEqual(dialog.getAttribute("role"), "alertdialog")
+    assert.strictEqual(
+      dialog.querySelector("[aria-modal=true]")?.getAttribute("role"),
+      "alertdialog"
+    )
     assert.strictEqual(
       dialog.firstElementChild?.getAttribute("role"),
       "presentation"

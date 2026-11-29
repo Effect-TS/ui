@@ -30,9 +30,9 @@ type Button = Html.Element<
 type DialogElement<R> = Html.Element<
   Msg,
   R,
-  Html.EventsOf<"dialog">,
-  HTMLDialogElement,
-  "dialog"
+  Html.EventsOf<"div">,
+  HTMLDivElement,
+  "div"
 >
 type Div<R = never> = Html.Element<
   Msg,
@@ -57,7 +57,7 @@ describe("Popover", () => {
           delay: 100
         })
         expect(trigger).type.toBe<Button>()
-        const portal = popover.portal(h.dialog.onMount(NeedsClock()))
+        const portal = popover.portal(h.div.onMount(NeedsClock()))
         expect(portal).type.toBe<DialogElement<Clock> | undefined>()
         expect(popover.backdrop(h.div.onMount(NeedsClock()))).type.toBe<
           Div<Clock> | undefined
@@ -104,7 +104,7 @@ describe("Popover", () => {
       },
       view: (popover) => {
         expect(popover.trigger).type.not.toBeCallableWith({ element: h.a })
-        expect(popover.portal).type.not.toBeCallableWith(h.div)
+        expect(popover.portal).type.not.toBeCallableWith(h.dialog)
         expect(popover.backdrop).type.not.toBeCallableWith(h.span)
         expect(popover.positioner).type.not.toBeCallableWith(h.span)
         expect(popover.popup).type.not.toBeCallableWith(h.span)

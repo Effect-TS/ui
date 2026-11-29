@@ -23,8 +23,13 @@ const Page = Html.component({
       },
       view: (dialog) =>
         h.div(
-          dialog.portal(h.dialog)?.children(
-            dialog.popup(h.div).children(h.input)
+          dialog.portal(h.div)?.children(
+            dialog.viewport(
+              h.div.attr(
+                "style",
+                "position:fixed;inset:0;display:grid;place-items:center"
+              )
+            ).children(dialog.popup(h.div).children(h.input))
           )
         )
     })

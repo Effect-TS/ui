@@ -54,6 +54,10 @@ const boxReset =
 
 export const portalBox = "position:fixed;inset:0;width:0;height:0;" + boxReset
 
+// A dialog's portal, which the kit finds it by instead of `<dialog>`, so a
+// consumer's own `<dialog>` doesn't confuse it.
+export const dialogPortal = "[data-dialog-portal]"
+
 export const atDocumentOrigin = "position:absolute;inset:0 auto auto 0"
 
 // A popup in the top layer is a manual popover. One drawn in place, with
@@ -70,8 +74,7 @@ export const layered = <
 
 // The box of a portal drawn in place: no box of its own, and no containing
 // block, so what it holds is laid out and positioned against the element
-// the view put it in. A `<dialog>`'s own `position: absolute` and its
-// `display` while closed stay out of it.
+// the view put it in.
 export const inPlaceBox = "position:static;inset:auto;width:auto;height:auto;" +
   boxReset
 

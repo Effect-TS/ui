@@ -257,7 +257,7 @@ const Page = Html.component({
                             ).children("Back"),
                           model.removed ?
                             null :
-                            nestedDialog.portal(h.dialog)?.children(
+                            nestedDialog.portal(h.div)?.children(
                               nestedDialog.popup(h.div).children(
                                 h.input.attr("id", "b-field")
                               )
@@ -285,7 +285,7 @@ const Page = Html.component({
                 h.output.attr("id", "close-method").children(
                   String(dialog.closeMethod)
                 ),
-                dialog.portal(h.dialog)?.children(
+                dialog.portal(h.div)?.children(
                   props.backdrop
                     ? dialog.backdrop(h.div.attr("id", "backdrop"))
                     : null,
@@ -308,7 +308,7 @@ const Page = Html.component({
                   dialog.trigger(h.button.attr("id", "trigger-b")).children(
                     "B"
                   ),
-                  dialog.portal(h.dialog)?.children(
+                  dialog.portal(h.div)?.children(
                     dialog.popup(h.div).children(h.input.attr("id", "b-field"))
                   )
                 )
@@ -351,7 +351,7 @@ const Shell = Html.component({
       view: (dialog) =>
         h.div(
           dialog.trigger(h.button.attr("id", "trigger")).children("Open"),
-          dialog.portal(h.dialog)?.children(
+          dialog.portal(h.div)?.children(
             dialog.popup(h.div).children(
               h.button.attr("id", "inside").children("Inside")
             )
@@ -483,7 +483,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
           // A press outside both is the upper dialog's alone.
           click(
             modal === true
-              ? layerOf(document.querySelectorAll("dialog")[1]!)
+              ? layerOf(document.querySelectorAll("[data-dialog-portal]")[1]!)
               : byId("page")
           )
           yield* tick
@@ -509,7 +509,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
       yield* tick
       assert.deepStrictEqual(dismissals(log()), ["RequestedClose b escape-key"])
       assert.strictEqual(document.activeElement?.id, "trigger-b")
-      assert.strictEqual(app.querySelectorAll("dialog").length, 1)
+      assert.strictEqual(app.querySelectorAll("[data-dialog-portal]").length, 1)
       // Focus the user moves out of A still closes it.
       byId("page").focus()
       yield* tick
@@ -566,19 +566,19 @@ describe("Dialog in a document", { concurrent: false }, () => {
       assert.strictEqual(document.activeElement?.id, "second")
       escape()
       yield* tick
-      assert.isNotNull(app.querySelector("dialog"))
+      assert.isNotNull(app.querySelector("[data-dialog-portal]"))
       assert.strictEqual(document.activeElement, document.body)
       finish()
       yield* tick
       yield* tick
-      assert.isNull(app.querySelector("dialog"))
+      assert.isNull(app.querySelector("[data-dialog-portal]"))
       assert.strictEqual(document.activeElement, document.body)
     }))
 
   it.effect("a refused Escape keeps the dialog open as often as it's pressed, but not an input method's", () =>
     Effect.gen(function*() {
       const { app, log } = yield* mountPage({ refuse: true })
-      const dialog = app.querySelector("dialog")!
+      const dialog = app.querySelector("[data-dialog-portal]")!
       byId("second").focus()
       for (let i = 0; i < 4; i++) escape()
       escape({ isComposing: true })
@@ -612,7 +612,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
       yield* tick
       yield* tick
       assert.deepStrictEqual(dismissals(log()), ["RequestedClose a focus-out"])
-      assert.isNull(app.querySelector("dialog"))
+      assert.isNull(app.querySelector("[data-dialog-portal]"))
       assert.include(log(), "Settled a false")
     }))
 
@@ -637,7 +637,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
       yield* tick
       assert.deepStrictEqual(opens(log()), ["RequestedOpen a detached touch"])
       assert.strictEqual(trigger.getAttribute("aria-controls"), "settings")
-      assert.strictEqual(document.querySelector("dialog")?.id, "settings")
+      assert.strictEqual(document.querySelector(".popup-a")?.id, "settings")
       assert.strictEqual(
         document.activeElement,
         document.querySelector(".popup-a")
@@ -681,7 +681,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
     Effect.gen(function*() {
       yield* holdExits
       const { app, log } = yield* mountPage({ toast: true, refuse: true })
-      const dialog = app.querySelector("dialog")!
+      const dialog = app.querySelector("[data-dialog-portal]")!
       const hidden = () =>
         ["page", "shut", "trigger"].map((id) =>
           byId(id).getAttribute("aria-hidden")
@@ -750,7 +750,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
   it.effect("a modal takes a click on its layer as outside, and not a press on the toasts above it", () =>
     Effect.gen(function*() {
       const { app, log } = yield* mountPage({ toast: true })
-      const layer = layerOf(app.querySelector("dialog")!)
+      const layer = layerOf(app.querySelector("[data-dialog-portal]")!)
       click(byId("toast"))
       press(layer)
       yield* tick
@@ -883,7 +883,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
       byId("trigger").click()
       yield* tick
       assert.strictEqual(app.querySelector(".popup-a"), popup)
-      click(layerOf(app.querySelector("dialog")!))
+      click(layerOf(app.querySelector("[data-dialog-portal]")!))
       yield* tick
       yield* tick
       assert.include(log(), "Settled a false")
@@ -902,7 +902,9 @@ describe("Dialog in a document", { concurrent: false }, () => {
           let clicks = 0
           page.addEventListener("click", () => clicks++)
           press(
-            modal === true ? layerOf(document.querySelector("dialog")!) : page,
+            modal === true
+              ? layerOf(document.querySelector("[data-dialog-portal]")!)
+              : page,
             "touch"
           )
           yield* tick
@@ -954,31 +956,8 @@ describe("Dialog in a document", { concurrent: false }, () => {
       assert.strictEqual(clicks, 0)
     }))
 
-  it.effect("drawn in place, it isn't modal and opens without moving focus or scroll", () =>
+  it.effect("drawn in place, it isn't modal and opens without moving focus", () =>
     Effect.gen(function*() {
-      // Fake the browser's `show()` focusing and scrolling steps, which happy-dom
-      // skips and which would ignore `initialFocus: false`.
-      const proto = window.HTMLDialogElement.prototype
-      const show = proto.show
-      const scroll = Object.getOwnPropertyDescriptor(window, "scrollY")
-      let scrollY = 240
-      Object.defineProperty(window, "scrollY", {
-        configurable: true,
-        get: () => scrollY
-      })
-      proto.show = function(this: HTMLDialogElement) {
-        show.call(this)
-        scrollY = 0
-        this.querySelector<HTMLElement>("input,button,[tabindex]")?.focus()
-      }
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          proto.show = show
-          if (scroll !== undefined) {
-            Object.defineProperty(window, "scrollY", scroll)
-          } else delete (window as { scrollY?: unknown }).scrollY
-        })
-      )
       const { app, log, send } = yield* mountPage({
         a: false,
         modal: true,
@@ -989,11 +968,10 @@ describe("Dialog in a document", { concurrent: false }, () => {
       page.focus()
       send(Message.RequestedOpen({ which: "a", triggerId: null, method: null }))
       yield* tick
-      const dialog = app.querySelector("dialog")!
-      assert.isTrue(dialog.open)
+      const dialog = app.querySelector<HTMLElement>("[data-dialog-portal]")!
+      assert.isFalse(dialog.hidden)
       assert.isFalse(dialog.hasAttribute("popover"))
       assert.strictEqual(document.activeElement, page)
-      assert.strictEqual(window.scrollY, 240)
       assert.isNull(page.closest("[aria-hidden]"))
       assert.strictEqual(document.body.style.overflowY, "")
       let clicks = 0
@@ -1013,11 +991,11 @@ describe("Dialog in a document", { concurrent: false }, () => {
       yield* Effect.promise(() =>
         new Promise((resolve) => setTimeout(resolve, 0))
       )
-      assert.isNotNull(app.querySelector("dialog"))
+      assert.isNotNull(app.querySelector("[data-dialog-portal]"))
       byId("shut").click()
       yield* tick
       yield* tick
-      assert.isNull(app.querySelector("dialog"))
+      assert.isNull(app.querySelector("[data-dialog-portal]"))
       assert.include(log(), "Settled a false")
     }))
 
@@ -1517,7 +1495,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
               },
               view: (dialog) =>
                 h.div(
-                  dialog.portal(h.dialog)?.children(
+                  dialog.portal(h.div)?.children(
                     dialog.popup(h.div).children(h.input.attr("id", "field"))
                   )
                 )
