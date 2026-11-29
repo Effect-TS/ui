@@ -78,7 +78,11 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import type * as Command from "./Command.ts"
 import { setters } from "./internal/base.ts"
-import { decodeComponent } from "./internal/url.ts"
+import {
+  decodeComponent,
+  decodeSearchComponent,
+  encodeSearchComponent
+} from "./internal/url.ts"
 
 /**
  * Marks a route definition.
@@ -514,12 +518,8 @@ const parseSearch = (input: string): RawSearch | undefined => {
   for (const pair of input.split("&")) {
     if (pair === "") continue
     const at = pair.indexOf("=")
-    const key = decodeComponent(
-      (at < 0 ? pair : pair.slice(0, at)).replaceAll("+", " ")
-    )
-    const value = decodeComponent(
-      (at < 0 ? "" : pair.slice(at + 1)).replaceAll("+", " ")
-    )
+    const key = decodeSearchComponent(at < 0 ? pair : pair.slice(0, at))
+    const value = decodeSearchComponent(at < 0 ? "" : pair.slice(at + 1))
     if (key === undefined || value === undefined) return undefined
     const found = Object.hasOwn(search, key) ? search[key] : undefined
     search[key] = found === undefined
@@ -531,25 +531,14 @@ const parseSearch = (input: string): RawSearch | undefined => {
   return search
 }
 
-// application/x-www-form-urlencoded, as URLSearchParams and GET forms print it
-const encodeSearchComponent = (text: string): string =>
-  encodeURIComponent(text).replace(
-    /%20|[!'()~]/g,
-    (found) =>
-      found === "%20"
-        ? "+"
-        : `%${found.charCodeAt(0).toString(16).toUpperCase()}`
-  )
-
 const printSearch = (search: unknown): string => {
   if (typeof search !== "object" || search === null) return ""
   const parts: Array<string> = []
   for (const [key, value] of Object.entries(search)) {
+    const encodedKey = encodeSearchComponent(key)
     for (const item of Array.isArray(value) ? value : [value]) {
       if (typeof item === "string") {
-        parts.push(
-          `${encodeSearchComponent(key)}=${encodeSearchComponent(item)}`
-        )
+        parts.push(`${encodedKey}=${encodeSearchComponent(item)}`)
       }
     }
   }

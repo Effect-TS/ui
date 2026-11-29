@@ -1,6 +1,5 @@
 /**
- * Search-param helpers shared by the Router and the server render, for the URL
- * a resolved route is replaced with.
+ * Search-param helpers shared by Route, the Router and the server render.
  *
  * @internal
  */
@@ -19,17 +18,29 @@ export const decodeComponent = (text: string): string | undefined => {
   }
 }
 
-/** The decoded key of a raw `key=value` search pair, or `undefined` if it isn't valid percent-encoding. */
-const decodeKey = (pair: string): string | undefined => {
-  const at = pair.indexOf("=")
-  try {
-    return decodeURIComponent(
-      (at < 0 ? pair : pair.slice(0, at)).replaceAll("+", " ")
-    )
-  } catch {
-    return undefined
-  }
-}
+/**
+ * A search key or value decoded as `application/x-www-form-urlencoded`, or `undefined` if it
+ * isn't valid percent-encoding.
+ *
+ * @internal
+ */
+export const decodeSearchComponent = (text: string): string | undefined =>
+  decodeComponent(text.replaceAll("+", " "))
+
+/**
+ * A search key or value encoded as `application/x-www-form-urlencoded`, as `URLSearchParams`
+ * and GET forms print it.
+ *
+ * @internal
+ */
+export const encodeSearchComponent = (text: string): string =>
+  encodeURIComponent(text).replace(
+    /%20|[!'()~]/g,
+    (found) =>
+      found === "%20"
+        ? "+"
+        : `%${found.charCodeAt(0).toString(16).toUpperCase()}`
+  )
 
 /**
  * The raw search pairs of `url` whose keys aren't in `keys`, as written and in order.
@@ -43,7 +54,8 @@ export const pairsWithout = (
   const at = url.indexOf("?")
   if (at < 0) return []
   return url.slice(at + 1).split("&").filter((pair) => {
-    const key = decodeKey(pair)
+    const end = pair.indexOf("=")
+    const key = decodeSearchComponent(end < 0 ? pair : pair.slice(0, end))
     return pair !== "" && (key === undefined || !keys.has(key))
   })
 }
