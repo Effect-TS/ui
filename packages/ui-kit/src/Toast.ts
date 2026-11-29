@@ -113,10 +113,9 @@
  *
  * **Limits**
  *
- * Toasts anchored to another element, swiping a toast
- * away, and adding a toast from outside the component tree aren't
- * supported. Code outside the tree reaches the app through a Command result,
- * whose `update` can send to the provider.
+ * Toasts anchored to another element and swiping a toast away aren't
+ * supported. Code outside the component tree, such as an Effect service,
+ * posts toasts with the `Toaster` service instead.
  *
  * **Example** (A save button that shows a toast)
  *

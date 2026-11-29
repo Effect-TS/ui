@@ -47,6 +47,8 @@ import {
   SortableList,
   Switch,
   Tabs,
+  Toaster,
+  ToasterRelay,
   ToastProvider,
   Toggle,
   ToggleGroup,
@@ -264,6 +266,57 @@ const ToastPoster = Html.component({
   ],
   view: (h) => h.div.class("kit-stack").children(lines(h, [44, 30]))
 })
+
+// The Toaster's toast comes from a service, not from below the provider:
+// a Subscription keyed on `on` posts through the Toaster, and the relay
+// passes the request to the provider.
+const ToasterTile = Component.provide(
+  Html.component({
+    name: "ToasterTile",
+    props: Schema.Struct({ on: Schema.Boolean }),
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    subscriptions: ({ props }) => [
+      Subscription.make(
+        "on",
+        props.on,
+        (on) =>
+          Stream.fromEffect(Toaster.use((toaster) =>
+            on
+              ? toaster.add({
+                id: "synced",
+                title: "Synced",
+                type: "success"
+              })
+              : toaster.close("synced")
+          )).pipe(Stream.drain)
+      )
+    ],
+    view: (h) =>
+      ToastProvider(h, {
+        props: { topLayer: false, timeout: 0 },
+        view: (toastProvider) =>
+          h.div.class("kit-overlay").children(
+            ToasterRelay(h, {}),
+            h.div.class("kit-stack").children(lines(h, [52, 36])),
+            toastProvider.viewport(h.div.class("kit-toasts"))
+              .children(
+                toastProvider.toasts.map((toast) =>
+                  toastProvider.root({
+                    element: h.div.class("kit-toast"),
+                    toast
+                  })
+                    .children(h.i, h.span)
+                )
+              )
+          )
+      })
+  }),
+  Toaster.layer
+)
 
 // A Record over every module, so a module added to the kit fails the
 // build until it has a picture.
@@ -1104,6 +1157,8 @@ const pictures: Record<Module, Picture> = {
           )
         )
     }),
+  Toaster: (h, on) =>
+    ToasterTile(h, { key: "Toaster", props: { on } }),
   Toggle: (h, on) =>
     h.div.class("kit-row mx-auto").children(
       Toggle(h, { props: { pressed: on } }).class(

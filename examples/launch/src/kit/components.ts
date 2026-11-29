@@ -46,6 +46,7 @@ export const modules = [
   "Switch",
   "Tabs",
   "Toast",
+  "Toaster",
   "Toggle",
   "ToggleGroup",
   "Toolbar",
