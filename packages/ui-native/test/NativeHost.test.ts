@@ -346,6 +346,28 @@ describe("NativeHost", () => {
     })
   })
 
+  it("sends a scroll view's deceleration preset as the platform's rate", () => {
+    const rates = (os: string) => {
+      const fabric = FakeFabric.make()
+      const { host, root } = NativeHost.make({
+        ui: fabric.ui,
+        rootTag: 1,
+        device: FakeFabric.device({ os })
+      })
+      const scroll = host.createElement("scroll")
+      host.insertBefore(root, scroll, undefined)
+      // The first value creates the view, the others clone it.
+      return ["fast", "normal", 0.5].map((value) => {
+        host.setProp(scroll, "decelerationRate", value)
+        host.commit!()
+        return fabric.committed()[0]!.props.decelerationRate
+      })
+    }
+    // As React Native's `processDecelerationRate` maps them.
+    assert.deepStrictEqual(rates("ios"), [0.99, 0.998, 0.5])
+    assert.deepStrictEqual(rates("android"), [0.9, 0.985, 0.5])
+  })
+
   it("runs the Host operations on committed nodes", async () => {
     const { fabric, made, find } = await setup()
     const input = find(FakeFabric.byName("AndroidTextInput"))
