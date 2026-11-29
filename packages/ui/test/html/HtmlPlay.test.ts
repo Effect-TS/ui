@@ -6,6 +6,7 @@ import { Case, Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Clock, Effect, Exit, Schema, type Scope } from "effect"
 import { Menu } from "./fixtures/headless.ts"
+import { Labels } from "./fixtures/labels.ts"
 import { Panes } from "./fixtures/panes.ts"
 import { Settings } from "./fixtures/settings.ts"
 import { TodoItem } from "./fixtures/todos.ts"
@@ -374,6 +375,14 @@ describe("HtmlPlay", () => {
       yield* p.expect(log).toHaveText("grab|up|ck|pass|submit")
       yield* p.click("Drop")
       yield* p.expect(log).toHaveText(/\|submit\|drop\|drop up$/)
+    }).pipe(play))
+
+  it.effect("clicking label text clicks its control once", () =>
+    Effect.gen(function*() {
+      const p = yield* HtmlPlay.make(Labels, {})
+      yield* p.click("Wrapped text")
+      yield* p.click("External text")
+      yield* p.expect(log).toHaveText("a|b")
     }).pipe(play))
 
   it.effect("a part's preventDefault: true cancels only when the part's own handler sends", () =>

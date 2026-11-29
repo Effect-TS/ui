@@ -6,6 +6,7 @@ import { Locator } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Effect, Schema } from "effect"
 import { Confirm } from "./fixtures/confirm.ts"
+import { Labels } from "./fixtures/labels.ts"
 import { Panes } from "./fixtures/panes.ts"
 import { Settings } from "./fixtures/settings.ts"
 
@@ -628,6 +629,14 @@ describe("HtmlScene", () => {
           .expect(log).toHaveText("grab|up|ck|pass|submit")
           .click("Drop")
           .expect(log).toHaveText(/\|submit\|drop\|drop up$/)
+      }))
+
+    it.effect("clicking label text clicks its control once", () =>
+      Effect.gen(function*() {
+        const scene = yield* HtmlScene.make(Labels, {})
+        scene.click("Wrapped text")
+          .click("External text")
+          .expect(log).toHaveText("a|b")
       }))
 
     it.effect("skips child-only press handlers when the parent handles click, and honors unconditional child cancellation", () =>
