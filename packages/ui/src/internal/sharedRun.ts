@@ -236,6 +236,7 @@ export const sync = (
   next: Kernel.Next | undefined,
   seq: number | undefined | void
 ): void => {
+  inst.reselect?.()
   if (inst.owning !== undefined && !refresh(inst, seq)) return
   report(inst)
   const sends = next?.sends as ReadonlyArray<Component.Send> | undefined

@@ -729,6 +729,13 @@ requires `AtomRegistry` instead of an owner above, and `optional` and
 `report` don't apply. In a `Story` or `Scene`, `.shared(Count, value)`
 gives the value. State the tree owns still belongs in a Model.
 
+For one Atom per record, `UiAtom.family(todoAtom, { name: "Todo" })` shares
+an `Atom.family`, and each reader picks its member with
+`reads: { todo: { owner: Todos, select: (model, props) => props.id } }`.
+When `select` returns another id, the reader moves to that member before it
+renders. It keeps its Model and gets no `onChange`. `Todos.set(id, value)`
+and `Todos.refresh(id)` write one member.
+
 The Atom stays mounted while a reader is, so give shared state
 `Atom.keepAlive` or an idle TTL. `NativeApp.register` builds the app Layer
 once per surface, so `AtomRegistry.layer` there gives each surface its own

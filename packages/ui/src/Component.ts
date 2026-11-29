@@ -515,6 +515,18 @@ export declare namespace SharedKey {
       | ((reader: Kernel.Instance) => Kernel.Instance | undefined)
       | undefined
   }
+
+  /**
+   * A key with members, such as `UiAtom.family`'s: a `reads` entry for it
+   * needs `select`, returning an `Arg` from the reader's Model and props.
+   *
+   * @stability experimental
+   * @category models
+   * @since 0.1.0
+   */
+  export interface Selecting<in out Arg> {
+    readonly "~@effect/ui/Component/SharedKey/Arg": Types.Invariant<Arg>
+  }
 }
 
 /**
@@ -617,7 +629,8 @@ export const sharedKey: {
  * reader, such as one the owner points at with `aria-controls`. `onChange`
  * is the reader's message for a new shared value. An owner may be listed
  * under more than one name, but only one of them may have an `onChange`:
- * `define` throws otherwise.
+ * `define` throws otherwise. `select` picks the member of a key such as
+ * `UiAtom.family`'s.
  *
  * `owner: "self"` names the component being defined, which can't name
  * itself yet: an instance reads the nearest instance of its own kind above
@@ -626,7 +639,7 @@ export const sharedKey: {
  * component must share state itself. Its `update` sends to that instance
  * with `$.send("self", message)`.
  *
- * `report` and `onChange` are typed by `define`, which knows the reader's
+ * `report`, `onChange` and `select` are typed by `define`, which knows the reader's
  * Model and props and the owner's value. Here they're `unknown`.
  *
  * @stability experimental
@@ -640,6 +653,7 @@ export type SharedRead =
     readonly optional?: boolean | undefined
     readonly report?: unknown
     readonly onChange?: unknown
+    readonly select?: unknown
   }
   | {
     readonly owner: "self"
@@ -2574,7 +2588,8 @@ type ReportId = PartsHelper<never, unknown, any>["id"]
 // here. `E` is the owner when the entry is written as one, and this checks it against the owner. An entry for
 // `"self"` reads the component's own `shares`, `SV` and `Rp`, and is optional.
 type SharedEntry<E, O, Model, Props, Msg, SV, Rp> = [E] extends [Shared.Owner] ?
-  O
+  [SelectArg<O>] extends [never] ? O
+  : "This owner picks a member for each reader: read it with { owner, select }"
   : [O] extends ["self"] ? {
       readonly owner: O
       readonly optional: true
@@ -2585,19 +2600,29 @@ type SharedEntry<E, O, Model, Props, Msg, SV, Rp> = [E] extends [Shared.Owner] ?
         | undefined
       readonly onChange?: ((value: SV) => Msg) | undefined
     }
-  : {
-    readonly owner: O
-    readonly optional?:
-      | ([Shared.Of<O>] extends [Shared.Any] ? boolean
-        : "This owner is never missing: it isn't above the reader")
-      | undefined
-    readonly report?:
-      | ([Shared.Report<O>] extends [never] ?
-        "This owner collects no reports: its shares has no collects"
-        : (model: Model, props: Props, id: ReportId) => Shared.Report<O>)
-      | undefined
-    readonly onChange?: ((value: Shared.Value<O>) => Msg) | undefined
-  }
+  :
+    & {
+      readonly owner: O
+      readonly optional?:
+        | ([Shared.Of<O>] extends [Shared.Any] ? boolean
+          : "This owner is never missing: it isn't above the reader")
+        | undefined
+      readonly report?:
+        | ([Shared.Report<O>] extends [never] ?
+          "This owner collects no reports: its shares has no collects"
+          : (model: Model, props: Props, id: ReportId) => Shared.Report<O>)
+        | undefined
+      readonly onChange?: ((value: Shared.Value<O>) => Msg) | undefined
+    }
+    & ([SelectArg<O>] extends [never] ? {
+        readonly select?:
+          | "This owner has no members to pick: select is for keys such as UiAtom.family's"
+          | undefined
+      }
+      : { readonly select: (model: Model, props: Props) => SelectArg<O> })
+
+// What `select` returns for a key with members, else `never`.
+type SelectArg<O> = O extends SharedKey.Selecting<infer Arg> ? Arg : never
 
 // What `shares` reads of its own kind: `SV` once a `schema` or an annotated return fixes it. Inferred from
 // `value` alone it would be circular, so the read is an error naming the fix.
@@ -3307,6 +3332,7 @@ export interface DefineOptions<
    * component tells an owner whose `shares` has `collects`, from its Model, props and `id`.
    * `onChange` is its message when the value changes, delivered once per owner round before the next render, with the latest value.
    * One `onChange` per owner: `define` throws for an owner listed twice with one each.
+   * `select` picks the member of a key such as `UiAtom.family`'s, from the Model and props.
    * `owner: "self"` reads the nearest instance of this component above, and is `optional: true`;
    * write `shares` before `reads`, so `report` and `onChange` are typed by it.
    */

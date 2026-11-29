@@ -146,6 +146,7 @@ it.effect("a reader that fails to bind shows its fallback and leaves no subscrip
       throw new Error("boom")
     })
     const Boom = UiAtom.share(boomAtom, { name: "Boom" })
+    assert.notProperty(Boom, "set")
     const Throws = Component.define({
       name: "Throws",
       model: Schema.Null,
@@ -246,4 +247,130 @@ it.effect("a reader whose own keyed Layer changes registry reads and writes the 
         [0, 1]
       )
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
+  }))
+
+const Todo = Schema.Struct({ title: Schema.String, done: Schema.Boolean })
+const todoAtom = Atom.family((id: string) =>
+  Atom.make({ title: id, done: false }).pipe(Atom.keepAlive)
+)
+const Todos = UiAtom.family(todoAtom, { name: "Todo", schema: Todo })
+
+const TodoMessage = UiSchema.TaggedEnum({
+  Toggled: {},
+  Pinned: { id: Schema.String }
+})
+
+const renders: Record<string, number> = {}
+
+// It reads the member its Model pins, else the one its props name. `toggles` shows its Model survives a switch.
+const TodoView = Component.define({
+  name: "TodoView",
+  props: Schema.Struct({ id: Schema.String }),
+  model: Schema.Struct({
+    pinned: Schema.NullOr(Schema.String),
+    toggles: Schema.Number
+  }),
+  message: TodoMessage,
+  reads: {
+    todo: { owner: Todos, select: (model, props) => model.pinned ?? props.id }
+  }
+}).make({
+  init: () => ({ pinned: null, toggles: 0 }),
+  update: {
+    Toggled: ($) =>
+      $.set({ ...$.model, toggles: $.model.toggles + 1 }).run(
+        Todos.set($.model.pinned ?? $.props.id, {
+          ...$.reads.todo,
+          done: !$.reads.todo.done
+        })
+      ),
+    Pinned: ($, { id }) => ({ ...$.model, pinned: id })
+  },
+  view: (h, model) => {
+    renders[h.props.id] = (renders[h.props.id] ?? 0) + 1
+    const { title, done } = h.reads.todo
+    return h.el("div", [
+      h.el("button").on("click", TodoMessage.Toggled()).children(
+        `${title}:${done ? "done" : "open"}:${model.toggles};`
+      ),
+      h.el("button").on("click", TodoMessage.Pinned({ id: "d" })).children(
+        `pin ${h.props.id}`
+      )
+    ])
+  }
+})
+
+const memberListeners = (registry: AtomRegistry.AtomRegistry) =>
+  ["a", "b", "c", "d"].map((id) =>
+    registry.getNodes().get(todoAtom(id))?.listeners.size ?? 0
+  )
+
+it.effect("a reader of UiAtom.family moves to the member its props or Model pick, without remounting", () =>
+  Effect.gen(function*() {
+    const AppMessage = UiSchema.TaggedEnum({ Moved: {} })
+    const App = Component.define({
+      name: "App",
+      model: Schema.String,
+      message: AppMessage
+    }).make({
+      init: () => "a",
+      update: () => "c",
+      view: (h, id) =>
+        h.el("div", [
+          h.el("button").on("click", AppMessage.Moved()).children("move"),
+          TodoView(h, { key: "A", props: { id } }),
+          TodoView(h, { key: "B", props: { id: "b" } })
+        ])
+    })
+    const registry = AtomRegistry.make()
+    yield* Effect.gen(function*() {
+      const root = yield* TestHost.mount(App, {})
+      const click = (text: string) =>
+        Locator.fire(root.get(Locator.text(text)), "click")
+      assert.deepStrictEqual(memberListeners(registry), [1, 1, 0, 0])
+      const rendersB = renders.b
+
+      // The parent passes another id.
+      click("move")
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "movec:open:0;pin cb:open:0;pin b")
+      assert.deepStrictEqual(memberListeners(registry), [0, 1, 1, 0])
+      assert.strictEqual(renders.b, rendersB)
+      click("c:open:0;")
+      click("b:open:0;")
+      yield* TestHost.settle
+
+      // One of its own messages pins another id in its Model.
+      click("pin c")
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "moved:open:1;pin cb:done:1;pin b")
+      assert.deepStrictEqual(memberListeners(registry), [0, 1, 0, 1])
+      click("d:open:1;")
+      yield* TestHost.settle
+      // A's writes followed its member and left `a` alone.
+      assert.deepStrictEqual(
+        ["a", "b", "c", "d"].map((id) => registry.get(todoAtom(id)).done),
+        [false, true, true, true]
+      )
+
+      const log = root.log()
+      assert.strictEqual(
+        log.filter((entry) =>
+          entry._tag === "Mounted" && entry.path === "/App/TodoView[A]"
+        ).length,
+        1
+      )
+      for (const entries of [log, log.map(MessageLog.makeEncoder().encode)]) {
+        const replay = Story.fromLog(TodoView, entries, {
+          path: "/App/TodoView[A]"
+        })
+        assert.isUndefined(replay.divergence)
+        assert.deepStrictEqual(replay.model, { pinned: "d", toggles: 2 })
+      }
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(TestHost.layer()),
+      Effect.provide(Layer.succeed(AtomRegistry.AtomRegistry, registry))
+    )
+    assert.deepStrictEqual(memberListeners(registry), [0, 0, 0, 0])
   }))

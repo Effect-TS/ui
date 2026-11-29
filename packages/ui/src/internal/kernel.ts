@@ -320,6 +320,8 @@ export class Instance {
     | Array<(waits: Array<Fiber.Fiber<unknown, unknown>>) => void>
     | undefined
   declare look: ((owner: any, optional?: boolean) => unknown) | undefined
+  // Rebinds a reader whose `select` picks another member, before it renders.
+  declare reselect: (() => void) | undefined
   declare owning: unknown
   declare reading: unknown
   declare kept:

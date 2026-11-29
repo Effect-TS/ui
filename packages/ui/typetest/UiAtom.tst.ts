@@ -29,7 +29,7 @@ describe("UiAtom.share", () => {
     expect(Doubled).type.not.toHaveProperty("set")
   })
 
-  it("rejects optional and report, since the owner is never missing and collects nothing", () => {
+  it("rejects optional, report and select, since the owner is never missing and collects nothing", () => {
     expect(Component.define).type.toBeCallableWith({
       name: "Reader",
       model: Schema.Null,
@@ -47,6 +47,56 @@ describe("UiAtom.share", () => {
       model: Schema.Null,
       message: Message,
       reads: { count: { owner: Count, report: () => 1 } }
+    })
+    expect(Component.define).type.not.toBeCallableWith({
+      name: "Reader",
+      model: Schema.Null,
+      message: Message,
+      reads: { count: { owner: Count, select: () => "x" } }
+    })
+  })
+})
+
+const todoAtom = Atom.family((id: string) =>
+  Atom.make({ title: id, done: false })
+)
+const Todos = UiAtom.family(todoAtom, { name: "Todo" })
+const Props = Schema.Struct({ id: Schema.String })
+
+describe("UiAtom.family", () => {
+  it("needs select, typed from the reader's Model and props, which returns the family's argument", () => {
+    Component.define({
+      name: "Reader",
+      props: Props,
+      model: Schema.Number,
+      message: Message,
+      reads: { todo: { owner: Todos, select: (_model, props) => props.id } }
+    }).make({
+      init: () => 0,
+      update: ($) =>
+        $.run(Todos.set($.props.id, { ...$.reads.todo, done: true })),
+      view: (h) => h.el("p", h.reads.todo.title)
+    })
+    expect(Component.define).type.not.toBeCallableWith({
+      name: "Reader",
+      props: Props,
+      model: Schema.Number,
+      message: Message,
+      reads: { todo: { owner: Todos, select: (model: number) => model } }
+    })
+    expect(Component.define).type.not.toBeCallableWith({
+      name: "Reader",
+      props: Props,
+      model: Schema.Number,
+      message: Message,
+      reads: { todo: { owner: Todos } }
+    })
+    expect(Component.define).type.not.toBeCallableWith({
+      name: "Reader",
+      props: Props,
+      model: Schema.Number,
+      message: Message,
+      reads: { todo: Todos }
     })
   })
 })
