@@ -241,13 +241,11 @@ describe("scroll keyboardShouldPersistTaps", { concurrent: false }, () => {
     const t = await setup("ios")
     t.focus()
     t.emit("keyboardDidShow", shown)
-    // Dismissed interactively: the frame moves off the screen.
     t.emit("keyboardDidChangeFrame", {
       endCoordinates: { screenY: 844, height: 300 }
     })
     await t.tap(t.row)
     assert.deepStrictEqual([t.presses(), t.blurs()], [1, 0])
-    // Dragged back up instead: the frame returns on screen.
     t.emit("keyboardWillChangeFrame", shown)
     await t.tap(t.row)
     assert.deepStrictEqual([t.presses(), t.blurs()], [1, 1])

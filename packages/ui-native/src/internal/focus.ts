@@ -29,9 +29,7 @@ export const blurFocused = (): void => {
 }
 
 /**
- * Whether a keyboard frame is off the screen. iOS reports a keyboard
- * dismissed interactively, or moved off the screen, as a frame change
- * rather than a hide.
+ * iOS can report dismissal as a frame change without a hide event.
  *
  * @internal
  */
@@ -61,7 +59,7 @@ export const trackKeyboard = (device: Device): void => {
     const moved = event.endsWith("Frame")
     observe(device, "KeyboardObserver", event, (e) => {
       const frame = e?.endCoordinates
-      // A shown keyboard of height 0 is detached, so it stays shown.
+      // A zero-height show event still counts as shown.
       focus.keyboard = shown
         ? frame?.height ?? 0
         : moved && !offScreen(device, frame)
