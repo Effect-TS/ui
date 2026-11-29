@@ -304,12 +304,10 @@ const make = (
       }
       focusOn(element)
     }
-    /** The followed link and the navigation its click started, until a navigation settles. */
     let followed: { readonly link: Element; readonly seq: number } | undefined
     const resetFocus = (link: Element | undefined) => {
       const body = document.body
-      // Focus is deliberate anywhere but on the link whose click started this navigation. The link's
-      // own root is asked, as the document only sees the host of a shadow root.
+      // The document reports a shadow host, not the focused link inside it.
       if (
         document.activeElement !== null && document.activeElement !== body &&
         (link === undefined ||
@@ -526,8 +524,8 @@ const make = (
       flushHistory()
       const seq = router.location().seq
       follow(event, hrefOf(anchor))
-      // A click that stays on the page or is blocked starts no navigation, and leaves a pending one's link.
       const next = router.location().seq
+      // A click that starts no navigation must not replace a pending navigation's link.
       if (next !== seq) followed = { link: anchor, seq: next }
     }
 
