@@ -1,6 +1,7 @@
 import * as Linking from "@effect/ui-native/kit/Linking"
 import * as Native from "@effect/ui-native/Native"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Stream from "effect/Stream"
 import { assert, describe, it } from "vitest"
@@ -29,7 +30,10 @@ describe("Linking", () => {
     assert.isTrue(
       await FakeDevice.run(androidDevice, Linking.canOpenURL("https://b.test"))
     )
-    assert.isUndefined(await FakeDevice.run(androidDevice, Linking.initialURL))
+    assert.deepStrictEqual(
+      await FakeDevice.run(androidDevice, Linking.initialURL),
+      Option.none()
+    )
     const extras = [{ key: "k", value: 1 }]
     await FakeDevice.run(
       androidDevice,
