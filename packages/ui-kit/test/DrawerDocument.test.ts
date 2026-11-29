@@ -548,7 +548,7 @@ describe("Drawer in a document", { concurrent: false }, () => {
       )
     }))
 
-  it.effect("registers the per-frame swipe variables as non-inheriting, so a swipe restyles no descendants", () =>
+  it.effect("registers the per-frame swipe variables as non-inheriting", () =>
     Effect.gen(function*() {
       const app = yield* inIframe
       const registered: Array<string> = []

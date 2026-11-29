@@ -323,11 +323,9 @@ export const followPointer = (
   }
 }
 
-// Keyed by document: an iframe keeps its window across navigation, but not
-// its registrations.
+// An iframe keeps its WindowProxy across navigation, but not its registrations.
 const registeredProperties = new WeakMap<Document, Set<string>>()
 
-// Registers each property once per document, where `CSS.registerProperty` exists.
 export const registerProperties = (
   view: Window | null,
   names: ReadonlyArray<string>,
