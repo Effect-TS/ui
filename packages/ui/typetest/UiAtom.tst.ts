@@ -29,7 +29,7 @@ describe("UiAtom.share", () => {
     expect(Doubled).type.not.toHaveProperty("set")
   })
 
-  it("rejects optional and report, since the owner is never missing and collects nothing", () => {
+  it("rejects optional, report and select, since the owner is never missing and collects nothing", () => {
     expect(Component.define).type.toBeCallableWith({
       name: "Reader",
       model: Schema.Null,
@@ -47,6 +47,12 @@ describe("UiAtom.share", () => {
       model: Schema.Null,
       message: Message,
       reads: { count: { owner: Count, report: () => 1 } }
+    })
+    expect(Component.define).type.not.toBeCallableWith({
+      name: "Reader",
+      model: Schema.Null,
+      message: Message,
+      reads: { count: { owner: Count, select: () => "x" } }
     })
   })
 })

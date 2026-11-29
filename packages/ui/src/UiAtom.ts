@@ -40,7 +40,7 @@
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import type * as Atom from "effect/reactivity/Atom"
+import * as Atom from "effect/reactivity/Atom"
 import * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import * as Schema from "effect/Schema"
 import * as Command from "./Command.ts"
@@ -153,12 +153,6 @@ export const share: {
   }
 ): any => {
   const name = options.name
-  // `schema` encodes what the Atom reads, which it may not take, so the args are structural.
-  const SetAtom = write(
-    name + ".set",
-    { value: Schema.Any },
-    (registry, { value }) => registry.set(atom as Atom.Writable<any>, value)
-  )
   const Refresh = write(
     name + ".refresh",
     {},
@@ -166,8 +160,16 @@ export const share: {
   )
   const key = keyFor(name, options.schema, () => atom)
   key.atom = atom
-  key.set = (value: unknown) => SetAtom.make({ value })
   key.refresh = () => Refresh.make()
+  if (Atom.isWritable(atom)) {
+    // `schema` encodes what the Atom reads, which it may not take, so the args are structural.
+    const SetAtom = write(
+      name + ".set",
+      { value: Schema.Any },
+      (registry, { value }) => registry.set(atom, value)
+    )
+    key.set = (value: unknown) => SetAtom.make({ value })
+  }
   return key
 }
 
@@ -411,7 +413,15 @@ const keyFor = (
       while (env.ctx === undefined) {
         if (env.cause === undefined && !pending) {
           pending = true
-          env.waiting.push(() => sharedRun.rebind(reader))
+          // One wakeup per reader and Layer: it rebinds to whatever the reader selects by then.
+          if (waitingOn.get(reader) !== env) {
+            const at = env
+            waitingOn.set(reader, at)
+            at.waiting.push(() => {
+              if (waitingOn.get(reader) === at) waitingOn.delete(reader)
+              sharedRun.rebind(reader)
+            })
+          }
         }
         env = env.parent!
       }
@@ -493,6 +503,9 @@ const failed = (reader: Kernel.Instance, error: unknown): undefined => {
 
 // Readers already rebinding on their own keyed Layer's swap.
 const swapping = new WeakSet<Kernel.Instance>()
+
+// The building Layer each reader waits on to rebind.
+const waitingOn = new WeakMap<Kernel.Instance, Kernel.Env>()
 
 class Readers extends Set<Kernel.Instance> {
   readonly close: () => void

@@ -2615,7 +2615,11 @@ type SharedEntry<E, O, Model, Props, Msg, SV, Rp> = [E] extends [Shared.Owner] ?
         | undefined
       readonly onChange?: ((value: Shared.Value<O>) => Msg) | undefined
     }
-    & ([SelectArg<O>] extends [never] ? {}
+    & ([SelectArg<O>] extends [never] ? {
+        readonly select?:
+          | "This owner has no members to pick: select is for keys such as UiAtom.family's"
+          | undefined
+      }
       : { readonly select: (model: Model, props: Props) => SelectArg<O> })
 
 // What a selecting key's `select` returns, or `never` for an owner that has no members to pick.
