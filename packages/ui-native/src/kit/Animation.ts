@@ -535,7 +535,10 @@ export const set = (
       if (typeof value === "number" && v !== undefined) {
         ;(flat ??= [...was!])[i] = { [k]: v }
         if (targets !== undefined) {
-          items ??= [...layer.value as Transforms]
+          if (items === undefined) {
+            items = [...layer.value as Transforms]
+            targets[key] = { ...layer, value: items as Transforms }
+          }
           items[+item] = { ...items[+item], [k]: v }
         }
       }
@@ -544,9 +547,6 @@ export const set = (
     if (flat !== undefined) n.host.set(n, "transform", flat)
     n.host.commit()
     if (targets === undefined) return
-    if (items !== undefined) {
-      targets.transform = { ...shown.transform!, value: items as Transforms }
-    }
     plain.set(n, targets)
     n.host.fire(n, "animationEnd", {})
     return
@@ -849,10 +849,12 @@ const setSpec = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
   let moved = false
   for (const key in spec) {
     const layer = spec[key]!
-    const was = last?.[key]?.value ?? layer.from ?? layer.value
+    const prev = last?.[key]?.value
     // An expression is a new target even where it has the same value.
-    const same = JSON.stringify(layer.value) === JSON.stringify(was)
-    if (last?.[key] !== undefined && same) continue
+    if (
+      prev !== undefined && JSON.stringify(layer.value) === JSON.stringify(prev)
+    ) continue
+    const was = prev ?? layer.from ?? layer.value
     const shown = resolve(layer.value, true)
     if (JSON.stringify(shown) !== JSON.stringify(resolve(was, true))) {
       moved = true
