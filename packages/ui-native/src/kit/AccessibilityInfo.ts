@@ -145,14 +145,16 @@ export const onChange = <Msg>(
     (d, listener) => {
       // A change that arrives first is newer than the answer.
       let changed = false
-      const off = listen(setting)(d, (enabled) => {
-        changed = true
-        listener(enabled)
-      })
-      read(d, setting, (enabled) => {
-        if (!changed) listener(enabled)
-      })
-      return off
+      return {
+        close: listen(setting)(d, (enabled) => {
+          changed = true
+          listener(enabled)
+        }),
+        start: () =>
+          read(d, setting, (enabled) => {
+            if (!changed) listener(enabled)
+          })
+      }
     }
   )
 
