@@ -243,10 +243,7 @@ export interface Host<Node> {
   setProp(node: Node, name: string, value: unknown): void
   insertBefore(parent: Node, node: Node, ref: Node | undefined): void
   remove(node: Node): void
-  /**
-   * The node's parent, as `insertBefore` and `remove` left it: a removed
-   * node has none. `instanceAt` walks a node's ancestors with it.
-   */
+  /** The node's parent, or `undefined` once it's removed. `instanceAt` relies on this. */
   parentOf(node: Node): Node | undefined
   nextOf(node: Node): Node | undefined
   setEvents(
@@ -759,26 +756,22 @@ export interface Instance {
 }
 
 /**
- * Returns the instance of `root` that owns a host node, such as one a native
- * inspector hit-tested, or `undefined` if none does. Together with
- * `root.session`, its `instance` finds the instance's `MessageLog` entries.
+ * Returns the instance of `root` that owns a host node, or `undefined`.
+ * With `root.session`, its `instance` finds the instance's `MessageLog`
+ * entries.
  *
  * **Details**
  *
  * Slot content belongs to the instance that passed it. An element with a
  * headless component's part belongs to that component, or the outermost owner
  * when parts are composed. Other rendered nodes belong to the instance whose
- * view wrote them. A node the renderer didn't create, such as a host's own
- * subview, belongs to the owner of its nearest rendered ancestor, found with
- * the host's `parentOf`.
+ * view wrote them. A node the renderer didn't create belongs to the owner of
+ * its nearest rendered ancestor, found with `Host.parentOf`.
  *
  * Returns `undefined` for the container, nodes outside it, nodes of a nested
  * root, nodes of parked `keepAlive` children, removed nodes, and every node
- * once the root has closed. It also returns `undefined` when no
- * `MessageLog` is provided, since instances are then unnumbered.
- *
- * It walks the root's render records when called, and adds no work to
- * rendering.
+ * once the root has closed. Without a `MessageLog`, instances are
+ * unnumbered, so it always returns `undefined`.
  *
  * @stability experimental
  * @category inspection

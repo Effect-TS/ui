@@ -9,10 +9,8 @@ import type * as Kernel from "./kernel.ts"
 import type * as runtime from "./runtime.ts"
 
 /**
- * The containers of the roots mounted in one host's node space, each with its
- * number of live mounts, so a lookup leaves a nested root's nodes to that
- * root. Node handles are only compared within a space: another host's may
- * collide.
+ * Live mount counts by container within one host's node space, so a lookup
+ * leaves a nested root's nodes to that root.
  *
  * @internal
  */
@@ -23,7 +21,7 @@ export const dom: Mounts = new Map()
 
 const spaces = new WeakMap<object, Mounts>()
 
-/** The node space keyed by `host`. @internal */
+/** @internal */
 export const mountsOf = (host: object): Mounts => {
   let mounts = spaces.get(host)
   if (mounts === undefined) spaces.set(host, mounts = new Map())
@@ -38,10 +36,9 @@ export const count = (mounts: Mounts, container: unknown, by: 1 | -1) => {
 }
 
 /**
- * Returns a lookup of the instance that owns a node of `root`. Lookups made
- * with one function share an index of each sibling list, so make one per
- * batch. Ancestry comes from the host's `parentOf`; `exclude` rejects nodes
- * that mustn't fall back to a rendered ancestor's owner.
+ * Returns a lookup of the instance of `root` that owns a node. Calls share
+ * an index of each sibling list. `exclude` rejects nodes that mustn't fall
+ * back to a rendered ancestor's owner.
  *
  * @internal
  */
