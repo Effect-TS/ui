@@ -1,4 +1,4 @@
-import { Route } from "@effect/ui"
+import { Route, Router } from "@effect/ui"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Option, Schema } from "effect"
 
@@ -347,6 +347,25 @@ describe("Route", () => {
     assert.isUndefined(parse(people, "/"))
     assert.isUndefined((people as any).Home)
     assert.isTrue(routes.isAnyOf(["NewPerson", "Person"])(routes.NewPerson()))
+  })
+
+  it.effect("links and navigates from a route's constructor", () => {
+    const routes = makeRoutes()
+    routes.setBase("/en")
+    const history = Router.memoryHistory("/en")
+    const search = routes.subset(["Search"])
+    return Effect.gen(function*() {
+      assert.strictEqual(
+        search.Search.href({ search: { q: "a" } }),
+        "/en/search?q=a"
+      )
+      assert.strictEqual(
+        yield* routes.Person.push({ params: { id: 1 } }).effect,
+        "navigated"
+      )
+      yield* search.Search.replace({ search: { q: "a" } }).effect
+      assert.deepStrictEqual(history.entries(), ["/en", "/en/search?q=a"])
+    }).pipe(Effect.provide(Router.make({ routes, history })))
   })
 
   it("is a Schema of its route values", () => {

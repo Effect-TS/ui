@@ -4,7 +4,7 @@ import type { Html } from "@effect/ui/html"
 import { type Array, Option } from "effect"
 import { AppRoute } from "../../routes.ts"
 
-const filesIndexUrl = AppRoute.print(AppRoute.FilesIndex())
+const filesIndexUrl = AppRoute.FilesIndex.href()
 
 export const FilesPage = <M>(
   h: Html.H<M>,

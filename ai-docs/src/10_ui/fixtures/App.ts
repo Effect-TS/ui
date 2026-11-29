@@ -7,11 +7,10 @@ import { SearchPage } from "./pages/search/SearchPage.ts"
 import { AppRoute } from "./routes.ts"
 
 // The union has a constructor per route, keyed by its tag. A route without
-// fields that need a value takes no argument.
-const indexRoute = AppRoute.Index()
-// The constructor fills in the search defaults, and `print` leaves them out,
-// so this prints as `/search`.
-const searchRoute = AppRoute.Search()
+// fields that need a value takes no argument. The constructor's `href` takes
+// the same argument and prints the route. It fills in the search defaults,
+// and printing leaves them out, so this is `/search`.
+const searchUrl = AppRoute.Search.href()
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -39,7 +38,7 @@ export const App = Html.component({
       // and with no no-op variant in `AppMessage`. It also hides a
       // navigation a guard blocked, which this one has no use for.
       ClickedBackToNotes: () =>
-        $.run(Router.push(AppRoute, indexRoute).pipe(Command.asNoop))
+        $.run(AppRoute.Index.push().pipe(Command.asNoop))
     }),
   subscriptions: ({ model }) => [
     Router.subscription(
@@ -58,8 +57,8 @@ export const App = Html.component({
   view: (h, { route }) =>
     h.div(
       h.header(
-        h.a.attr("href", AppRoute.print(indexRoute)).children("Notes"),
-        h.a.attr("href", AppRoute.print(searchRoute)).children("Search")
+        h.a.attr("href", AppRoute.Index.href()).children("Notes"),
+        h.a.attr("href", searchUrl).children("Search")
       ),
       h.main(
         // `match` is exhaustive. Key each page by its path with `printPath`,

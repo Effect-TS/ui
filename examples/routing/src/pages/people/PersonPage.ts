@@ -3,7 +3,7 @@ import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
 import { AppRoute } from "../../routes.ts"
 
-const peopleUrl = AppRoute.print(AppRoute.People())
+const peopleUrl = AppRoute.People.href()
 
 const Detail = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div.children(

@@ -3,7 +3,7 @@ import type { Html } from "@effect/ui/html"
 import { AppRoute } from "../routes.ts"
 
 export const filesUrl = (path: ReadonlyArray<string>) =>
-  AppRoute.print(AppRoute.Files({ params: { "*": path.join("/") } }))
+  AppRoute.Files.href({ params: { "*": path.join("/") } })
 
 const entryCountLabel = (count: number): string =>
   count === 1 ? "1 item" : `${count} items`

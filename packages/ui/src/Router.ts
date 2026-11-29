@@ -337,7 +337,9 @@ export class Replace extends Command.Service<Replace>()(
  * it, it sends no message. It returns `"blocked"` without navigating while a
  * `Router.blocked` Subscription holds a block. Map the outcome to a message
  * with `Command.map`, or end it with no message with `Command.asNoop`, which
- * also hides a `"blocked"` outcome. The component requires `Push`.
+ * also hides a `"blocked"` outcome. The component requires `Push`. For a
+ * route whose tag is known, its constructor's `push` is shorter:
+ * `AppRoute.Person.push({ params: { id: 1 } })`.
  *
  * @stability experimental
  * @category commands
@@ -357,7 +359,8 @@ export const push = <U extends Routes>(
  * replace that stays on the page, with the same tag and pathname, settles
  * quietly: it isn't announced and leaves focus and scroll alone. A search
  * that a page writes as the user types is better written with `patchSearch`.
- * The component requires `Replace`.
+ * The component requires `Replace`. For a route whose tag is known, its
+ * constructor's `replace` is shorter.
  *
  * @stability experimental
  * @category commands

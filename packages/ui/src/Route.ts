@@ -65,7 +65,7 @@
  * )
  *
  * Option.getOrThrow(AppRoute.parse("/people/1?tab=posts")).search // => { tab: "posts" }
- * AppRoute.print(AppRoute.Person({ params: { id: 2 } })) // => "/people/2"
+ * AppRoute.Person.href({ params: { id: 2 } }) // => "/people/2"
  * Option.getOrThrow(AppRoute.parse("/old/3")).params // => { id: 3 }
  * Option.getOrThrow(AppRoute.parse("/nope"))._tag // => "NotFound"
  * ```
@@ -83,6 +83,7 @@ import {
   decodeSearchComponent,
   encodeSearchComponent
 } from "./internal/url.ts"
+import * as Router from "./Router.ts"
 
 /**
  * Marks a route definition.
@@ -317,6 +318,21 @@ export declare namespace Union {
   /**
    * One constructor per route, keyed by tag.
    *
+   * @stability experimental
+   * @category models
+   * @since 0.1.0
+   */
+  export type Constructors<Routes extends Record<string, Any>> = {
+    readonly [K in keyof Routes & string]: Constructor<
+      WithoutTag<Cases<Routes>[K]["~type.make.in"]>,
+      Cases<Routes>[K]["Type"]
+    >
+  }
+
+  /**
+   * A route's constructor, with `push`, `replace` and `href`, which take the
+   * same argument.
+   *
    * **Details**
    *
    * A constructor takes what `make` takes, without `_tag`: `{ params, search }`.
@@ -324,14 +340,48 @@ export declare namespace Union {
    * It fills in `params`, `search` and decoding defaults, and validates, as
    * `make` does.
    *
+   * **Example** (Linking and navigating to a route)
+   *
+   * ```ts import.meta.vitest
+   * import { Command, Route } from "@effect/ui"
+   * import { Schema } from "effect"
+   *
+   * const AppRoute = Route.union({
+   *   Home: Route.make("/"),
+   *   Person: Route.make("/people/:id", { params: { id: Schema.Number } })
+   * })
+   *
+   * AppRoute.Person.href({ params: { id: 1 } }) // => "/people/1"
+   * AppRoute.Home.push().pipe(Command.asNoop)
+   * ```
+   *
    * @stability experimental
    * @category models
    * @since 0.1.0
    */
-  export type Constructors<Routes extends Record<string, Any>> = {
-    readonly [K in keyof Routes & string]: (
-      ...args: Command.MakeArgs<WithoutTag<Cases<Routes>[K]["~type.make.in"]>>
-    ) => Cases<Routes>[K]["Type"]
+  export interface Constructor<In, A> {
+    (...args: Command.MakeArgs<In>): A
+    /**
+     * Pushes a history entry for the route, as `Router.push` does. The
+     * component requires `Router.Push`.
+     */
+    readonly push: (
+      ...args: Command.MakeArgs<In>
+    ) => Command.Issued<Router.Outcome, Router.Push, Router.Outcome, "Effect">
+    /**
+     * Replaces the current history entry with the route, as `Router.replace`
+     * does. The component requires `Router.Replace`.
+     */
+    readonly replace: (
+      ...args: Command.MakeArgs<In>
+    ) => Command.Issued<
+      Router.Outcome,
+      Router.Replace,
+      Router.Outcome,
+      "Effect"
+    >
+    /** Prints the route as an absolute URL path under the base, as `print` does. */
+    readonly href: (...args: Command.MakeArgs<In>) => string
   }
 
   /**
@@ -933,7 +983,13 @@ const build = (
       throw new Error(`Route tag "${tag}" is reserved`)
     }
     const make = union.cases[tag]!.make
-    result[tag] = (args?: object) => make((args ?? {}) as any)
+    const constructor = (args?: object) => make((args ?? {}) as any)
+    result[tag] = Object.assign(constructor, {
+      push: (args?: object) => Router.Push.make({ route: constructor(args) }),
+      replace: (args?: object) =>
+        Router.Replace.make({ route: constructor(args) }),
+      href: (args?: object) => result.print(constructor(args))
+    })
   }
   return result
 }
@@ -950,7 +1006,9 @@ const build = (
  * `AppRoute.Person({ params: { id: 1 } })`. A constructor is `make` with the
  * tag filled in, and `make` stays for a tag held in a variable. Both fill in
  * `params` and `search` when no field needs a value, and a field's decoding
- * default when it's left out.
+ * default when it's left out. Each constructor also has `href`, `push` and
+ * `replace`, which take the same argument: `AppRoute.Person.href({ params:
+ * { id: 1 } })` prints a link and `AppRoute.Home.push()` navigates.
  *
  * Declare a catch-all `"/*"` route, conventionally `NotFound`, whose tag is
  * `catchAll`: it ranks last, and a required search field that fails to

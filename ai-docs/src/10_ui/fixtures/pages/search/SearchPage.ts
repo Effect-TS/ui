@@ -12,8 +12,7 @@ import { AppRoute } from "../../routes.ts"
 // `patchSearch`.
 const SearchRoute = AppRoute.subset(["Search"])
 
-const noteUrl = (id: string) =>
-  AppRoute.print(AppRoute.Note({ params: { id } }))
+const noteUrl = (id: string) => AppRoute.Note.href({ params: { id } })
 
 export const SearchPageMessage = UiSchema.TaggedEnum({
   UpdatedSearch: { text: Schema.String },

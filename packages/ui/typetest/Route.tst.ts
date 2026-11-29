@@ -94,6 +94,16 @@ describe("Route", () => {
     expect(AppRoute.subset(["Home"])).type.not.toHaveProperty("Person")
   })
 
+  it("gives each constructor push, replace and href, which take its argument", () => {
+    expect(AppRoute.Person.push).type.not.toBeCallableWith()
+    expect(AppRoute.Person.replace).type.not.toBeCallableWith({
+      params: { id: "1" }
+    })
+    expect(AppRoute.Person.href).type.toBeCallableWith({ params: { id: 1 } })
+    expect(Search.Search.replace).type.toBeCallableWith()
+    expect(AppRoute.Home.href()).type.toBe<string>()
+  })
+
   it("rejects reserved tags", () => {
     expect(Route.union).type.not.toBeCallableWith({ parse: Route.make("/") })
     expect(Route.union).type.not.toBeCallableWith({ Type: Route.make("/") })
@@ -133,9 +143,7 @@ describe("Router", () => {
       update: ($, message) =>
         message._tag === "Go"
           ? $.run(
-            Router.push(AppRoute, AppRoute.Home()).pipe(
-              Command.map(() => Message.Done())
-            )
+            AppRoute.Home.push().pipe(Command.map(() => Message.Done()))
           )
           : $.model,
       subscriptions: () => [Router.subscription(AppRoute, AppRoute.Home(), () =>

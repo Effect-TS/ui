@@ -63,7 +63,7 @@ export const LoggedIn = LoggedInDef.make({
           NotFound: (route) =>
             NotFound(h, {
               path: route.params["*"],
-              backHref: AppRoute.print(LoggedInRoute.Dashboard()),
+              backHref: LoggedInRoute.Dashboard.href(),
               backText: "Go to Dashboard"
             })
         })

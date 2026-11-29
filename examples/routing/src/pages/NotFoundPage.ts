@@ -9,7 +9,7 @@ export const NotFoundPage = <M>(h: Html.H<M>, path: string) =>
     h.p.class("text-lg text-gray-600 mb-4").children(
       `The path "${path}" was not found.`
     ),
-    h.a.attr("href", AppRoute.print(AppRoute.Home())).class(
+    h.a.attr("href", AppRoute.Home.href()).class(
       "text-blue-500 hover:underline"
     ).children("← Go Home")
   )

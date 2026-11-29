@@ -20,7 +20,7 @@
  * ```ts
  * import { Link } from "@effect/ui-native/kit"
  *
- * Link(h, { href: AppRoute.print(AppRoute.Person({ params: { id } })) })
+ * Link(h, { href: AppRoute.Person.href({ params: { id } }) })
  *   .style(row)
  *   .children(h.text(name))
  * ```

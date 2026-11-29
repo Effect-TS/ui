@@ -71,7 +71,7 @@
  *   subscriptions: ({ model }) => [Router.subscription(AppRoute, model, (route) => Message.ChangedRoute({ route }))],
  *   view: (h, route) =>
  *     h.div(
- *       h.a.attr("href", AppRoute.print(AppRoute.Person({ params: { id: 1 } }))).children("Ada"),
+ *       h.a.attr("href", AppRoute.Person.href({ params: { id: 1 } })).children("Ada"),
  *       h.h1(route._tag)
  *     )
  * })
