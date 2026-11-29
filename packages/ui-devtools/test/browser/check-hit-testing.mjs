@@ -11,6 +11,8 @@ await run("hit testing", async ({ browser, failures, url }) => {
     )
     await page.goto(url + "?position=" + position)
     await page.waitForSelector("body[data-ready]", { state: "attached" })
+    // Host styles for embedded media must not enlarge the inspector's hit area.
+    await page.addStyleTag({ content: "iframe { min-height: 60vh; }" })
     const frame = page.frameLocator("iframe[data-effect-ui-devtools]")
     const launcher = frame.getByRole("button", {
       name: "Open the Effect UI inspector"
@@ -24,6 +26,11 @@ await run("hit testing", async ({ browser, failures, url }) => {
     await page.waitForTimeout(100)
     const box = await shape.boundingBox()
     const name = position + (open ? " panel" : " launcher")
+    const host = await page.locator("iframe[data-effect-ui-devtools]").boundingBox()
+    const content = await frame.locator(open ? ".panel" : ".launch").boundingBox()
+    if (Math.abs(host.height - content.height) > 1) {
+      failures.push(name + ": frame taller than its visible content")
+    }
     const clicks = () => page.evaluate(() => globalThis.counts.clicks)
     const r = Math.min(8, box.height / 2)
     const outside = [
