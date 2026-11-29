@@ -1,8 +1,8 @@
 /**
- * A headless file drop zone and picker trigger with shared `accept` and
- * `multiple` filtering, drag-over state, and `Picked` / `Rejected` events.
- * Values stay controlled by the consumer: keep plain facts (names, sizes) in
- * your Model and pass `File` values to Commands.
+ * A headless file drop zone and picker trigger with shared `accept`,
+ * `multiple` and `maxSize` filtering, drag-over state, and `Picked` /
+ * `Rejected` events. Values stay controlled by the consumer: keep plain facts
+ * (names, sizes) in your Model and pass `File` values to Commands.
  *
  * **Anatomy**
  *
@@ -36,12 +36,11 @@
  *
  * 1. Empty batches (dismissed or blocked pickers, empty drops) emit nothing.
  * 2. When `multiple` is not `true` and more than one file arrives, the whole
- *    raw batch emits `Rejected` with `reason: "too-many-files"` before type
- *    filtering, and no `Picked`.
- * 3. Otherwise files are split by `accept`: matching files emit `Picked`, and
- *    non-matching files emit `Rejected` with `reason: "invalid-type"`. On a
- *    mixed batch, `Picked` emits first so clearing an error on `Picked` and
- *    setting it on `Rejected` shows the rejection.
+ *    batch emits only `Rejected` with `reason: "too-many-files"`.
+ * 3. Otherwise each file is checked against `accept`, then `maxSize`. Nonempty
+ *    groups emit in order: `Picked`, `Rejected` with `reason: "invalid-type"`,
+ *    then `Rejected` with `reason: "file-too-large"`. Clearing an error on
+ *    `Picked` and setting it on `Rejected` preserves the rejection message.
  *
  * **With `Field`, `Fieldset` and `Form`**
  *
@@ -58,7 +57,7 @@
  * import { UiSchema } from "@effect/ui"
  * import { Html, HtmlServer } from "@effect/ui/html"
  * import { Field, FileDrop } from "@effect/ui-kit"
- * import { Effect, Schema } from "effect"
+ * import { ByteSize, Effect, Schema } from "effect"
  *
  * const Message = UiSchema.TaggedEnum({
  *   PickedImages: { names: Schema.Array(Schema.String) },
@@ -80,7 +79,12 @@
  *       props: { invalid: model.error !== null },
  *       view: (field) =>
  *         FileDrop(h, {
- *           props: { accept: ["image/*"], multiple: true, disabled: field.disabled },
+ *           props: {
+ *             accept: ["image/*"],
+ *             multiple: true,
+ *             maxSize: ByteSize.mebibytes(5),
+ *             disabled: field.disabled
+ *           },
  *           onEmit: {
  *             Picked: ({ files }) => Message.PickedImages({ names: files.map((file) => file.name) }),
  *             Rejected: ({ reason }) => Message.RejectedImages({ reason })
@@ -123,6 +127,8 @@ import { flag } from "./internal/attributes.ts"
  *   empty allows every file.
  * - `multiple`: allows more than one file per drop or pick (`false` by
  *   default).
+ * - `maxSize`: inclusive per-file limit as a `ByteSize`, such as
+ *   `ByteSize.mebibytes(5)`. No limit when omitted.
  * - `disabled`: disables `trigger`, sets `data-disabled`, hides
  *   `data-drag-over` and ignores drags, drops and picks. `root` keeps its drop
  *   target so the browser does not open a dropped file in the tab.
@@ -134,6 +140,7 @@ import { flag } from "./internal/attributes.ts"
 export const FileDropProps = Schema.Struct({
   accept: Schema.optional(Schema.Array(Schema.String)),
   multiple: Schema.optional(Schema.Boolean),
+  maxSize: Schema.optional(Schema.ByteSize),
   disabled: Schema.optional(Schema.Boolean)
 })
 
@@ -155,7 +162,8 @@ export type FileDropProps = typeof FileDropProps.Type
  */
 export const FileDropRejectReason = Schema.Literals([
   "too-many-files",
-  "invalid-type"
+  "invalid-type",
+  "file-too-large"
 ])
 
 /**
@@ -176,7 +184,7 @@ const FileArray = Schema.Array(FileSchema)
 
 /**
  * Events a `FileDrop` emits: `Picked` for accepted files and `Rejected` for
- * files rejected for count or type.
+ * files rejected for count, type or size.
  *
  * @stability experimental
  * @category schemas
@@ -245,16 +253,25 @@ const classify = (
     return tokens.length === 0 ||
       tokens.some((token) => matches(name, mime, token))
   }
-  const accepted = files.filter(allowed)
-  const rejected = files.filter((file) => !allowed(file))
-  return [
-    ...(accepted.length > 0
-      ? [FileDropEvents.Picked({ files: accepted })]
-      : []),
-    ...(rejected.length > 0
-      ? [FileDropEvents.Rejected({ files: rejected, reason: "invalid-type" })]
-      : [])
-  ]
+  const maxSize = props.maxSize
+  const reasons = files.map((file) =>
+    !allowed(file)
+      ? "invalid-type"
+      : maxSize !== undefined && BigInt(file.size) > maxSize
+      ? "file-too-large"
+      : undefined
+  )
+  return ([undefined, "invalid-type", "file-too-large"] as const).flatMap(
+    (reason) => {
+      const batch = files.filter((_, i) => reasons[i] === reason)
+      if (batch.length === 0) return []
+      return [
+        reason === undefined
+          ? FileDropEvents.Picked({ files: batch })
+          : FileDropEvents.Rejected({ files: batch, reason })
+      ]
+    }
+  )
 }
 
 /**

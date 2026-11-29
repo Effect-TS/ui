@@ -9,7 +9,7 @@ import {
 } from "@effect/ui/html/testing"
 import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Schema } from "effect"
+import { ByteSize, Effect, Layer, Schema } from "effect"
 
 const standIn = {
   elements: Html,
@@ -68,7 +68,7 @@ describe("FileDrop", () => {
       assert.isUndefined(scene.get(zone).attrs?.["data-drag-over"])
     }))
 
-  it.effect("classifies dropped files by multiple and accept, emitting Picked before Rejected", () =>
+  it.effect("classifies dropped files by multiple, accept and maxSize, emitting Picked before Rejected", () =>
     Effect.gen(function*() {
       const png = file("photo.png", "image/png")
       const json = file("DATA.JSON", "")
@@ -105,6 +105,21 @@ describe("FileDrop", () => {
       scene.props({ multiple: true, accept: ["*/*"] })
         .drop(zone, { files: [json, pdf] })
         .emitted({ _tag: "Picked", files: [json, pdf] })
+
+      const fits = new File(["a".repeat(100)], "fits.txt")
+      const over = new File(["a".repeat(101)], "over.txt")
+      const bigPdf = new File(["a".repeat(101)], "big.pdf")
+      scene.props({
+        multiple: true,
+        accept: [".txt"],
+        maxSize: ByteSize.bytes(100)
+      })
+        .drop(zone, { files: [over, bigPdf, fits] })
+        .emitted(
+          { _tag: "Picked", files: [fits] },
+          { _tag: "Rejected", files: [bigPdf], reason: "invalid-type" },
+          { _tag: "Rejected", files: [over], reason: "file-too-large" }
+        )
     }))
 
   it.effect("trigger opens HtmlFiles.Pick and classifies picked files through the same rules", () =>
