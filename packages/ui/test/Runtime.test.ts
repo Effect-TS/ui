@@ -3701,13 +3701,11 @@ describe("Runtime", () => {
             Effect.map(() => [opened, warnings] as const)
           )
         }
-        // Closed: retried with backoff, warned once.
-        const closed = yield* run(3)
-        assert.isAbove(closed[0], 2)
-        assert.deepStrictEqual(closed[1], [
+        // Closed: retried at 0, 200 and 600 millis, warned once.
+        assert.deepStrictEqual(yield* run(3), [3, [
           "MessageLog: lost the connection to ws://log, retrying"
-        ])
-        // Connected when the Scope closes.
+        ]])
+        // Open when the Scope closes.
         assert.deepStrictEqual(yield* run(1), [1, []])
         assert.deepStrictEqual(yield* run(undefined), [1, [
           "MessageLog: the connection to ws://log failed, not retrying"
