@@ -94,7 +94,11 @@ describe("NativeHost", () => {
   })
 
   it("presses a kept-alive child after it returns", async () => {
-    const Other = Native.component({ name: "Other", message: Schema.Never })
+    const Other = Native.component({
+      name: "Other",
+      model: Schema.Null,
+      message: Schema.Never
+    })
       .make({
         init: () => null,
         update: ($) => $.model,
@@ -106,7 +110,7 @@ describe("NativeHost", () => {
       message: Message
     }).make({
       init: () => true,
-      update: { Toggled: ($) => !$.model },
+      update: ($) => !$.model,
       view: (h, counter) =>
         h.view.children(
           h.view.on("press", Message.Toggled()).children(
