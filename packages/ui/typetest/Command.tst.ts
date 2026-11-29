@@ -335,6 +335,15 @@ describe("Command", () => {
       Command.make("Bad", { args: {} }, () => save)
       // @ts-expect-error Use Command.Service for": Db
       Command.make("Bad", { stream: true }, () => Stream.fromEffect(save))
+      // Copying the diagnostic's property onto a body doesn't satisfy it.
+      expect(Command.make).type.not.toBeCallableWith(
+        "Bad",
+        {},
+        Object.assign(() => Effect.context<string>(), {
+          "Command.make only provides framework services. Use Command.Service for":
+            "app/Db"
+        })
+      )
       // A body returning `never` still gets the other options checked.
       expect(Command.make).type.not.toBeCallableWith(
         "Bad",

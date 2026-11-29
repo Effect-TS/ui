@@ -1191,12 +1191,18 @@ export const groupKeyOf = (
 ): string | undefined =>
   group === undefined ? undefined : definition["~group"](group)?.key
 
-/** Names the services in `R` that a `make` body can't use, or is `never` when there are none. */
+declare const unsupported: unique symbol
+
+/**
+ * Names the services in `R` that a `make` body can't use, or is `never` when
+ * there are none. The private symbol keeps any value from satisfying it.
+ */
 type UnsupportedServices<R> = [Exclude<R, FrameworkService>] extends [never] ?
   never
   : {
     readonly "Command.make only provides framework services. Use Command.Service for":
       Exclude<R, FrameworkService>
+    readonly [unsupported]: never
   }
 
 /**
