@@ -43,7 +43,8 @@
  * `toastProvider.title({ element: h.strong, toast }).children(toast.title)`. `root` sets
  * the element's key to the toast's `id`, so a toast keeps its element as
  * the list changes. The viewport adds, after the consumer's children, a
- * visually hidden alert for each high-priority toast.
+ * visually hidden assertive live region that announces high-priority
+ * toasts.
  *
  * **Data attributes**
  *
@@ -84,7 +85,8 @@
  *
  * A toast closes after its `timeout`, or the provider's, 5000 ms by
  * default. `0` and `type: "loading"` turn it off. Every timer pauses
- * while the stack is expanded or the window doesn't have focus, and starts
+ * while the stack is expanded, the window doesn't have focus or the page is
+ * hidden, and starts
  * again from the full timeout when it resumes. A toast added while paused
  * waits for the resume.
  *
@@ -197,6 +199,7 @@ import {
 } from "./internal/attributes.ts"
 import { activeOf, focusVisible } from "./internal/dom.ts"
 import { keepOnTop, layered } from "./internal/topLayer.ts"
+import { finite } from "./internal/transition.ts"
 
 /**
  * The content of a toast, as a sender posts it in `RequestedAdd`.
@@ -212,8 +215,8 @@ import { keepOnTop, layered } from "./internal/topLayer.ts"
  *   consumer's styles and icons. `"loading"` never times out.
  * - `timeout`: milliseconds before the toast closes on its own, the
  *   provider's `timeout` by default. `0` keeps it until it's closed.
- * - `priority`: `"high"` announces the toast at once, as an alert, and
- *   makes the root an `alertdialog`. `"low"`, the default, waits for the
+ * - `priority`: `"high"` announces the toast at once, in an assertive
+ *   live region, and makes the root an `alertdialog`. `"low"`, the default, waits for the
  *   screen reader to be idle.
  *
  * @stability experimental
@@ -327,6 +330,7 @@ const ToastProviderMessage = UiSchema.TaggedEnum({
   BlurredViewport: {},
   FocusedWindow: {},
   BlurredWindow: {},
+  ChangedVisibility: { visible: Schema.Boolean },
   MeasuredToast: { id: Schema.String, height: Schema.Number },
   FinishedExit: { id: Schema.String },
   CompletedWaitBeforeDismissal: { id: Schema.String }
@@ -345,13 +349,15 @@ const Entry = Schema.Struct({
 type Entry = typeof Entry.Type
 
 // Newest first. `hovering`: the pointer is on the viewport. `focused`:
-// keyboard focus is in it. `windowFocused`: the window has focus. The
-// timers run only while all three allow it.
+// keyboard focus is in it. `windowFocused`: the window has focus.
+// `visible`: the page is visible. The timers run only while all four allow
+// it.
 const ToastProviderModel = Schema.Struct({
   toasts: Schema.Array(Entry),
   hovering: Schema.Boolean,
   focused: Schema.Boolean,
-  windowFocused: Schema.Boolean
+  windowFocused: Schema.Boolean,
+  visible: Schema.Boolean
 })
 
 type ToastProviderModel = typeof ToastProviderModel.Type
@@ -376,25 +382,31 @@ type Tracked = { readonly _tag: "Measured"; readonly height: number } | {
   readonly _tag: "Finished"
 }
 
-// A toast's natural height, again whenever its size or content changes.
+// A toast's natural height, again whenever its width or content changes.
 const heights = (node: HTMLElement) =>
   Stream.callback<Tracked>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         let last = -1
+        let width = -1
         // The height the toast would have without the consumer's stacking
         // styles, which may clamp it.
         const measure = () => {
           const previous = node.style.height
           node.style.height = "auto"
           const height = node.offsetHeight
+          width = node.offsetWidth
           node.style.height = previous
           if (height === last) return
           last = height
           Queue.offerUnsafe(queue, { _tag: "Measured", height })
         }
+        // Only a width change: a height-only resize is the consumer's own
+        // height transition, which writing `height: auto` would cut short.
         const resize = typeof ResizeObserver === "function"
-          ? new ResizeObserver(measure)
+          ? new ResizeObserver(() => {
+            if (node.offsetWidth !== width) measure()
+          })
           : undefined
         const mutation = new MutationObserver(measure)
         resize?.observe(node)
@@ -413,13 +425,13 @@ const heights = (node: HTMLElement) =>
     )
   )
 
-// Once the transitions the ending style starts have run. Without any, at
-// once.
+// Once the finite transitions and animations the ending style starts have
+// run. Without any, at once.
 const exited = (node: HTMLElement) =>
   Stream.fromEffect(Effect.promise(async (): Promise<Tracked> => {
     await new Promise(requestAnimationFrame)
     const animations = typeof node.getAnimations === "function"
-      ? node.getAnimations()
+      ? node.getAnimations().filter(finite)
       : []
     await Promise.allSettled(animations.map((animation) => animation.finished))
     return { _tag: "Finished" }
@@ -619,19 +631,24 @@ const TrackViewport = Mount.makeStream(
     )
 )
 
-// The window's focus, since the timers pause while it's elsewhere.
-const windowFocus = [
+// The window's focus and the page's visibility, since the timers pause
+// while the toasts can't be seen.
+const attention = [
   HtmlSubscription.onWindow("focus", ToastProviderMessage.FocusedWindow()),
-  HtmlSubscription.onWindow("blur", ToastProviderMessage.BlurredWindow())
+  HtmlSubscription.onWindow("blur", ToastProviderMessage.BlurredWindow()),
+  HtmlSubscription.onVisibility((visible) =>
+    ToastProviderMessage.ChangedVisibility({ visible })
+  )
 ]
 
 // The stack is expanded while the pointer is on it or keyboard focus is in it.
 const expandedBy = (model: ToastProviderModel): boolean =>
   model.hovering || model.focused
 
-// The timers run while the stack is collapsed and the window has focus.
+// The timers run while the stack is collapsed, the window has focus and the
+// page is visible.
 const pausedBy = (model: ToastProviderModel): boolean =>
-  expandedBy(model) || !model.windowFocused
+  expandedBy(model) || !model.windowFocused || !model.visible
 
 const timeoutOf = (toast: ToastData, props: ToastProviderProps): number =>
   toast.timeout ?? props.timeout ?? 5000
@@ -804,7 +821,8 @@ export const ToastProvider = Html.component({
     toasts: [],
     hovering: false,
     focused: false,
-    windowFocused: true
+    windowFocused: true,
+    visible: true
   }),
   update: {
     // A toast that shows is replaced in place. One that is closing is added
@@ -852,6 +870,8 @@ export const ToastProvider = Html.component({
       settle($, UiStruct.evolve($.model, { windowFocused: true })),
     BlurredWindow: ($) =>
       settle($, UiStruct.evolve($.model, { windowFocused: false })),
+    ChangedVisibility: ($, { visible }) =>
+      settle($, UiStruct.evolve($.model, { visible })),
     // The first measure ends the starting style. A closing toast keeps its
     // height at 0, so the toasts behind it move up.
     MeasuredToast: ($, { id, height }) => {
@@ -872,7 +892,7 @@ export const ToastProvider = Html.component({
         })
         : $.model
   },
-  subscriptions: () => windowFocus,
+  subscriptions: () => attention,
   parts: (p, model) => {
     const expanded = expandedBy(model)
     const stack = stackOf(model.toasts, p.props.limit ?? 3)
@@ -886,18 +906,24 @@ export const ToastProvider = Html.component({
     const empty = !model.toasts.some((toast) => toast.transition !== "ending")
     const frontmost = model.toasts[0]?.height ?? 0
     const owner = p.id("viewport")
-    // The alert copy announces high-priority text. Its toast root uses
-    // aria-live="off" to avoid a second announcement from the polite viewport.
+    // The assertive region is always there, so a high-priority toast's text
+    // is added to a live region that already exists and is announced. Its
+    // toast root uses aria-live="off" to avoid a second announcement from the
+    // polite viewport. Each copy is atomic on its own, so a second one
+    // doesn't read the first again.
     const urgent = model.toasts.filter((toast) =>
       toast.priority === "high" && toast.transition !== "ending"
     )
-    const alerts = urgent.length === 0 ? undefined : View.toNode(
-      new Html.Element<never>("div").attr("style", visuallyHidden).children(
+    const alerts = View.toNode(
+      new Html.Element<never>("div").attrs({
+        style: visuallyHidden,
+        "aria-live": "assertive"
+      }).children(
         ...urgent.map((toast) =>
-          new Html.Element<never>("div").key(toast.id).attrs({
-            role: "alert",
-            "aria-atomic": "true"
-          }).children(
+          new Html.Element<never>("div").key(toast.id).attr(
+            "aria-atomic",
+            "true"
+          ).children(
             new Html.Element<never>("div").children(toast.title ?? ""),
             new Html.Element<never>("div").children(toast.description ?? "")
           )
@@ -943,7 +969,7 @@ export const ToastProvider = Html.component({
               )
             )
             : labelled
-          return alerts === undefined ? styled : styled.children(alerts)
+          return styled.children(alerts)
         }))
 
     const rootPart = p.part("div", (b, toast: ToastItem) => {
