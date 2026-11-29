@@ -34,7 +34,12 @@ const Feed = Native.component({
   },
   view: (h, model) =>
     h.view.children(
-      h.scroll.style({ flex: 1, margin: 4, backgroundColor: "white" })
+      h.scroll.style({
+        flex: 1,
+        margin: 4,
+        backgroundColor: "white",
+        position: model.loading ? "relative" : undefined
+      })
         .prop("nestedScrollEnabled", false).children(
           model.refreshable &&
             RefreshControl(h)
@@ -81,8 +86,10 @@ describe("RefreshControl", () => {
     const tag = control().tag
     fabric.emit(control(), "topRefresh", {})
     await settle()
+    assert.strictEqual(control().props.position, "relative")
     root.send(Message.Loaded())
     await settle()
+    assert.isFalse("position" in control().props)
     fabric.emit(control(), "topRefresh", {})
     await new Promise((resolve) => setTimeout(resolve, 10))
     assert.deepStrictEqual(fabric.commands, [
