@@ -2063,8 +2063,8 @@ const watch = (
             signal
           })
         } else {
-          // A root menu opened by hover leaves focus elsewhere, so it hears
-          // Escape on the document. Its popup handles keys from inside first.
+          // A root menu opened by hover leaves focus elsewhere, so it also
+          // hears Escape on the document, after its popup's own handler.
           joinEscape(
             node,
             signal,

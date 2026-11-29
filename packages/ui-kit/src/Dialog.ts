@@ -581,9 +581,9 @@ const inDialogAbove = (
   return index === -1 || index > orderOf(stack, node)
 }
 
-// A popover outside the stack of layers, such as a toast, or one in it only
-// for Escape, such as a tooltip. A full layer, such as a `Dismissal` layer
-// drawn as a popover, leaves Escape to the stack.
+// A popover outside the stack, such as a toast, or in it for Escape only,
+// such as a tooltip. A full layer, such as a `Dismissal` popover, leaves
+// Escape to the stack.
 const inOtherLayer = (
   stack: Stack,
   node: HTMLElement,

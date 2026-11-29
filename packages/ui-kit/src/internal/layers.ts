@@ -19,7 +19,7 @@ export interface Layer {
   readonly open: () => boolean
   readonly takes: (claim: Claim) => boolean
   readonly cancelled: () => void
-  // Routes Escape only: a dialog treats focus in it as in no layer.
+  // Takes Escape only, so a dialog doesn't count focus in it as in a layer.
   readonly escapeOnly?: true
 }
 
@@ -141,8 +141,6 @@ export const join = (stack: Stack, layer: Layer, signal: AbortSignal): void => {
   })
 }
 
-// Escape for `layer` while it's the topmost that takes it, unless something
-// handled the key already or an input method is composing.
 export const listenEscape = (
   stack: Stack,
   layer: Layer,
@@ -160,8 +158,8 @@ export const listenEscape = (
   }, { signal })
 }
 
-// A popup only Escape dismisses, such as a tooltip. It takes no close
-// watcher, so it skips `join`, which keeps that code out of its bundle.
+// An Escape-only layer, such as a tooltip's. It never takes a close watcher,
+// so it skips `join` to keep that code out of the bundle.
 export const joinEscape = (
   node: HTMLElement,
   signal: AbortSignal,
