@@ -293,10 +293,9 @@ export const makeHost = (
   }
   const manualPopovers = new Set<HTMLElement>()
   const popoverModes = new WeakMap<globalThis.Node, string | null>()
-  // Without both popover methods, a popover is drawn in place: its `popover`
-  // attribute is dropped and `popoverOpen` sets a `<dialog>`'s `open`, which
-  // its `open` prop leaves alone meanwhile, or another element's `hidden`.
-  // The view's own value of that attribute comes back when it stops being one.
+  // Without both popover methods, a popover is drawn in place: `popoverOpen`
+  // drives a `<dialog>`'s `open` or another element's `hidden`. The view's own
+  // value of that attribute is kept here and restored when it stops being one.
   const inPlace = new WeakMap<globalThis.Node, string | null>()
   const shownBy = (node: globalThis.Node) => isDialog(node) ? "open" : "hidden"
   const placePopover = (element: HTMLElement, want: unknown) => {
