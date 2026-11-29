@@ -113,6 +113,21 @@ describe("Pan", { concurrent: false }, () => {
     assert.deepStrictEqual(log(), ["in", "out", "start 20", "move 20", "end 2"])
   })
 
+  it("reports no speed when the touch rests before it ends", async () => {
+    const { fabric, log, settle, text } = await setup(true)
+    fabric.emit(text, "topTouchStart", at(10, 0))
+    fabric.emit(text, "topTouchMove", at(30, 16))
+    fabric.emit(text, "topTouchMove", at(50, 32))
+    fabric.emit(text, "topTouchEnd", at(50, 532, false))
+    await settle()
+    assert.deepStrictEqual(log().slice(2), [
+      "start 20",
+      "move 20",
+      "move 40",
+      "end 0"
+    ])
+  })
+
   it("ends a touch whose element leaves, without ending another surface's", async () => {
     const a = await setup(true)
     const b = await setup(true)
