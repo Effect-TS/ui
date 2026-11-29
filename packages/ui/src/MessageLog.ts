@@ -2455,15 +2455,14 @@ export const socket = (url: string, options?: {
 
       let warned = false
       yield* connection.pipe(
-        Effect.tapError((error) =>
-          warned ? Effect.void : Effect.suspend(() => {
-            warned = true
-            return Effect.logWarning(
-              `MessageLog: lost the connection to ${url}, retrying`,
-              error
-            )
-          })
-        ),
+        Effect.tapError((error) => {
+          if (warned) return Effect.void
+          warned = true
+          return Effect.logWarning(
+            `MessageLog: lost the connection to ${url}, retrying`,
+            error
+          )
+        }),
         Effect.retry(
           Schedule.min([
             Schedule.exponential("200 millis"),

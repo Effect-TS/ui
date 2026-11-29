@@ -3667,43 +3667,40 @@ describe("Runtime", () => {
 
     it.effect("socket warns once while retrying, reports a throwing WebSocket constructor as terminal, and is quiet when its Scope closes", () =>
       Effect.gen(function*() {
-        const warnings: Array<string> = []
-        const logger = Logger.make<unknown, void>((options) => {
-          if (options.logLevel === "Warn") {
-            warnings.push(
-              String((options.message as ReadonlyArray<unknown>)[0])
-            )
-          }
-        })
-        let opened = 0
         // `undefined` makes the WebSocket constructor throw.
-        const run = Effect.fnUntraced(
-          function*(readyState: number | undefined) {
-            opened = 0
-            warnings.length = 0
-            yield* Layer.build(
-              MessageLog.socket("ws://log").pipe(Layer.provide(
-                Layer.succeed(Socket.WebSocketConstructor, () => {
-                  opened++
-                  if (readyState === undefined) {
-                    throw new TypeError("WebSocket is not available")
-                  }
-                  return {
-                    readyState,
-                    addEventListener: () => {},
-                    removeEventListener: () => {},
-                    close: () => {},
-                    send: () => {}
-                  }
-                })
-              ))
-            )
-            yield* TestClock.adjust("1 second")
-          },
-          Effect.scoped,
-          Effect.provide(Logger.layer([logger])),
-          Effect.map(() => [opened, [...warnings]] as const)
-        )
+        const run = (readyState: number | undefined) => {
+          const warnings: Array<string> = []
+          let opened = 0
+          const logger = Logger.make<unknown, void>((options) => {
+            if (options.logLevel === "Warn") {
+              warnings.push(
+                String((options.message as ReadonlyArray<unknown>)[0])
+              )
+            }
+          })
+          return Layer.build(
+            MessageLog.socket("ws://log").pipe(Layer.provide(
+              Layer.succeed(Socket.WebSocketConstructor, () => {
+                opened++
+                if (readyState === undefined) {
+                  throw new TypeError("WebSocket is not available")
+                }
+                return {
+                  readyState,
+                  addEventListener: () => {},
+                  removeEventListener: () => {},
+                  close: () => {},
+                  send: () => {}
+                }
+              })
+            ))
+          ).pipe(
+            Effect.andThen(TestClock.adjust("1 second")),
+            Effect.scoped,
+            Effect.provide(Logger.layer([logger])),
+            Effect.map(() => [opened, warnings] as const)
+          )
+        }
         // Closed: retried with backoff, warned once.
         const closed = yield* run(3)
         assert.isAbove(closed[0], 2)
