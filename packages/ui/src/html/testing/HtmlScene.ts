@@ -9,7 +9,8 @@
  * throws on a disabled control, a submit button submits its form with the
  * fields read from the view, a checkbox or radio button fires `input` and
  * `change`, a `popovertarget` button toggles its popover, and a label clicks
- * its control. The events of one click are one interaction for the acknowledgement rule.
+ * its control. The events of one click are one interaction for the
+ * acknowledgement rule.
  *
  * **Example** (A weather lookup)
  *
@@ -187,10 +188,10 @@ export interface Steps<C extends AnyComponent, Parts = never>
    *   unchecked radio button with `checked: true`.
    * - A button with `popovertarget` fires `toggle` on the popover with the
    *   state `popovertargetaction` asks for, when that changes it.
-   * - A click on a label, outside its control and other interactive content,
-   *   then sends `click` to the enabled control its `for` names, else to its
-   *   first labelable descendant, as the label's `click` left the view. That
-   *   control's defaults run unless its `click` is cancelled.
+   * - A label, clicked outside its control and other interactive content,
+   *   then clicks its enabled control: the one `for` names, else its first
+   *   labelable descendant, in the view the label's `click` left. The
+   *   control's defaults run unless that `click` is cancelled.
    *
    * Each event goes to the view as the event before it left it. The click
    * throws when nothing handles any of them, and is ignored when none
@@ -484,7 +485,7 @@ class StepsImpl extends internal.SceneCursor {
           prevented = send(released, "click")
           if (prevented) return
           if (label === undefined) return apply(root, plan)
-          // The label's click may have changed or removed its control.
+          // The label's click may have changed its control.
           const now = follow(clicked, label, out)
           const at = out.root
           const forwarded = now && defaults.labelledClick(at, now, description)

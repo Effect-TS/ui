@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-`HtmlScene` and `HtmlPlay` now click a label's control when `click` targets the label's text, as a browser does.
+`HtmlScene` and `HtmlPlay` clicks on a label's text now click its control, as a browser does, so tests can check, submit or press through labels.
