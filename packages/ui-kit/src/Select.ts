@@ -237,6 +237,7 @@ import {
   focusFinal,
   isElement,
   isHTMLElement,
+  keepFocus,
   listenTrees,
   override,
   rootOf
@@ -1119,23 +1120,11 @@ const watch = (
       align()
       arrows()
       focusActive(false)
-      if (current.pressing) keepFocus()
+      if (current.pressing) keepFocus(trigger())
       if (!current.aligned) reveal()
       if (!current.started) {
         frame(() => frame(() => send(SelectMessage.RenderedFirstFrame())))
       }
-    }
-
-    // Opening during capture lets this listener cancel the same press before
-    // its default action moves focus back to the trigger. The timestamp check
-    // leaves later presses alone if the popup opened after dispatch ended.
-    const keepFocus = () => {
-      const openedAt = performance.now()
-      const onMouseDown = (event: Event) => {
-        event.currentTarget!.removeEventListener("mousedown", onMouseDown)
-        if (event.timeStamp <= openedAt) event.preventDefault()
-      }
-      trigger()?.addEventListener("mousedown", onMouseDown, { signal })
     }
 
     const closing = () => {

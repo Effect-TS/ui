@@ -238,6 +238,19 @@ export const byAttribute = (
     "[" + name + "=\"" + CSS.escape(value) + "\"]"
   )
 
+// Opening during document capture lets this listener cancel the same press
+// before its default action takes focus out of the popup. The timestamp check
+// leaves later presses alone until the listener is removed.
+export const keepFocus = (trigger: HTMLElement | null): void => {
+  if (trigger === null) return
+  const openedAt = performance.now()
+  const onMouseDown = (event: Event) => {
+    if (event.timeStamp <= openedAt) event.preventDefault()
+  }
+  trigger.addEventListener("mousedown", onMouseDown, { once: true })
+  setTimeout(() => trigger.removeEventListener("mousedown", onMouseDown))
+}
+
 export const focusFinal = (
   root: Document | ShadowRoot,
   popupId: string,

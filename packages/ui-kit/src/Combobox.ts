@@ -835,7 +835,9 @@ export const makeCombobox = <V extends string>(
  * group, the chips, the clear and remove buttons, the trigger without
  * `inputInPopup` and the items, so focus stays in the input. The
  * positioner's mount places the popup and listens for presses and focus
- * outside it. The mounts on the positioner, the chips and an inline list
+ * outside it. With `inputInPopup`, it moves focus into the popup, and if it
+ * opens during `mousedown`, it cancels the default action to keep focus
+ * there. The mounts on the positioner, the chips and an inline list
  * also read their CSS `direction`.
  *
  * It emits `RequestedOpen`, `RequestedClose`, `Picked`,
