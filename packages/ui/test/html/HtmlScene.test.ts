@@ -630,6 +630,42 @@ describe("HtmlScene", () => {
           .expect(log).toHaveText(/\|submit\|drop\|drop up$/)
       }))
 
+    it.effect("a label clicks its control as the label's click left it, and not through other interactive content", () =>
+      Effect.gen(function*() {
+        const Late = Html.component({
+          name: "Late",
+          model: Schema.Array(Schema.String),
+          message: Schema.String
+        }).make({
+          init: (): ReadonlyArray<string> => [],
+          update: ($, message) => [...$.model, message],
+          view: (h, model) =>
+            h.div(
+              h.label.on("click", "off").children(
+                h.span("Disable"),
+                h.button.attr("type", "button").disabled(model.includes("off"))
+                  .on("click", "a").children("A")
+              ),
+              h.button.attrs({ type: "button", id: "b" }).on("click", "b")
+                .children("B"),
+              h.label.prop("htmlFor", "b").children(
+                // Its click replaces it.
+                h.span.key(String(model.includes("text"))).on("pointerup", "up")
+                  .on("click", "text").children("Text")
+              ),
+              h.label.attr("for", "b").children(
+                h.a.prop("href", "#x").on("click", "link").children("Link")
+              ),
+              h.output(model.join("|"))
+            )
+        })
+        const scene = yield* HtmlScene.make(Late, {})
+        scene.click("Disable")
+          .click("Text")
+          .click("Link")
+          .expect(log).toHaveText("off|up|text|b|link")
+      }))
+
     it.effect("skips child-only press handlers when the parent handles click, and honors unconditional child cancellation", () =>
       Effect.gen(function*() {
         const TooltipLike = Html.component({

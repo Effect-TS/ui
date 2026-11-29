@@ -376,6 +376,33 @@ describe("HtmlPlay", () => {
       yield* p.expect(log).toHaveText(/\|submit\|drop\|drop up$/)
     }).pipe(play))
 
+  it.effect("clicking label text clicks its control once", () =>
+    Effect.gen(function*() {
+      const Labels = Html.component({
+        name: "Labels",
+        model: Schema.Array(Schema.String),
+        message: Schema.String
+      }).make({
+        init: (): ReadonlyArray<string> => [],
+        update: ($, message) => [...$.model, message],
+        view: (h, model) =>
+          h.div(
+            h.label(
+              h.button.attr("type", "button").on("click", "a").children("A"),
+              h.span("Wrapped text")
+            ),
+            h.label.attr("for", "b").children("External text"),
+            h.button.attrs({ type: "button", id: "b" }).on("click", "b")
+              .children("B"),
+            h.output(model.join("|"))
+          )
+      })
+      const p = yield* HtmlPlay.make(Labels, {})
+      yield* p.click("Wrapped text")
+      yield* p.click("External text")
+      yield* p.expect(log).toHaveText("a|b")
+    }).pipe(play))
+
   it.effect("a part's preventDefault: true cancels only when the part's own handler sends", () =>
     Effect.gen(function*() {
       const Guard = Html.component({

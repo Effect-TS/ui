@@ -13,6 +13,16 @@ const inputType = (node: Locator.Node): string =>
     typeof node.props?.type === "string" ? node.props.type : node.attrs?.type
   ) ?? "text"
 
+/** A string attribute, or the property that reflects it. */
+const reflected = (
+  node: Locator.Node,
+  name: string,
+  property = name
+): string | undefined => {
+  const set = node.props?.[property]
+  return typeof set === "string" ? set : node.attrs?.[name]
+}
+
 /** An attribute set, or a property set to `true`. */
 const flag = (node: Locator.Node, name: string): boolean =>
   node.props?.[name] === true ||
@@ -251,6 +261,104 @@ export interface ClickEvent {
   readonly checks?:
     | (() => ReadonlyArray<readonly [node: Locator.Node, checked: boolean]>)
     | undefined
+}
+
+const labelable: ReadonlySet<string> = new Set([
+  "button",
+  "meter",
+  "output",
+  "progress",
+  "select",
+  "textarea"
+])
+
+const isLabelable = (node: Locator.Node): boolean =>
+  node.tag === "input"
+    ? inputType(node) !== "hidden"
+    : labelable.has(node.tag!)
+
+/** Interactive content, whose clicks a label around it leaves alone. */
+const isInteractive = (node: Locator.Node): boolean => {
+  switch (node.tag) {
+    case "a":
+      return reflected(node, "href") !== undefined
+    case "audio":
+    case "video":
+      return flag(node, "controls")
+    case "img":
+      return reflected(node, "usemap", "useMap") !== undefined
+    case "meter":
+    case "output":
+    case "progress":
+      return false
+    case "details":
+    case "embed":
+    case "iframe":
+    case "label":
+      return true
+    default:
+      return isLabelable(node)
+  }
+}
+
+/** The control `label` names with `for`, else its first labelable descendant. */
+const controlOf = (
+  root: Locator.Node,
+  label: Locator.Node
+): Locator.Node | undefined => {
+  const id = reflected(label, "for", "htmlFor")
+  const control = id === undefined
+    ? Locator.elements(label).find((node) =>
+      node !== label && isLabelable(node)
+    )
+    : Locator.elements(root).find((node) => reflected(node, "id") === id)
+  return control !== undefined && isLabelable(control) ? control : undefined
+}
+
+/**
+ * The label a click at `path` activates: the innermost one, unless
+ * interactive content is nearer or the click is on its control.
+ *
+ * @internal
+ */
+export const activatedLabel = (
+  root: Locator.Node,
+  path: ReadonlyArray<Locator.Node>
+): Locator.Node | undefined => {
+  const label = path.find(isInteractive)
+  if (label?.tag !== "label") return undefined
+  const control = controlOf(root, label)
+  return control !== undefined && path.includes(control) ? undefined : label
+}
+
+/**
+ * The click `label` forwards to its enabled control, with that control's
+ * defaults.
+ *
+ * @internal
+ */
+export const labelledClick = (
+  root: Locator.Node,
+  label: Locator.Node,
+  description: string
+):
+  | {
+    readonly node: Locator.Node
+    readonly description: string
+    readonly plan: ReadonlyArray<ClickEvent>
+  }
+  | undefined =>
+{
+  const node = controlOf(root, label)
+  if (node === undefined) return undefined
+  const path = [...pathIn(root, node)!].reverse()
+  if (isClickDisabled(path)) return undefined
+  const labelled = `the control labelled by ${description}`
+  return {
+    node,
+    description: labelled,
+    plan: planClickDefaults(root, node, path, labelled)
+  }
 }
 
 /** @internal */

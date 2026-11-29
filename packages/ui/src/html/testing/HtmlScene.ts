@@ -8,8 +8,9 @@
  * `mousedown`, `pointerup`, `mouseup` and `click`, then runs the browser's defaults: it
  * throws on a disabled control, a submit button submits its form with the
  * fields read from the view, a checkbox or radio button fires `input` and
- * `change`, and a `popovertarget` button toggles its popover. The events of
- * one click are one interaction for the acknowledgement rule.
+ * `change`, a `popovertarget` button toggles its popover, and a label clicks
+ * its control. The events of one click are one interaction for the
+ * acknowledgement rule.
  *
  * **Example** (A weather lookup)
  *
@@ -187,6 +188,10 @@ export interface Steps<C extends AnyComponent, Parts = never>
    *   unchecked radio button with `checked: true`.
    * - A button with `popovertarget` fires `toggle` on the popover with the
    *   state `popovertargetaction` asks for, when that changes it.
+   * - A label, clicked outside its control and other interactive content,
+   *   then clicks its enabled control: the one `for` names, else its first
+   *   labelable descendant, in the view the label's `click` left. The
+   *   control's defaults run unless that `click` is cancelled.
    *
    * Each event goes to the view as the event before it left it. The click
    * throws when nothing handles any of them, and is ignored when none
@@ -475,8 +480,31 @@ class StepsImpl extends internal.SceneCursor {
           }
           const released = enabled(root, pressed)
           if (released === undefined) return
+          const clicked = out.root
+          const label = defaults.activatedLabel(clicked, pathOf(released))
           prevented = send(released, "click")
           if (prevented) return
+          if (label === undefined) return apply(root, plan)
+          // The label's click may have changed its control.
+          const now = follow(clicked, label, out)
+          const at = out.root
+          const forwarded = now && defaults.labelledClick(at, now, description)
+          if (forwarded === undefined) return
+          if (
+            send(
+              forwarded.node,
+              "click",
+              internal.pointer,
+              forwarded.description
+            )
+          ) {
+            prevented = true
+          } else apply(at, forwarded.plan)
+        }
+        const apply = (
+          root: Locator.Node,
+          plan: ReadonlyArray<defaults.ClickEvent>
+        ): void => {
           for (const planned of plan) {
             const now = follow(root, planned.node, out)
             if (now === undefined) continue
