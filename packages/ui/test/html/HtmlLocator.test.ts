@@ -66,21 +66,44 @@ describe("HtmlLocator", () => {
       expect(HtmlLocator.queryAllByRole(tree, "contentinfo")).toHaveLength(1)
     })
 
-    it("hidden elements are left out unless asked for", () => {
+    it("hidden elements, by attribute or property, are left out unless asked for", () => {
       const tree = el(
         "div",
         {},
         el("button", { hidden: "" }, text("A")),
         el("div", { "aria-hidden": "true" }, el("button", {}, text("B"))),
-        el("button", {}, text("C"))
+        {
+          tag: "section",
+          props: { hidden: true },
+          children: [el("button", {}, text("Delete"))]
+        },
+        {
+          tag: "button",
+          props: { hidden: "until-found" },
+          children: [text("Found")]
+        },
+        {
+          tag: "button",
+          attrs: { hidden: "" },
+          props: { hidden: false },
+          children: [text("Shown")]
+        },
+        {
+          tag: "button",
+          children: [{
+            tag: "span",
+            props: { hidden: true },
+            children: [text("Remove ")]
+          }, text("Save")]
+        }
       )
       expect(
         HtmlLocator.queryAllByRole(tree, "button").map((node) =>
-          Locator.textOf(node)
+          HtmlLocator.nameOf(tree, node)
         )
-      ).toEqual(["C"])
+      ).toEqual(["Shown", "Save"])
       expect(HtmlLocator.queryAllByRole(tree, "button", { hidden: true }))
-        .toHaveLength(3)
+        .toHaveLength(6)
     })
 
     it("expanded filters by explicit aria-expanded state and reports it in diagnostics", () => {
