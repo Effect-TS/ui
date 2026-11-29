@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
-import { Mount, UiSchema } from "@effect/ui"
-import { Dialog, ToastProvider } from "@effect/ui-kit"
+import { type Component, Mount, UiSchema, type View } from "@effect/ui"
+import {
+  Dialog,
+  ToastProvider,
+  ToastProviderEvents,
+  type ToastProviderProps
+} from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { TestGlobalEvents } from "@effect/ui/html/testing"
-import { Locator, TestHost } from "@effect/ui/testing"
+import { Locator, Scene, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -61,7 +66,12 @@ const PageMessage = UiSchema.TaggedEnum({ Dismissed: { id: Schema.String } })
 
 const Page = Html.component({
   name: "Page",
-  props: Schema.Struct({ timeout: Schema.Number }),
+  props: Schema.Struct({
+    timeout: Schema.Number,
+    swipeDirections: Schema.optional(
+      Schema.Array(Schema.Literals(["up", "down", "left", "right"]))
+    )
+  }),
   model: Schema.String,
   message: PageMessage
 }).make({
@@ -71,7 +81,11 @@ const Page = Html.component({
   },
   view: (h, dismissed) =>
     ToastProvider(h, {
-      props: { timeout: h.props.timeout, limit: 2 },
+      props: {
+        timeout: h.props.timeout,
+        limit: 2,
+        swipeDirections: h.props.swipeDirections
+      },
       onEmit: { Dismissed: ({ id }) => PageMessage.Dismissed({ id }) },
       view: (toastProvider) =>
         h.div(
@@ -100,7 +114,10 @@ const tick = Effect.promise(() =>
 
 const mountPage = Effect.fnUntraced(function*(
   timeout: number,
-  options?: { readonly shadow?: boolean }
+  options?: {
+    readonly shadow?: boolean
+    readonly swipeDirections?: ReadonlyArray<"up" | "down" | "left" | "right">
+  }
 ) {
   yield* popovers
   const host = yield* Effect.acquireRelease(
@@ -112,7 +129,10 @@ const mountPage = Effect.fnUntraced(function*(
       document.createElement("div")
     )
     : host
-  yield* BrowserHost.mountEffect(Page, { timeout }, container)
+  yield* BrowserHost.mountEffect(Page, {
+    timeout,
+    swipeDirections: options?.swipeDirections
+  }, container)
   yield* tick
   return {
     byId: (id: string) => container.querySelector<HTMLElement>("#" + id),
@@ -131,7 +151,108 @@ const press = (target: EventTarget, key: string) => {
   return event.defaultPrevented
 }
 
+let time = 100
+const pointer = (target: EventTarget, type: string, x: number, buttons = 1) => {
+  time += 16
+  const event = new PointerEvent(type, {
+    clientX: x,
+    clientY: 0,
+    pointerId: 1,
+    button: 0,
+    buttons,
+    pointerType: "touch",
+    isPrimary: true,
+    bubbles: true,
+    cancelable: true,
+    composed: true
+  })
+  Object.defineProperty(event, "timeStamp", { value: time })
+  target.dispatchEvent(event)
+}
+
+// Drags along x in even steps, 16ms apart, and holds the pointer down.
+const drag = (target: Element, to: number, steps: number) => {
+  pointer(target, "pointerdown", 0)
+  for (let i = 1; i <= steps; i++) {
+    pointer(target, "pointermove", to * i / steps)
+  }
+}
+
+const release = (target: Element, x: number) =>
+  pointer(target, "pointerup", x, 0)
+
+type ToastParts = Component.Headless.Parts<typeof ToastProvider>
+type ToastH =
+  & View.Helper<never, ToastProviderProps>
+  & View.Tags<Html.Elements, never>
+
+const standIn = {
+  elements: Html,
+  view: (toastProvider: ToastParts, h: ToastH) =>
+    toastProvider.viewport(h.div).children(
+      ...toastProvider.toasts.map((toast) =>
+        toastProvider.root({ element: h.div.attr("id", toast.id), toast })
+          .children(toast.title)
+      )
+    )
+}
+
+type Issued = Mount.Issued<unknown, never, never, unknown>
+const mountOn = (
+  scene: { readonly get: (locator: Locator.Locator) => Locator.Node },
+  locator: Locator.Locator
+): Issued =>
+  (scene.get(locator) as unknown as View.Element<unknown>).owned?.find((
+    layer
+  ) => layer.mount !== undefined)?.mount as unknown as Issued
+
 describe("ToastProvider", { concurrent: false }, () => {
+  it.effect("a swipe pauses the timers, and its end dismisses the toast in its direction or puts it back", () =>
+    Effect.gen(function*() {
+      const scene = yield* Scene.make(ToastProvider, {
+        timeout: 1000,
+        swipeDirections: ["right"]
+      }, standIn)
+      const viewport = Locator.attr("role", "region")
+      const toast = Locator.attr("id", "t1")
+      const track = () => mountOn(scene, toast)
+      const timers = () =>
+        scene.current.pending.map(({ command }) => command.name)
+      scene.given((model) => ({
+        ...model,
+        hovering: true,
+        toasts: [{ id: "t1", title: "Saved", transition: "shown", height: 40 }]
+      }))
+      scene.expectMount(mountOn(scene, viewport)).expectMount(track())
+      scene.fire(viewport, "mouseleave")
+      assert.deepStrictEqual(timers(), ["WaitBeforeDismissal"])
+
+      scene.mounted(track(), { _tag: "StartedSwipe" } as never)
+        .expectMount(track())
+        .expect(toast).toHaveAttribute("data-swiping", "")
+      assert.deepStrictEqual(timers(), [])
+      scene.mounted(track(), { _tag: "EndedSwipe", direction: null } as never)
+        .expectMount(track())
+        .expect(toast).toHaveAttributes({
+          "data-swiping": false,
+          "data-swipe-direction": false,
+          "data-ending-style": false
+        })
+      assert.deepStrictEqual(timers(), ["WaitBeforeDismissal"])
+
+      scene.mounted(track(), { _tag: "StartedSwipe" } as never)
+        .expectMount(track())
+        .mounted(track(), { _tag: "EndedSwipe", direction: "right" } as never)
+        .emitted(ToastProviderEvents.Dismissed({ id: "t1" }))
+        .expectMount(track())
+        .expect(toast).toHaveAttributes({
+          "data-swiping": false,
+          "data-swipe-direction": "right",
+          "data-ending-style": ""
+        })
+      assert.deepStrictEqual(timers(), [])
+    }))
+
   it.effect("a loading toast stays until completed, and hovering restarts the full dismissal timeout", () =>
     Effect.gen(function*() {
       const root = yield* TestHost.mount(Page, { timeout: 1000 })
@@ -337,6 +458,59 @@ describe("ToastProvider", { concurrent: false }, () => {
       yield* TestClock.adjust("200 millis")
       yield* tick
       assert.isNull(byId("t4"))
+    }))
+
+  it.effect("a drag writes its movement, and a release past 40px or at 0.5px/ms in an allowed direction dismisses", () =>
+    Effect.gen(function*() {
+      yield* holdExits
+      const { byId } = yield* mountPage(0, { swipeDirections: ["right"] })
+      const dismissed = () => document.querySelector("output")!.textContent
+      const post = byId("post")!
+      post.click()
+      yield* tick
+      const t1 = byId("t1")!
+      assert.strictEqual(t1.style.getPropertyValue("touch-action"), "pan-y")
+
+      // 30px, slowly: too short and too slow. The drag shows on the root.
+      drag(t1, 30, 20)
+      yield* tick
+      assert.strictEqual(
+        t1.style.getPropertyValue("--toast-swipe-movement-x"),
+        "30px"
+      )
+      assert.strictEqual(t1.style.getPropertyValue("transition"), "none")
+      assert.strictEqual(t1.getAttribute("data-swiping"), "")
+      release(t1, 30)
+      yield* tick
+      assert.isNull(t1.getAttribute("data-swiping"))
+      assert.strictEqual(t1.style.getPropertyValue("transition"), "")
+      assert.strictEqual(dismissed(), "")
+
+      // Far enough, but from a button, or against the allowed direction.
+      const close = byId("close-t1")!
+      drag(close, 60, 20)
+      release(close, 60)
+      drag(t1, -60, 20)
+      release(t1, -60)
+      yield* tick
+      assert.strictEqual(dismissed(), "")
+
+      // The same 30px as a flick.
+      drag(t1, 30, 2)
+      release(t1, 30)
+      yield* tick
+      assert.strictEqual(dismissed(), "t1")
+      assert.strictEqual(t1.getAttribute("data-swipe-direction"), "right")
+      assert.strictEqual(t1.getAttribute("data-ending-style"), "")
+
+      // 60px, slowly.
+      post.click()
+      yield* tick
+      const t2 = byId("t2")!
+      drag(t2, 60, 20)
+      release(t2, 60)
+      yield* tick
+      assert.strictEqual(dismissed(), "t2")
     }))
 })
 
