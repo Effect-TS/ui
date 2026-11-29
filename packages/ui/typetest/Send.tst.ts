@@ -399,7 +399,6 @@ describe("Component.provide", () => {
     )
     expect(Component.provide(erased, Layer.succeed(Store, { draft: "" }))).type
       .toBe<Component.Any>()
-    // Nor can explicit type arguments that leave the handler's type to default.
     const failing = Layer.effect(Store, Effect.fail("no"))
     // @ts-expect-error No overload matches this call
     Component.provide<Component.Any, typeof failing, number>(erased, failing, {
@@ -481,7 +480,6 @@ describe("Component.provide", () => {
     function onFailure(_failure: unknown): number {
       return 123
     }
-    // The reverse: a failure gets the first, which returns nothing.
     function throws(failure: AsyncResult.Failure<never, string>): never
     function throws(failure: string): number
     function throws(failure: unknown): number {

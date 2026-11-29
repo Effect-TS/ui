@@ -4445,17 +4445,14 @@ type ProvideMessage<C, M> = Erased<C> extends true ? M : Message<C>
 type ErasedHint =
   "An erased component takes no message, so onFailure can't return one"
 
-// `M` is what the handler returns, inferred from the call.
 type ErasedMessage<C, M> = Erased<C> extends true ?
   [M] extends [never] ? unknown : { readonly [K in ErasedHint]: M }
   : unknown
 
-// `F` is the handler as given, checked against the call it gets: an overloaded
-// handler passes when its overload for a failure returns no message, whatever
-// its last overload, which `M` is inferred from, returns. `F` is `unknown`
-// when no handler was given or the type arguments are explicit, and then `M`
-// is checked. Overloads pass `NoInfer<F>`, so the component argument isn't an
-// inference site for `F`.
+// Check the handler `F` against a failure call: its last overload may return
+// a different type, so the inferred return type `M` alone is insufficient.
+// Fall back to `M` when `F` defaults to `unknown`, including calls with explicit
+// type arguments. `NoInfer<F>` keeps the component from influencing `F`.
 type ErasedHandler<C, M, F, E> = Erased<C> extends true ?
   unknown extends F ? ErasedMessage<C, M>
   : [F] extends
@@ -4667,7 +4664,7 @@ export const provide: {
     layer: L,
     ...options: ProvideRest<L, ProvideMessage<C, M>, F>
   ): Provided<C, ProvideInput.Success<L>, ProvideInput.Services<L>>
-  // Matches only a fallible Layer passed without options, to name its error.
+  // Fallback diagnostic: name the Layer error when required options are missing.
   <C extends Any, const L extends Layer.Any | ReadonlyArray<Layer.Any>>(
     component: C,
     layer: L & RequiresOnFailure<L>
