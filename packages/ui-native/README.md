@@ -182,7 +182,7 @@ Effect.gen(function*() {
 }).pipe(Effect.scoped, Effect.runSync)
 ```
 
-A Play runs the kit's Effects, so it needs a device. `TestDevice.layer("android")` or `TestDevice.layer("ios")` provides one that acts as that platform, with controls in the kit's terms: `pressBack`, `setColorScheme`, `setAppState`, `showKeyboard`, `resize`, `receiveURL`, `answerAlert`, `answerShare`, `setPermission`, `setAccessibility` and more. A control sends its event at once, so settle before reading the result.
+A Play runs the kit's Effects, so it needs a device. `TestDevice.layer("android")` or `TestDevice.layer("ios")` provides one that acts as that platform, with controls in the kit's terms: `pressBack`, `setColorScheme`, `setAppState`, `showKeyboard`, `resize`, `receiveURL`, `answerAlert`, `answerShare`, `setPermission`, `setAccessibility` and more. The layer also provides a `Native.Host`, so Commands that measure, scroll or focus a view run too: `setMeasure` sets what `measure` answers, and `log()` records view commands and accessibility events next to alerts and the rest. A control sends its event at once, so settle before reading the result.
 
 ```ts
 import { TestDevice } from "@effect/ui-native/testing"
