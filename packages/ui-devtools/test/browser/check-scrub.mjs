@@ -114,8 +114,8 @@ await run("scrub", async ({ browser, expect, failures, url }) => {
   await drag([[max - 7, 2]])
   const restored = await onTop()
   expect(
-    !reopened && restored,
-    "the next paint raises the panel above a popover reopened over it",
+    reopened && restored,
+    "the panel stays above a popover reopened over it, and after the next paint",
     { reopened, restored }
   )
 

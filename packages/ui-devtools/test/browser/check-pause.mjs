@@ -126,8 +126,8 @@ await run("pause", async ({ browser, expect, failures, url }) => {
     resumed
   )
   expect(
-    !resumed.frameInTopLayer,
-    "Resume takes the panel out of the top layer",
+    resumed.frameInTopLayer,
+    "the panel stays in the top layer after Resume",
     resumed
   )
 

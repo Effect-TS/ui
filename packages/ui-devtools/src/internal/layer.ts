@@ -66,23 +66,13 @@ const corners: { readonly [P in Position]: string } = {
   BottomRight: "bottom:12px;right:12px"
 }
 
-// A painted copy's dialogs and popovers sit in the top layer, above any z-index. While paused the frame
-// joins the top layer after them, so the copy never covers the panel. Leaving the top layer takes the frame
-// out of the page for a moment, so it only re-joins when something opened since it last joined.
-const raise = (frame: HTMLElement | undefined, covered: boolean) => {
-  if (typeof frame?.showPopover !== "function") return
-  if (frame.matches(":popover-open")) {
-    if (!covered) return
-    frame.hidePopover()
-  }
-  frame.setAttribute("popover", "manual")
-  frame.showPopover()
-}
-
-const lower = (frame: HTMLIFrameElement | undefined) => {
-  if (frame?.hasAttribute("popover") !== true) return
-  if (frame.matches(":popover-open")) frame.hidePopover()
-  frame.removeAttribute("popover")
+// Dialogs and popovers sit in the top layer, above any z-index, and a modal's backdrop would take the
+// panel's clicks. Joining the top layer last puts the element above everything already there.
+const raise = (element: HTMLElement) => {
+  if (typeof element.showPopover !== "function") return
+  if (element.matches(":popover-open")) element.hidePopover()
+  element.setAttribute("popover", "manual")
+  element.showPopover()
 }
 
 const boxStyle =
@@ -133,7 +123,7 @@ const makeHighlight = (document: Document) => {
     label.textContent = text
     if (box.isConnected) return
     document.body.appendChild(box)
-    raise(box, false)
+    raise(box)
   }
   return { box, show, clear }
 }
@@ -261,7 +251,6 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           Effect.sync(() => {
             if (paused !== was) return
             paused = undefined
-            lower(shown)
             changed()
           })
         )
@@ -290,8 +279,6 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
                     skipped: painted.skipped
                   }
                 }
-                raise(shown, covered)
-                covered = false
                 changed()
                 return painted
               })
@@ -303,17 +290,12 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           PubSub.publishUnsafe(states, undefined)
           return () => {
             if (roots.get(root.session) === root) roots.delete(root.session)
-            if (paused?.root === root) {
-              paused = undefined
-              lower(shown)
-            }
+            if (paused?.root === root) paused = undefined
             changed()
           }
         }
       }
 
-      let shown: HTMLIFrameElement | undefined
-      let covered = true
       if (options.panel !== false) {
         const savedPosition = load(positionKey)
         let position: Position = isPosition(savedPosition)
@@ -461,7 +443,6 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           "<!doctype html><html><head><meta charset=\"utf-8\"><style>" +
           styles +
           "</style></head><body><div id=\"root\"></div></body></html>"
-        shown = frame
         yield* Effect.addFinalizer(() => Effect.sync(() => frame.remove()))
         yield* Effect.callback<void>((resume) => {
           frame.addEventListener("load", () => resume(Effect.void), {
@@ -469,13 +450,24 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           })
           document.body.appendChild(frame)
         })
+        raise(frame)
+        // Whatever opens later, a page dialog or a painted copy's, joins above the frame, so it re-joins
+        // once the opening is done. One re-join covers a paint that opens several.
+        let raising = false
         const opened = (event: Event) => {
           if (
-            event.target !== frame && event.target !== highlight.box &&
-            (event as ToggleEvent).newState === "open"
-          ) {
-            covered = true
-          }
+            raising || event.target === frame ||
+            event.target === highlight.box ||
+            (event as ToggleEvent).newState !== "open"
+          ) return
+          raising = true
+          queueMicrotask(() => {
+            raising = false
+            if (!frame.isConnected) return
+            // Chromium can leave parts of the panel unhittable if the frame re-joins with layout pending.
+            frame.contentDocument?.documentElement.getBoundingClientRect()
+            raise(frame)
+          })
         }
         document.addEventListener("beforetoggle", opened, true)
         yield* Effect.addFinalizer(() =>
