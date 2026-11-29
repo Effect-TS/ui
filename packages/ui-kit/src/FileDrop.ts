@@ -1,8 +1,8 @@
 /**
  * A headless file drop zone and picker trigger with shared `accept`,
- * `multiple` and `maxSize` filtering, drag-over state, and `Picked` / `Rejected` events.
- * Values stay controlled by the consumer: keep plain facts (names, sizes) in
- * your Model and pass `File` values to Commands.
+ * `multiple` and `maxSize` filtering, drag-over state, and `Picked` /
+ * `Rejected` events. Values stay controlled by the consumer: keep plain facts
+ * (names, sizes) in your Model and pass `File` values to Commands.
  *
  * **Anatomy**
  *
@@ -250,15 +250,17 @@ const classify = (
     return tokens.length === 0 ||
       tokens.some((token) => matches(name, mime, token))
   }
-  const reasonOf = (file: File): FileDropRejectReason | undefined =>
+  const maxSize = props.maxSize ?? Infinity
+  const reasons = files.map((file) =>
     !allowed(file)
       ? "invalid-type"
-      : file.size > (props.maxSize ?? Infinity)
+      : file.size > maxSize
       ? "file-too-large"
       : undefined
+  )
   return ([undefined, "invalid-type", "file-too-large"] as const).flatMap(
     (reason) => {
-      const batch = files.filter((file) => reasonOf(file) === reason)
+      const batch = files.filter((_, i) => reasons[i] === reason)
       if (batch.length === 0) return []
       return [
         reason === undefined
