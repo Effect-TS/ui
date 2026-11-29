@@ -229,10 +229,9 @@ export const byAttribute = (
     "[" + name + "=\"" + CSS.escape(value) + "\"]"
   )
 
-// Handlers run in document capture, so a popup that opens during a press can
-// cancel it at the trigger before its default action takes focus out of the
-// popup. The listener lasts only until the end of the task, and the timestamp
-// check leaves alone a press that comes before then.
+// Opening during document capture lets this listener cancel the same press
+// before its default action takes focus out of the popup. The timestamp check
+// leaves later presses alone until the listener is removed.
 export const keepFocus = (trigger: HTMLElement | null): void => {
   if (trigger === null) return
   const openedAt = performance.now()

@@ -2,4 +2,4 @@
 "@effect/ui-kit": patch
 ---
 
-Keep focus in `Menu` and `Combobox` popups opened with the mouse, so the keyboard works immediately, including in Safari.
+Keep focus in mouse-opened `Menu` popups and `Combobox` popups with `inputInPopup` so they receive keyboard input immediately, including in Safari.

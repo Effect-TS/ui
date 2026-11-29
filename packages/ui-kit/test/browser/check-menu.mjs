@@ -6,8 +6,7 @@ await run("menu", async ({ browser, expect, failures, url }) => {
 
   for (const trigger of ["menu", "combobox"]) {
     await page.goto(url + "menu.html")
-    // The press's default action takes focus out of the popup, if only until
-    // the next frame, so record where focus left it for.
+    // Record focus loss even if a next-frame repair moves focus back.
     await page.evaluate(() =>
       addEventListener("focusout", (event) => {
         const to = event.relatedTarget ?? document.body
@@ -28,7 +27,6 @@ await run("menu", async ({ browser, expect, failures, url }) => {
     )
   }
 
-  // A parent that keeps the popup closed gets the trigger focused by the click.
   await page.goto(url + "menu.html?decline")
   for (const trigger of ["menu", "combobox"]) {
     await page.locator("#" + trigger).click()

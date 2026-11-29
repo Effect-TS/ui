@@ -96,8 +96,7 @@ BrowserHost.mount(
   { decline: new URLSearchParams(location.search).has("decline") },
   document.getElementById("root")!
 ).pipe(
-  // As in select.ts: a long budget opens the popup within the mousedown, as a
-  // production build does.
+  // Mount during mousedown, before the browser's default focus action.
   Layer.provide(HtmlScheduler.layer({ budget: "1 second" })),
   Layer.launch,
   Effect.runFork
