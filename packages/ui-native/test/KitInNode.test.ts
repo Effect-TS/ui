@@ -1,6 +1,6 @@
 import { Native } from "@effect/ui-native"
 import { Css, Image } from "@effect/ui-native/kit"
-import { Locator, Scene } from "@effect/ui/testing"
+import { Locator, Play, Scene, TestHost } from "@effect/ui/testing"
 import * as UiSchema from "@effect/ui/UiSchema"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -39,4 +39,28 @@ describe("the kit in Node", () => {
         height: 16
       })
     }))
+})
+
+const Saved = Native.component({
+  name: "Saved",
+  model: Schema.Null,
+  message: UiSchema.TaggedEnum({})
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.view.prop("testID", "save-button").children(h.text.children("Saved 0"))
+})
+
+describe("Locator.testId", () => {
+  it.effect("finds a view by its testID in a Scene and a Play", () =>
+    Effect.gen(function*() {
+      const scene = yield* Scene.make(Saved, {})
+      assert.strictEqual(
+        Locator.textOf(scene.get(Locator.testId("save-button"))),
+        "Saved 0"
+      )
+      const play = yield* Play.make(Saved, {})
+      yield* play.expect(Locator.testId("save-button")).toHaveText("Saved 0")
+    }).pipe(Effect.scoped, Effect.provide(TestHost.layer())))
 })

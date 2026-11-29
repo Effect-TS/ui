@@ -5,8 +5,8 @@
  * A node is anything with some of `tag`, `attrs`, `text` and `children`:
  * an element has a `tag`, a text node has `text`. Locators match elements.
  * `text` matches the innermost elements whose text contains the string,
- * `attr` and `testId` match by attribute, and `inside` narrows a locator to
- * the subtree of another.
+ * `attr` matches by attribute, `testId` by a web `data-testid` or a React
+ * Native `testID`, and `inside` narrows a locator to the subtree of another.
  *
  * **Example** (Finding a row's button)
  *
@@ -179,13 +179,21 @@ export const attr = (name: string, value?: string): Locator =>
   )
 
 /**
- * Elements with `data-testid` equal to `id`.
+ * Elements whose `data-testid` attribute, or React Native `testID` prop,
+ * equals `id`.
  *
  * @stability experimental
  * @category locators
  * @since 0.1.0
  */
-export const testId = (id: string): Locator => attr("data-testid", id)
+export const testId = (id: string): Locator =>
+  make(
+    `testId ${JSON.stringify(id)}`,
+    (root) =>
+      elements(root).filter((node) =>
+        node.attrs?.["data-testid"] === id || node.props?.testID === id
+      )
+  )
 
 /**
  * Elements with the tag `tag`.
