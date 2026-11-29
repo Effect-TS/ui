@@ -427,15 +427,17 @@ const heights = (node: HTMLElement) =>
   )
 
 // Once the finite transitions and animations the ending style starts have
-// run. Without any, at once.
+// run. Without any, at once. The wait lasts until it's interrupted, not
+// while the node is connected, so a host detached for a moment doesn't
+// strand the toast.
 const exited = (node: HTMLElement) =>
-  Stream.fromEffect(Effect.callback<Tracked>((resume) => {
+  Stream.fromEffect(Effect.callback<Tracked>((resume, signal) => {
     const frame = frameOf(node.ownerDocument.defaultView)
     frame(() =>
       whenFinished(
         () => [node],
         frame,
-        () => node.isConnected,
+        () => !signal.aborted,
         () => resume(Effect.succeed({ _tag: "Finished" }))
       )
     )

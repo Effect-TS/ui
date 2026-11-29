@@ -115,6 +115,7 @@ const mountPage = Effect.fnUntraced(function*(
   yield* BrowserHost.mountEffect(Page, { timeout }, container)
   yield* tick
   return {
+    host,
     byId: (id: string) => container.querySelector<HTMLElement>("#" + id),
     region: container.querySelector<HTMLElement>("[role=region]")!
   }
@@ -327,6 +328,40 @@ describe("ToastProvider", { concurrent: false }, () => {
       byId("post")!.click()
       yield* tick
       byId("drop")!.click()
+      yield* tick
+      assert.isNull(byId("t1"))
+    }))
+
+  it.effect("a closing toast whose exit animation is cancelled while its host is detached still leaves", () =>
+    Effect.gen(function*() {
+      let cancel = () => {}
+      let animations: Array<Animation> = [{
+        effect: { getComputedTiming: () => ({ endTime: 200 }) },
+        finished: new Promise<void>((_, reject) => {
+          cancel = () => reject(new DOMException("", "AbortError"))
+        })
+      } as unknown as Animation]
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const original = Element.prototype.getAnimations
+          Element.prototype.getAnimations = function(this: Element) {
+            return this.hasAttribute("data-ending-style") ? animations : []
+          }
+          return original
+        }),
+        (original) =>
+          Effect.sync(() => (Element.prototype.getAnimations = original))
+      )
+      const { byId, host } = yield* mountPage(0)
+      byId("post")!.click()
+      yield* tick
+      byId("drop")!.click()
+      yield* tick
+      host.remove()
+      animations = []
+      cancel()
+      yield* tick
+      document.body.appendChild(host)
       yield* tick
       assert.isNull(byId("t1"))
     }))
