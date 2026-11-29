@@ -2548,7 +2548,7 @@ describe("HtmlServer", { concurrent: false }, () => {
       yield* TestHost.settle
       expect(result.document.title).toBe("mounted")
     })))
-  it.effect("adopts the server's Model when a beforeCommit mount updates an instance that waits, and replays to the live Model", () =>
+  it.effect("adopts the server's Model when a beforeCommit mount updates an instance that waits, whatever the log keeps, and replays to the live Model", () =>
     hosted(Effect.gen(function*() {
       const Message = UiSchema.TaggedEnum({ Shown: {} })
       const Sheet = Html.component({
@@ -2567,7 +2567,7 @@ describe("HtmlServer", { concurrent: false }, () => {
             )()
           )
       }).pipe(Component.provide(Layer.empty))
-      const result = yield* ssr(Sheet, {})
+      const result = yield* ssr(Sheet, {}, { logSize: 4 })
       assert.deepStrictEqual(Story.fromLog(Sheet, result.log).model, {
         shown: true
       })
