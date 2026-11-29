@@ -834,14 +834,18 @@ const TrackDialog = Mount.makeStream(
         send(DialogMessage.PressedOutside({ pointerType: pointerType ?? "" }))
       }
 
+      // Counted on `focus`: a redirect in its handler leaves the element the
+      // browser focused without a `focusin`.
+      const onFocus = (event: FocusEvent) => {
+        if (!node.contains(event.target as Node | null)) return
+        if (handoff) handoff = false
+        else focusins++
+      }
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
         focusInside = target !== null && node.contains(target)
-        if (focusInside) {
-          lastFocused = target as HTMLElement
-          if (handoff) handoff = false
-          else focusins++
-        } else if (isHTMLElement(target) && visited.push(target) > 20) {
+        if (focusInside) lastFocused = target as HTMLElement
+        else if (isHTMLElement(target) && visited.push(target) > 20) {
           visited.shift()
         }
         if (
@@ -999,6 +1003,7 @@ const TrackDialog = Mount.makeStream(
           listenTrees(node, "pointerup", onPointerEnd, captured)
           listenTrees(node, "pointercancel", onPointerEnd, captured)
           listenTrees(node, "click", onClick, captured)
+          listenTrees(node, "focus", onFocus, captured)
           listenTrees(node, "focusin", onFocusIn, captured)
           // The browser's handoff runs as the popover shows, before a microtask.
           node.addEventListener("beforetoggle", (event) => {

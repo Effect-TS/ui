@@ -1109,20 +1109,28 @@ describe("Dialog in a document", { concurrent: false }, () => {
     Effect.gen(function*() {
       const original = window.requestAnimationFrame
       const queued: Array<FrameRequestCallback> = []
+      // The app moves focus on as the browser gives it to `first`. Chromium
+      // then fires no `focusin` for `first`, though happy-dom does.
+      let redirected: Element | undefined
       const redirect = (event: FocusEvent) => {
-        if ((event.target as Element).id !== "first") return
-        document.removeEventListener("focusin", redirect)
+        if ((event.target as Element).id !== "first" || redirected) return
+        redirected = event.target as Element
         byId("second").focus()
+      }
+      const drop = (event: FocusEvent) => {
+        if (event.target === redirected) event.stopImmediatePropagation()
       }
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           window.requestAnimationFrame = (f) => queued.push(f)
-          document.addEventListener("focusin", redirect)
+          document.addEventListener("focus", redirect, true)
+          document.addEventListener("focusin", drop, true)
         }),
         () =>
           Effect.sync(() => {
             window.requestAnimationFrame = original
-            document.removeEventListener("focusin", redirect)
+            document.removeEventListener("focus", redirect, true)
+            document.removeEventListener("focusin", drop, true)
           })
       )
       yield* mountPage({})
