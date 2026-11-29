@@ -311,8 +311,8 @@ export const make = (
       drops.set(rec, [owner, () => exit.interruptUnsafe()])
     }
     if (pending) {
-      // Decodes once loaded, still holding the server's range. Runs once:
-      // after the load, or when the child is replaced first.
+      // Decodes before resuming, so the range is held once. Runs once: on
+      // load, or when the child is replaced first.
       const loaded = () => {
         if (!drops.delete(rec)) return
         const page = lazy.componentOf(component)

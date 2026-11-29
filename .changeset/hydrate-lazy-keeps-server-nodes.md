@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-Hydration keeps a lazy child's server-rendered nodes while its module loads, then adopts them, instead of replacing them with the fallback.
+Hydration now keeps a server-rendered lazy child's nodes while its module loads and adopts them, instead of showing the fallback.

@@ -78,7 +78,7 @@ function loaded(
     Kernel.wake(owner.tree)
   })
   watched.set(rec, unwatch)
-  // A held child whose load failed shows the failure instead of loading again.
+  // A held child whose load failed shows the failure without reloading.
   if (failed ? !held.delete(rec) : state._tag === "Idle") this.preload()
   return undefined
 }

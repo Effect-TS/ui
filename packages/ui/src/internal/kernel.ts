@@ -117,7 +117,7 @@ export interface Runnable {
   readonly "~first"?: ((inst: Instance) => void) | undefined
   readonly "~render"?: ((inst: Instance) => void) | undefined
   readonly "~kept"?: Keeper | undefined
-  // The loaded component, `undefined` while loading, or `null` when the host holds the child.
+  // The loaded component; `undefined` while loading, `null` when the host holds the child.
   readonly "~load"?:
     | ((
       owner: Instance,
@@ -414,7 +414,7 @@ export const rendered = { _tag: "Rendered" } as const
 
 const emptyText: View.Text = { _tag: "Text", text: "" }
 
-// The placeholder of a child the host holds, told apart by identity.
+// A held child's placeholder, compared by identity.
 const heldText: View.Text = { _tag: "Text", text: "" }
 
 const fallbackOf = (
@@ -1411,7 +1411,7 @@ export const patchChild = (
   }
   old.v = view
   if (shown !== undefined) {
-    // A held child keeps its placeholder: the host settles it with the latest view.
+    // The host settles a held child with the latest view.
     if (shown[0]!.v === heldText) return old
     shown[0] = child === inst
       ? (view.component as Runnable)["~load"] === undefined
