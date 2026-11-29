@@ -590,15 +590,13 @@ export const makeHost = (
           attributes: textTagAttributes[tag]!
         })
       }
+      const id = `${tag}-${nextId++}`
       const Custom = renderables?.[tag]
-      if (Custom !== undefined) {
-        return new Custom(renderCtx, { ...props, id: `${tag}-${nextId++}` })
-      }
+      if (Custom !== undefined) return new Custom(renderCtx, { ...props, id })
       const Ctor = builtInCatalogue[tag]
       if (Ctor === undefined) {
         throw new Error(`Unknown OpenTUI tag: <${tag}>`)
       }
-      const id = `${tag}-${nextId++}`
       if (Ctor === OT.SliderRenderable) {
         return new OT.SliderRenderable(renderCtx, {
           id,

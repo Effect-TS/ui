@@ -4760,15 +4760,8 @@ describe("Runtime", () => {
 
   describe("vocabularies", () => {
     it.effect("a host's createElement receives the element's props", () => {
-      class Box {
-        constructor(
-          readonly x: number,
-          readonly y: number,
-          readonly z: number
-        ) {}
-      }
       const host = TestHost.makeHost()
-      let box: Box | undefined
+      let args: unknown
       const Boxed = Component.define({
         name: "Boxed",
         model: Schema.Null,
@@ -4780,19 +4773,12 @@ describe("Runtime", () => {
       })
       return Effect.gen(function*() {
         yield* TestHost.mount(Boxed, {})
-        assert.deepStrictEqual(box, new Box(2, 3, 4))
+        assert.deepStrictEqual(args, [2, 3, 4])
       }).pipe(
         Effect.provide(Renderer.layer({
           ...host,
-          // A host that builds its node from immutable constructor args.
-          createElement: (
-            tag: string,
-            props: Readonly<Record<string, unknown>>
-          ) => {
-            if (tag === "box") {
-              const [x, y, z] = props.args as [number, number, number]
-              box = new Box(x, y, z)
-            }
+          createElement: (tag, props) => {
+            if (tag === "box") args = props.args
             return host.createElement(tag, props)
           }
         })),
