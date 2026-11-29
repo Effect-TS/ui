@@ -184,6 +184,48 @@ it.effect("a reader whose mount fails on a later read unsubscribes", () =>
     ) as Effect.Effect<void> // Nothing owns Missing, which the types catch.
   }))
 
+it.effect("an Atom that throws as a reader binds fails that reader", () =>
+  Effect.gen(function*() {
+    const Boom = UiAtom.share(
+      Atom.make((): number => {
+        throw new Error("boom")
+      }),
+      { name: "Boom" }
+    )
+    const Reader = Component.define({
+      name: "Reader",
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: { boom: Boom }
+    }).make({
+      init: () => null,
+      update: ($) => $.model,
+      view: (h) => h.el("p", String(h.reads.boom))
+    })
+    const App = Component.define({
+      name: "App",
+      model: Schema.Null,
+      message: Schema.Never
+    }).make({
+      init: () => null,
+      update: ($) => $.model,
+      view: (h) =>
+        h.el("div", [
+          Reader(h, { key: "r", fallback: () => h.el("p", "failed") })
+        ])
+    })
+    yield* Effect.gen(function*() {
+      const root = yield* TestHost.mount(App, {})
+      assert.strictEqual(root.text(), "failed")
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(TestHost.layer()),
+      Effect.provide(
+        Layer.succeed(AtomRegistry.AtomRegistry, AtomRegistry.make())
+      )
+    )
+  }))
+
 it.effect("a reader whose own keyed Layer changes registry reads and writes the new one", () =>
   Effect.gen(function*() {
     const registries = {

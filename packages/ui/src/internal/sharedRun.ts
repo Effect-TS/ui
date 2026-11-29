@@ -166,7 +166,7 @@ const bindAll = (inst: Inst): boolean => {
 }
 
 /**
- * Binds a reader to its owners again, as the services it found one through settle.
+ * Binds a reader to its owners again, once the services it found one through have settled or been replaced.
  *
  * @internal
  */

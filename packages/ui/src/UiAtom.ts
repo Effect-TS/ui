@@ -117,18 +117,18 @@ export interface Writable<in out Name extends string, in out R, in out W>
  * `MessageLog.structural` does.
  *
  * Sharing doesn't place the Atom in the tree: there is no owner above the
- * reader. A reader takes the value from the `AtomRegistry` in its own services, and
- * `set` writes the registry of the component that issued it, so two
- * subtrees given different registries keep apart. While a Layer above the
- * reader is still building, the reader reads through the services above that
- * Layer, and moves to the Layer's registry once it is ready, as a kept-alive
- * reader drawn under another owner does: re-rendered, with no `onChange`. So
- * does a reader whose own keyed Layer is replaced. A Command it issues
- * meanwhile waits for the Layer, with args computed from the value it read. A reader that finds no
- * registry in a ready Layer fails, even when one still building would
- * provide it. The Atom is mounted in the registry from the first reader until the
- * last one unmounts, so an Atom without `Atom.keepAlive` or an idle TTL resets
- * then.
+ * reader. A reader takes the value from the `AtomRegistry` in its own
+ * services, and `set` writes the registry of the component that issued it,
+ * so two subtrees given different registries keep apart. While a Layer above
+ * the reader is still building, the reader reads through the services above
+ * that Layer, and moves to the Layer's registry once it is ready, as a
+ * kept-alive reader drawn under another owner does: re-rendered, with no
+ * `onChange`. So does a reader whose own keyed Layer is replaced. A Command it
+ * issues meanwhile waits for the Layer, with args computed from the value it
+ * read. A reader fails when no ready Layer provides a registry, or when the
+ * Atom throws as it's first read. The Atom is mounted in the registry from the
+ * first reader until the last one unmounts, so an Atom without
+ * `Atom.keepAlive` or an idle TTL resets then.
  *
  * In a `Story` or `Scene`, give a reader the value with `.shared(Key, value)`.
  *
@@ -237,18 +237,14 @@ export const share: {
         AtomRegistry.AtomRegistry
       )
       if (registry === undefined) {
-        Kernel.fail(
+        return failed(
           reader,
-          "shared",
-          Cause.die(
-            new Error(
-              reader.path + " reads " + name +
-                ", and no AtomRegistry is provided above it" +
-                (pending ? " by a Layer that is ready" : "")
-            )
+          new Error(
+            reader.path + " reads " + name +
+              ", and no AtomRegistry is provided above it" +
+              (pending ? " by a Layer that is ready" : "")
           )
         )
-        return undefined
       }
       let byRegistry = owners.get(reader.tree)
       if (byRegistry === undefined) {
@@ -257,6 +253,15 @@ export const share: {
       let owner = byRegistry.get(registry)
       if (owner === undefined) {
         byRegistry.set(registry, owner = ownerIn(reader.tree, registry))
+      }
+      // The first reader opens the subscription, and fails if the Atom throws as it's read.
+      const readers = (owner.owning as sharedRun.Owning).readers as Readers
+      if (readers.close === undefined) {
+        try {
+          readers.close = readers.open()
+        } catch (error) {
+          return failed(reader, error)
+        }
       }
       return owner
     }
@@ -273,10 +278,15 @@ export const share: {
   return key
 }
 
+const failed = (reader: Kernel.Instance, error: unknown): undefined => {
+  Kernel.fail(reader, "shared", Cause.die(error))
+  return undefined
+}
+
 // Readers that rebind when their own keyed Layer is replaced.
 const swapping = new WeakSet<Kernel.Instance>()
 
-// An owner's readers, which keep it subscribed to the Atom while there are any.
+// An owner's readers. The first one opens the Atom's subscription, in `~owner`, and the last one to leave closes it.
 class Readers extends Set<Kernel.Instance> {
   readonly open: () => () => void
   close: (() => void) | undefined
@@ -284,13 +294,12 @@ class Readers extends Set<Kernel.Instance> {
     super()
     this.open = open
   }
-  override add(reader: Kernel.Instance): this {
-    if (this.size === 0) this.close = this.open()
-    return super.add(reader)
-  }
   override delete(reader: Kernel.Instance): boolean {
     const had = super.delete(reader)
-    if (had && this.size === 0) this.close!()
+    if (had && this.size === 0) {
+      this.close!()
+      this.close = undefined
+    }
     return had
   }
 }
