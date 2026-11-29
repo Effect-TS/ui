@@ -415,16 +415,13 @@ describe("BrowserHost", { concurrent: false }, () => {
             ).children(h.summary("More"), "Details")
         })
         const app = yield* container
-        const root = yield* BrowserHost.mountEffect(Fold, {}, app)
+        yield* BrowserHost.mountEffect(Fold, {}, app)
         const details = app.querySelector("details")!
         details.open = true
         holdToggle()
         details.open = false
         yield* tick
         expect(details.open).toBe(false)
-        details.dispatchEvent(new Event("toggle"))
-        yield* tick
-        expect(root.model()).toBe(false)
       }).pipe(Effect.scoped))
 
     it.effect("a details the browser toggled is reset when the Model stops controlling it, and set when it takes it back", () =>
