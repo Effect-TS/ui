@@ -278,7 +278,7 @@ describe("NativeHost", () => {
   })
 
   // FakeFabric fails a commit that gives a tag a new parent, as Fabric does.
-  it("rebuilds a node that changes parent, and keeps one moved among siblings", () => {
+  it("rebuilds a node that changes parent, and keeps one moved among siblings or parked between commits", () => {
     const fabric = FakeFabric.make()
     const { host, root } = NativeHost.make({
       ui: fabric.ui,
@@ -324,6 +324,18 @@ describe("NativeHost", () => {
     assert.strictEqual(
       FakeFabric.print(fabric.committed()),
       "<RCTText><RCTVirtualText>moving</></><RCTView><RCTView></></>"
+    )
+
+    const boxTag = FakeFabric.find(
+      fabric.committed(),
+      FakeFabric.byName("RCTView")
+    )!.tag
+    host.insertBefore(host.createContainer!(), box, undefined)
+    host.insertBefore(root, box, undefined)
+    host.commit!()
+    assert.strictEqual(
+      FakeFabric.find(fabric.committed(), FakeFabric.byName("RCTView"))!.tag,
+      boxTag
     )
   })
 
