@@ -104,10 +104,11 @@ export const openSettings: Effect.Effect<void, Native.DeviceError> = device
 export const initialURL: Effect.Effect<
   Option.Option<string>,
   Native.DeviceError
-> = device.promise(nameOf, "getInitialURL", async (m) => {
-  const url: string | null = await m.getInitialURL()
-  return url ? Option.some(url) : Option.none()
-})
+> = device.promise(
+  nameOf,
+  "getInitialURL",
+  async (m) => Option.fromNullishOr<string>((await m.getInitialURL()) || null)
+)
 
 /**
  * An extra of an Android intent.

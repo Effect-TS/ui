@@ -216,12 +216,6 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
   Layer.unwrap(Effect.gen(function*() {
     const device = yield* Native.Device
     const { prefixes } = options
-    const launched = prefixes === undefined
-      ? Option.none<string>()
-      : yield* Linking.initialURL.pipe(
-        Effect.orElseSucceed(Option.none<string>),
-        Effect.provideService(Native.Device, device)
-      )
     // A deep link the routes don't parse, with no catch-all, isn't one.
     const routed = (url: string) =>
       Option.filter(
@@ -230,7 +224,15 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
       )
     const base = options.routes.base()
     const root = base === "#" ? "#/" : base || "/"
-    const start = Option.flatMap(launched, routed)
+    const start = prefixes === undefined ?
+      root :
+      yield* Linking.initialURL.pipe(
+        Effect.map((url) =>
+          Option.getOrElse(Option.flatMap(url, routed), () => root)
+        ),
+        Effect.orElseSucceed(() => root),
+        Effect.provideService(Native.Device, device)
+      )
     const follow = Layer.effectDiscard(Effect.gen(function*() {
       const router = yield* Router.Router
       // The bottom handler: a BackHandler.onPress gets the press first.
@@ -260,7 +262,7 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
       follow,
       Router.make({
         routes: options.routes,
-        history: memoryHistory(Option.getOrElse(start, () => root), device),
+        history: memoryHistory(start, device),
         restore: false,
         onSettled: options.onSettled
       })
