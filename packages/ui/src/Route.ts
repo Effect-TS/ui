@@ -33,6 +33,8 @@
  * - A lone value decodes into an array field, so `?tag=x` is `["x"]`.
  * - A field with a decoding default holds it when its key is absent, `make`
  *   fills it in, and `print` leaves out a param equal to it.
+ * - `print` encodes search like `URLSearchParams` and GET forms: a space is
+ *   `+`, a literal plus is `%2B`. Parsing accepts `+` and `%20`.
  *
  * **Base path**
  *
@@ -529,13 +531,25 @@ const parseSearch = (input: string): RawSearch | undefined => {
   return search
 }
 
+// application/x-www-form-urlencoded, as URLSearchParams and GET forms print it
+const encodeSearchComponent = (text: string): string =>
+  encodeURIComponent(text).replace(
+    /%20|[!'()~]/g,
+    (found) =>
+      found === "%20"
+        ? "+"
+        : `%${found.charCodeAt(0).toString(16).toUpperCase()}`
+  )
+
 const printSearch = (search: unknown): string => {
   if (typeof search !== "object" || search === null) return ""
   const parts: Array<string> = []
   for (const [key, value] of Object.entries(search)) {
     for (const item of Array.isArray(value) ? value : [value]) {
       if (typeof item === "string") {
-        parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(item)}`)
+        parts.push(
+          `${encodeSearchComponent(key)}=${encodeSearchComponent(item)}`
+        )
       }
     }
   }
