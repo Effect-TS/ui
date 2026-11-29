@@ -379,15 +379,24 @@ describe("Animation", { concurrent: false }, () => {
     }
   )
 
-  it("keeps what set shows without a native driver over a render that leaves the target", async () => {
+  it("keeps what set shows without a native driver until a render changes the target", async () => {
     const { close, find, printed, root, settle } = await FakeFabric.mount((
       root
     ) => Renderer.mount(Box, {}, root))
+    const opacity = () => find((n) => n.props.height === 10).props.opacity
     Animation.set(boxName, { opacity: 0.25 })
     root.send({ _tag: "Ended" })
     await settle()
     assert.include(printed(), "ended 1")
-    assert.strictEqual(find((n) => n.props.height === 10).props.opacity, 0.25)
+    assert.strictEqual(opacity(), 0.25)
+
+    // As with the driver, a transition makes the values the targets, so the
+    // render of its end, still at 1, moves back and reports that end too.
+    Animation.set(boxName, { opacity: 0.5 }, Animation.immediate)
+    await settle()
+    await settle()
+    assert.include(printed(), "ended 3")
+    assert.strictEqual(opacity(), 1)
     await close()
   })
 

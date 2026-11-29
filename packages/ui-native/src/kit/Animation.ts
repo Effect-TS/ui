@@ -512,16 +512,20 @@ export const set = (
     const shown = plain.get(n)
     if (shown === undefined) return
     // As with the driver, only the numeric leaves of the element's style
-    // are set, by their place in it. Fabric shows a transform flattened, one
-    // item per leaf.
+    // are set, by their place in it, and with `transition` they become its
+    // targets. Fabric shows a transform flattened, one item per leaf.
     const was = n.props.transform as ReadonlyArray<object> | undefined
+    const targets: Record<string, Layer> = { ...shown }
     let flat: Array<object> | undefined
+    let items: Array<object> | undefined
     let i = 0
-    leaves(shown, (path, value) => {
+    leaves(shown, (path, value, layer) => {
       const [key, item, k] = path.split(".") as [keyof Style, string, string]
       if (k === undefined) {
-        const v = style[key]
-        if (typeof value === "number" && v !== undefined) n.host.set(n, key, v)
+        const v = style[key] as number | undefined
+        if (typeof value !== "number" || v === undefined) return
+        n.host.set(n, key, v)
+        targets[key] = { ...layer, value: v }
         return
       }
       const v = (style.transform as Transforms | undefined)?.[+item]?.[
@@ -529,12 +533,19 @@ export const set = (
       ]
       if (typeof value === "number" && v !== undefined) {
         ;(flat ??= [...was!])[i] = { [k]: v }
+        items ??= [...layer.value as Transforms]
+        items[+item] = { ...items[+item], [k]: v }
       }
       i++
     })
     if (flat !== undefined) n.host.set(n, "transform", flat)
     n.host.commit()
-    if (transition !== undefined) n.host.fire(n, "animationEnd", {})
+    if (transition === undefined) return
+    if (items !== undefined) {
+      targets.transform = { ...shown.transform!, value: items as Transforms }
+    }
+    plain.set(n, targets)
+    n.host.fire(n, "animationEnd", {})
     return
   }
   const spec: Record<string, Layer> = {}
@@ -826,7 +837,8 @@ const setSpec = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
     return show(d, n, host)
   }
   // Without a native driver, the view shows its targets, and reaches them
-  // at the commit.
+  // at the commit. As with the driver, a target that stays leaves what
+  // `set` shows.
   const last = plain.get(n)
   for (const key in last) {
     if (spec?.[key] === undefined) host.set(n, key, undefined)
@@ -838,7 +850,7 @@ const setSpec = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
     const was = last?.[key]?.value ?? layer.from ?? layer.value
     if (JSON.stringify(shown) !== JSON.stringify(resolve(was, true))) {
       moved = true
-    }
+    } else if (last?.[key] !== undefined) continue
     host.set(n, key, shown)
   }
   if (spec === undefined) plain.delete(n)
