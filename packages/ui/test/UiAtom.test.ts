@@ -146,7 +146,6 @@ it.effect("a reader that fails to bind shows its fallback and leaves no subscrip
       throw new Error("boom")
     })
     const Boom = UiAtom.share(boomAtom, { name: "Boom" })
-    // An Atom that throws as it's first read, and one followed by an owner that isn't there.
     const Throws = Component.define({
       name: "Throws",
       model: Schema.Null,

@@ -2,12 +2,9 @@
  * Shares effect's Atoms with components, as owners of shared state.
  *
  * `share` turns an Atom into a `SharedKey`. A component lists it in `reads`
- * like any other owner, and reads the Atom's current value as `h.reads`,
- * `p.reads` and `$.reads`: from the first render, re-rendering when it
- * changes, with `onChange` for a message. `set` and `refresh` write it with a
- * silent Command. The value comes from the `AtomRegistry` the reader is
- * given, which reading or writing requires. The Atom stays mounted in that
- * registry while a reader is.
+ * like any other owner and re-renders when the Atom changes. `set` and
+ * `refresh` write it with a silent Command. The value comes from the reader's
+ * `AtomRegistry`, where the Atom stays mounted while a reader is.
  *
  * **Example** (A counter whose count is an Atom)
  *
@@ -109,26 +106,21 @@ export interface Writable<in out Name extends string, in out R, in out W>
  *
  * **Details**
  *
- * `name` names the owner in the log, in `Story`'s `shared` step and in
- * the Commands: `${name}.set` and `${name}.refresh`, each logged with its
- * args and silent. On the Wire, `schema` encodes the value in a reader's
- * `Update`. Without one, and always for the `set` args, since an Atom can
- * take a different type from the one it reads, values are encoded as
- * `MessageLog.structural` does.
+ * `name` names the owner in the log and in `Story`'s `shared` step, and
+ * prefixes the Commands `${name}.set` and `${name}.refresh`. `schema`
+ * encodes the value in a reader's `Update`. Without one, and always for the
+ * `set` args (an Atom may take a different type from the one it reads),
+ * values are encoded as `MessageLog.structural` does.
  *
- * Sharing doesn't place the Atom in the tree: there is no owner above the
- * reader. A reader takes the value from the `AtomRegistry` in its own
- * services, and `set` writes the registry of the component that issued it,
- * so two subtrees given different registries keep apart. While a Layer above
- * the reader is still building, the reader reads through the services above
- * that Layer, and moves to the Layer's registry once it is ready, as a
- * kept-alive reader drawn under another owner does: re-rendered, with no
- * `onChange`. So does a reader whose own keyed Layer is replaced. A Command it
- * issues meanwhile waits for the Layer, with args computed from the value it
- * read. A reader fails when no ready Layer provides a registry, or when the
- * Atom throws as it's first read. The Atom is mounted in the registry from the
- * first reader until the last one unmounts, so an Atom without
- * `Atom.keepAlive` or an idle TTL resets then.
+ * There is no owner above the reader. A reader reads the `AtomRegistry` in
+ * its own services, and `set` writes the issuer's, so subtrees given
+ * different registries stay apart. While a Layer above the reader is still
+ * building, the reader reads the registry above that Layer, then moves to the
+ * Layer's once it is ready, re-rendering without `onChange`. It moves the
+ * same way when its own keyed Layer is replaced. A reader fails when no ready
+ * Layer provides a registry, or when the Atom throws as it's first read. The
+ * Atom stays mounted from the first reader until the last one unmounts, so an
+ * Atom without `Atom.keepAlive` or an idle TTL resets then.
  *
  * In a `Story` or `Scene`, give a reader the value with `.shared(Key, value)`.
  *
@@ -196,7 +188,7 @@ export const share: {
       collected: undefined,
       held: false
     }
-    // Enough of an instance for the shared-state runtime: an owner with no reads, sharing the Atom's value.
+    // Just enough of an instance for sharedRun: an owner with no reads whose shares is the Atom's value.
     const owner = {
       tree,
       path: name,
@@ -215,8 +207,8 @@ export const share: {
     atom,
     refresh: () => Refresh.make(),
     "~owner": (reader) => {
-      // The services the reader's Commands run with. Until a Layer above it is ready, it reads through the
-      // ones above that, and again once the Layer is ready, or once its own keyed Layer is replaced.
+      // Read the registry from the services the reader's Commands run with, skipping Layers still building.
+      // Rebind once such a Layer is ready, or when the reader's own keyed Layer is replaced.
       if (!swapping.has(reader)) {
         swapping.add(reader)
         ;(reader.swaps ??= []).push(() =>
@@ -254,7 +246,7 @@ export const share: {
       if (owner === undefined) {
         byRegistry.set(registry, owner = ownerIn(reader.tree, registry))
       }
-      // The first reader opens the subscription, and fails if the Atom throws as it's read.
+      // Opened here rather than in `bindAll`, so an Atom that throws fails this reader, not its parent.
       const readers = (owner.owning as sharedRun.Owning).readers as Readers
       if (readers.close === undefined) {
         try {
@@ -267,7 +259,7 @@ export const share: {
     }
   }
   if (Atom.isWritable(atom)) {
-    // Its args are logged structurally: `schema` encodes what the Atom reads, which it may not take.
+    // `schema` encodes what the Atom reads, which it may not take, so the args are structural.
     const SetAtom = write(
       name + ".set",
       { value: Schema.Any },
@@ -283,10 +275,10 @@ const failed = (reader: Kernel.Instance, error: unknown): undefined => {
   return undefined
 }
 
-// Readers that rebind when their own keyed Layer is replaced.
+// Readers already rebinding on their own keyed Layer's swap.
 const swapping = new WeakSet<Kernel.Instance>()
 
-// An owner's readers. The first one opens the Atom's subscription, in `~owner`, and the last one to leave closes it.
+// The Atom's subscription lives from the first reader, opened in `~owner`, until the last one leaves.
 class Readers extends Set<Kernel.Instance> {
   readonly open: () => () => void
   close: (() => void) | undefined

@@ -461,8 +461,8 @@ export declare namespace Shared {
  * either the component or its key resolve to the same owner instance.
  *
  * `R` is what reading the key requires: `Shared<Name>`, an owner above,
- * unless the key brings its own owner from outside the tree, as
- * `UiAtom.share` does with the `AtomRegistry`.
+ * unless the owner is outside the tree, as `UiAtom.share`'s needs only an
+ * `AtomRegistry`.
  *
  * @stability experimental
  * @category models
@@ -507,7 +507,7 @@ export declare namespace SharedKey {
     readonly sharesSchema: Schema.Codec<any, any> | undefined
     readonly receives: Schema.Codec<any, any>
     /**
-     * The owner of a key from outside the tree, for a reader, in place of the nearest one above.
+     * Finds a reader's owner when it isn't in the tree, in place of the nearest one above.
      *
      * @internal
      */

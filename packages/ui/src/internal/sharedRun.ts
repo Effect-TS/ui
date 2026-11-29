@@ -135,7 +135,6 @@ const bindAll = (inst: Inst): boolean => {
   for (const read of readsOf(definitionOf(inst))) {
     const owned = read.key
     const was = reading.owners.get(owned)
-    // A key from outside the tree brings its own owner.
     const owner = owned["~owner"]?.(inst) ?? nearest(inst, owned)
     if (owner === was && (owner !== undefined || read.optional)) continue
     Kernel.markDirty(inst)
