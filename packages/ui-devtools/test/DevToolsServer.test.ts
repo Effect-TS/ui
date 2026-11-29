@@ -450,7 +450,11 @@ describe("DevToolsServer", { concurrent: false }, () => {
           events: [],
           adopted: false
         } as MessageLog.Entry)
-        yield* wait(150)
+        yield* agent.call<ReadonlyArray<any>>("list_sessions").pipe(
+          Effect.filterOrFail(([session]) => session?.last === 1),
+          Effect.retry(Schedule.spaced("10 millis")),
+          Effect.timeout("5 seconds")
+        )
         const state = yield* agent.call("get_state", { instance: 1 })
         assert.deepStrictEqual(state.model, { "~truncated": 2 })
       }).pipe(Effect.scoped),
