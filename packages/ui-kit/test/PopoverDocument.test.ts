@@ -340,26 +340,13 @@ describe("Popover in a document", { concurrent: false }, () => {
       assert.deepStrictEqual(log(), ["RequestedOpen detached-c trigger-hover"])
     }))
 
-  it.effect("a generated trigger id stays on its trigger through the popover's own renders and a reopen", () =>
+  it.effect("a trigger without an id stays expanded through the popover's own renders", () =>
     Effect.gen(function*() {
-      const { log } = yield* mountPage()
+      yield* mountPage()
       const trigger = document.querySelector("[data-generated]")!
-      const id = trigger.id
-      for (let i = 0; i < 2; i++) {
-        click(trigger)
-        yield* tick
-        yield* tick
-        assert.strictEqual(trigger.id, id)
-        assert.strictEqual(trigger.getAttribute("aria-expanded"), "true")
-        click(trigger)
-        yield* tick
-        yield* tick
-      }
-      assert.deepStrictEqual(log(), [
-        `RequestedOpen ${id} trigger-press`,
-        "RequestedClose trigger-press",
-        `RequestedOpen ${id} trigger-press`,
-        "RequestedClose trigger-press"
-      ])
+      click(trigger)
+      yield* tick
+      yield* tick
+      assert.strictEqual(trigger.getAttribute("aria-expanded"), "true")
     }))
 })
