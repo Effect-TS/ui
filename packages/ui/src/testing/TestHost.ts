@@ -370,7 +370,10 @@ export const makeHost = (): Renderer.Host<TestNode> & {
         const once = Effect.flatMap(Queue.take(results), send)
         return Effect.ensuring(
           running.mount.stream ? Effect.forever(once) : once,
-          Effect.sync(() => mounts.delete(mount))
+          Effect.sync(() => {
+            mounts.delete(mount)
+            Queue.shutdownUnsafe(results)
+          })
         )
       }),
     commit: () => {
