@@ -188,9 +188,9 @@ export interface Steps<C extends AnyComponent, Parts = never>
    * - A button with `popovertarget` fires `toggle` on the popover with the
    *   state `popovertargetaction` asks for, when that changes it.
    * - A click on a label, outside its control and other interactive content,
-   *   sends `click` to the enabled control its `for` names, else to its
-   *   first labelable descendant. That control's defaults run unless its
-   *   `click` is cancelled.
+   *   then sends `click` to the enabled control its `for` names, else to its
+   *   first labelable descendant, as the label's `click` left the view. That
+   *   control's defaults run unless its `click` is cancelled.
    *
    * Each event goes to the view as the event before it left it. The click
    * throws when nothing handles any of them, and is ignored when none
@@ -480,7 +480,25 @@ class StepsImpl extends internal.SceneCursor {
           const released = enabled(root, pressed)
           if (released === undefined) return
           prevented = send(released, "click")
-          if (!prevented) apply(root, plan)
+          if (prevented) return
+          apply(root, plan)
+          // The label's click may have changed its control.
+          const label = follow(root, released, out)
+          const path = label &&
+            defaults.labelledControl(out.root, pathOf(label))
+          if (path === undefined) return
+          const at = out.root
+          const control = path[0]!
+          const labelled = `the control labelled by ${description}`
+          const controlPlan = defaults.planClickDefaults(
+            at,
+            control,
+            path,
+            labelled
+          )
+          if (send(control, "click", internal.pointer, labelled)) {
+            prevented = true
+          } else apply(at, controlPlan)
         }
         const apply = (
           root: Locator.Node,
@@ -500,8 +518,6 @@ class StepsImpl extends internal.SceneCursor {
             })
             if (send(now, planned.event, payload, planned.description)) {
               prevented = true
-            } else if (planned.defaults !== undefined) {
-              apply(root, planned.defaults)
             }
           }
         }

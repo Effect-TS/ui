@@ -291,7 +291,7 @@ class HtmlPlayCursor extends internal.PlayCursor {
             send(node, "pointerup")
             if (!skipMouse) send(node, "mouseup", () => scene.mouse)
             const apply = (plan: ReadonlyArray<defaults.ClickEvent>) => {
-              for (const { checks, defaults, event, node, payload } of plan) {
+              for (const { checks, event, node, payload } of plan) {
                 const element = node as TestHost.TestElement
                 const sent = () => payload(container, (node) => node)
                 if (checks !== undefined) {
@@ -303,12 +303,26 @@ class HtmlPlayCursor extends internal.PlayCursor {
                   element.props.popoverOpen =
                     (sent() as Html.PopoverTogglePayload).open
                 }
-                if (!send(element, event, sent) && defaults !== undefined) {
-                  apply(defaults)
-                }
+                send(element, event, sent)
               }
             }
-            if (!send(node, "click")) apply(plan)
+            if (!send(node, "click")) {
+              apply(plan)
+              const path = defaults.labelledControl(
+                container,
+                internal.ancestors(node)
+              )
+              if (path !== undefined) {
+                const control = path[0] as TestHost.TestElement
+                const plan = defaults.planClickDefaults(
+                  container,
+                  control,
+                  path,
+                  `the control labelled by ${locator.description}`
+                )
+                if (!send(control, "click")) apply(plan)
+              }
+            }
           }
           if (!reached) {
             throw new Error(
