@@ -24,6 +24,7 @@ export interface Host<N = any> {
       owner: Instance,
       rec: Rec,
       slot: string | undefined,
+      // May be a lazy component that hasn't loaded.
       component: Runnable
     ) => boolean)
     | undefined
@@ -413,8 +414,8 @@ export const rendered = { _tag: "Rendered" } as const
 
 const emptyText: View.Text = { _tag: "Text", text: "" }
 
-// The placeholders of children the host holds.
-const placeholders = new WeakSet<Rec>()
+// The placeholder of a child the host holds, told apart by identity.
+const heldText: View.Text = { _tag: "Text", text: "" }
 
 const fallbackOf = (
   owner: Instance,
@@ -1082,15 +1083,14 @@ export const mountChild = (
   const loaded = component["~load"] === undefined
     ? component
     : component["~load"](owner, rec, at)
-  if (loaded === null) placeholders.add(held = create(owner, emptyText))
-  else if (loaded === undefined) {
+  if (loaded === undefined) {
     held = loadingIn(
       owner,
       view,
       component["~cause"](),
       (fallback) => create(owner, fallback)
     )
-  } else if (FeatureId in (component = loaded)) {
+  } else if (loaded !== null && FeatureId in (component = loaded)) {
     const ctx = env.ctx
     if (ctx === undefined) {
       if (dev) checkFallback(owner.path, view)
@@ -1113,8 +1113,10 @@ export const mountChild = (
         waiting: []
       }
     }
-  } else if (owner.tree.host.hold?.(owner, rec, at, component)) {
-    placeholders.add(held = create(owner, emptyText))
+  } else if (
+    loaded === null || owner.tree.host.hold?.(owner, rec, at, component)
+  ) {
+    held = create(owner, heldText)
   }
   const child = rec.inst = held === undefined
     ? new Instance(owner.tree, component, owner, rec, view.props, env)
@@ -1410,7 +1412,7 @@ export const patchChild = (
   old.v = view
   if (shown !== undefined) {
     // A held child keeps its placeholder: the host settles it with the latest view.
-    if (placeholders.has(shown[0]!)) return old
+    if (shown[0]!.v === heldText) return old
     shown[0] = child === inst
       ? (view.component as Runnable)["~load"] === undefined
         ? inFallback(

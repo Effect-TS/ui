@@ -95,7 +95,7 @@ const shippedOf = (state: Renderer.State): Shipped => {
 }
 
 const decode = (
-  component: Kernel.Runnable,
+  component: Kernel.Runnable | Component.Any,
   encoded: unknown,
   shipped?: queryCore.ShippedContext | undefined
 ): Exit.Exit<Decoded, unknown> | Fiber.Fiber<Decoded, unknown> =>
@@ -229,7 +229,7 @@ export const make = (
     const served = serves(owner, path)
     if (view.alive === undefined) active?.child(path, served)
     // A served lazy child keeps the server's nodes while its module loads.
-    const pending = component["~load"] !== undefined
+    const pending = lazy.isLazy(component)
     if (pending && (!served || view.alive !== undefined)) return false
     const from = served
       ? state as Saved
@@ -272,7 +272,7 @@ export const make = (
       state: shipped()?.inline(component, from[path]) ?? from[path],
       reported: from["~reported"]?.[path]
     })
-    const go = (exit: Exit.Exit<Decoded, unknown> | undefined) => {
+    const go = (exit: Exit.Exit<Decoded, unknown>) => {
       const tree = owner.tree
       drops.delete(rec)
       tree.schedule(() => {
@@ -280,11 +280,9 @@ export const make = (
         const placeholder = rec.kids?.[0]!.node
         const range = adoption?.resume(placeholder)
         if (rec.inst === owner && !owner.closed && !tree.closed) {
-          if (exit !== undefined) {
-            decoded.set(path, Exit.isSuccess(exit) ? exit.value : undefined)
-            if (!served) given.set(path, from)
-            resumed.add(rec)
-          }
+          decoded.set(path, Exit.isSuccess(exit) ? exit.value : undefined)
+          if (!served) given.set(path, from)
+          resumed.add(rec)
           const outer = active
           active = range
           if (range !== undefined) use(host, range.host)
@@ -305,29 +303,28 @@ export const make = (
         finish()
       })
     }
+    const run = (
+      exit: Exit.Exit<Decoded, unknown> | Fiber.Fiber<Decoded, unknown>
+    ) => {
+      if (Exit.isExit(exit)) return go(exit)
+      exit.addObserver(go)
+      drops.set(rec, [owner, () => exit.interruptUnsafe()])
+    }
     if (pending) {
       // Decodes once loaded, still holding the server's range. Runs once:
       // after the load, or when the child is replaced first.
       const loaded = () => {
         if (!drops.delete(rec)) return
         const page = lazy.componentOf(component)
-        if (rec.inst !== owner || page === undefined) return go(undefined)
-        const exit = decode(
-          page as unknown as Kernel.Runnable,
-          from[path],
-          shipped()?.lookup
-        )
-        if (Exit.isExit(exit)) return go(exit)
-        exit.addObserver(go)
-        drops.set(rec, [owner, () => exit.interruptUnsafe()])
+        if (rec.inst !== owner || page === undefined) {
+          return go(Exit.interrupt())
+        }
+        run(decode(page, from[path], shipped()?.lookup))
       }
-      ;(component as unknown as Component.Lazy.Any).preload().then(loaded)
+      component.preload().then(loaded)
       drops.set(rec, [owner, loaded])
-    } else if (exit !== undefined && Exit.isExit(exit)) go(exit)
-    else if (exit !== undefined) {
-      exit.addObserver(go)
-      drops.set(rec, [owner, () => exit.interruptUnsafe()])
-    } else {
+    } else if (exit !== undefined) run(exit)
+    else {
       let waiting = true
       const wake = () => {
         if (!waiting) return
