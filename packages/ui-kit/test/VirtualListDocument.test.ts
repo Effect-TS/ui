@@ -518,32 +518,69 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), 4000)
     }))
 
-  it.effect("glides to the end of a list that keeps growing with a smooth followEnd until something else scrolls it", () =>
+  it.effect("glides to the end of a list that keeps growing with a smooth followEnd until anything else moves it", () =>
     Effect.gen(function*() {
       const followEnd = { behavior: "smooth" } as const
+      const end = (count: number) => count * itemSize - 100
+      const viewport = () => document.querySelector<HTMLElement>(".viewport")!
       const { next, scrollTo, scrollTop } = yield* Steps([
         { followEnd },
         { followEnd, count: 1002 },
         { followEnd, count: 1004 },
-        { followEnd, count: 1006 }
+        { followEnd, count: 1006 },
+        { followEnd, count: 1008 },
+        { followEnd, count: 1010 },
+        { followEnd, count: 1012 },
+        {
+          followEnd,
+          count: 1012,
+          scrollTo: { target: VirtualListScrollTarget.Offset({ offset: 4000 }) }
+        },
+        { followEnd, count: 1014 },
+        { count: 1014 }
       ])
       const { settle } = yield* frames
-      scrollTo(1000 * itemSize - 100)
+      scrollTo(end(1000))
       yield* tick
 
       yield* next
-      assert.isBelow(scrollTop(), 1002 * itemSize - 100)
+      assert.isBelow(scrollTop(), end(1002))
       yield* next
-      assert.isBelow(scrollTop(), 1004 * itemSize - 100)
-
+      assert.isBelow(scrollTop(), end(1004))
       yield* settle
-      assert.strictEqual(scrollTop(), 1004 * itemSize - 100)
+      assert.strictEqual(scrollTop(), end(1004))
 
+      // A script scroll in an earlier frame callback, before its scroll event.
+      window.requestAnimationFrame(() => viewport().scrollTo({ top: 4000 }))
       yield* next
-      scrollTo(4000)
-      yield* tick
       yield* settle
       assert.strictEqual(scrollTop(), 4000)
+
+      // A wheel stops the glide where it is, and the next growth doesn't follow.
+      scrollTo(end(1006))
+      yield* tick
+      yield* next
+      const wheeled = scrollTop()
+      viewport().dispatchEvent(new Event("wheel"))
+      yield* settle
+      yield* next
+      assert.strictEqual(scrollTop(), wheeled)
+
+      // Back at the end it follows again, until a request or the props take over.
+      scrollTo(end(1010))
+      yield* tick
+      yield* next
+      yield* next
+      yield* settle
+      assert.strictEqual(scrollTop(), 4000)
+      scrollTo(end(1012))
+      yield* tick
+      yield* next
+      const unfollowed = scrollTop()
+      yield* next
+      yield* settle
+      assert.isBelow(unfollowed, end(1014))
+      assert.strictEqual(scrollTop(), unfollowed)
     }))
 
   it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>

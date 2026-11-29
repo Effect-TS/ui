@@ -95,8 +95,8 @@
  * until it's applied, a newer request replaces it, or the user scrolls.
  * `followEnd` keeps the end in
  * view while the user is there. With `behavior: "smooth"` it glides after
- * the end as it moves, such as a streamed reply, and any other scroll stops
- * the glide. It still jumps to place the list, after a `dataset` change,
+ * the end as it moves, such as a streamed reply. A wheel, a touch, a
+ * new `scrollTo` or any other scroll stops the glide where it is. It still jumps to place the list, after a `dataset` change,
  * and with reduced motion. `contentAlignment: "end"` places a list
  * shorter than its viewport at the bottom, as a chat does. Neither reverses
  * the order of the elements.
@@ -496,15 +496,17 @@ const TrackVirtualList = Mount.makeStream(
         }
         const scroller = () =>
           viewport ?? document.scrollingElement ?? document.documentElement
-        const movedByUser = () => {
-          const top = scrollTop()
+        const moved = () => {
           const element = scroller()
-          const moved = !Virtualizer.same(
-            top,
+          return !Virtualizer.same(
+            scrollTop(),
             Math.min(seen, element.scrollHeight - element.clientHeight)
           )
-          seen = top
-          return moved
+        }
+        const movedByUser = () => {
+          const user = moved()
+          seen = scrollTop()
+          return user
         }
         const toEnd = () => {
           if (list === viewport) {
@@ -769,15 +771,30 @@ const TrackVirtualList = Mount.makeStream(
           return null
         }
 
-        const unpin = () => {
+        const halt = () => {
+          window.cancelAnimationFrame(glide)
+          glide = 0
+        }
+
+        const unpin = (event: Event) => {
           pinned = null
+          // A wheel or a touch is about to scroll: the glide yields, and the
+          // list reports where it stopped.
+          if (
+            glide !== 0 &&
+            (event.type === "wheel" || event.type === "touchmove")
+          ) {
+            halt()
+            report(null)
+          }
         }
 
         // A frame of a glide: a share of the way to the end, so it keeps up
-        // as the end moves. A scroll from anything else stops it in onScroll,
-        // which runs before the frame.
+        // as the end moves. Any scroll it didn't make ends it, also one from
+        // an earlier frame callback whose scroll event is still to come.
         const step = (now: number) => {
           glide = 0
+          if (moved()) return onScroll()
           const delta = toEnd()
           const by = Math.max(
             1,
@@ -796,6 +813,7 @@ const TrackVirtualList = Mount.makeStream(
             reduced ??= window.matchMedia?.("(prefers-reduced-motion: reduce)")
           }
           if (args.head === null || args.epoch !== epoch || reduced?.matches) {
+            halt()
             return scrollBy(toEnd())
           }
           keepAnchor()
@@ -815,8 +833,7 @@ const TrackVirtualList = Mount.makeStream(
 
         const onScroll = () => {
           if (movedByUser()) {
-            window.cancelAnimationFrame(glide)
-            glide = 0
+            halt()
             pinned = null
             if (args.waiting) send(Virtualizer.Message.ScrolledByUser())
           }
@@ -880,6 +897,7 @@ const TrackVirtualList = Mount.makeStream(
             (applied === null ||
               !Virtualizer.sameScrollTo(applied, request.scrollTo))
           ) {
+            halt()
             applied = request.scrollTo
             pinned = request
             go(request)
@@ -888,7 +906,10 @@ const TrackVirtualList = Mount.makeStream(
           } else {
             if (pinned !== null) go(pinned, follow)
             else if (args.threshold !== null && atEnd) follow()
-            else keepAnchor()
+            else {
+              halt()
+              keepAnchor()
+            }
             capture()
             report(null)
           }
@@ -1001,7 +1022,7 @@ const TrackVirtualList = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             disposed = true
-            window.cancelAnimationFrame(glide)
+            halt()
             clearTimeout(focusTimer)
             clearTimeout(endTimer)
             resizeObserver?.disconnect()
