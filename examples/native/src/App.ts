@@ -300,13 +300,18 @@ export const Home = Native.component({
             .on("input", ({ value }) => Message.ChangedName({ value })),
           pressable(h, Message.ClickedAdd(), "Add to list")
         ),
+      // A larger font scale wraps this row, and it sits high enough that the
+      // wrapped row stays on a short screen.
+      h.view.style({ flexDirection: "row", flexWrap: "wrap", gap: 12 })
+        .children(
+          pressable(h, Message.ToggledVirtual(), "Virtual list", true),
+          pressable(h, Message.ToggledList(), "Long list", true),
+          Link(h, { href: AppRoute.print(AppRoute.About()) }).style(destination)
+            .children(h.text.style(destinationLabel).children("About"))
+        ),
       h.input.value(model.notes).placeholder("Notes").prop("multiline", true)
         .style({ ...field, minHeight: 72, fontSize: 16 })
         .on("input", ({ value }) => Message.ChangedNotes({ value })),
-      h.text.style({ fontSize: 18, color: "#374151" }).children(
-        "Hello, ",
-        h.text.style({ fontWeight: "bold" }).children(model.name || "stranger")
-      ),
       Pan(h, {
         onMove: ({ dx }) => Message.Dragged({ dx }),
         onEnd: Message.Dropped(),
@@ -319,14 +324,10 @@ export const Home = Native.component({
         borderRadius: 8,
         backgroundColor: "#e5e7eb"
       }).children(h.text.style({ fontSize: 16 }).children("Drag me")),
-      // A larger font scale wraps the row instead of clipping a destination.
-      h.view.style({ flexDirection: "row", flexWrap: "wrap", gap: 12 })
-        .children(
-          pressable(h, Message.ToggledVirtual(), "Virtual list", true),
-          pressable(h, Message.ToggledList(), "Long list", true),
-          Link(h, { href: AppRoute.print(AppRoute.About()) }).style(destination)
-            .children(h.text.style(destinationLabel).children("About"))
-        ),
+      h.text.style({ fontSize: 18, color: "#374151" }).children(
+        "Hello, ",
+        h.text.style({ fontWeight: "bold" }).children(model.name || "stranger")
+      ),
       h.text.style({ fontSize: 16, color: "#374151" }).children(
         model.selected === "" ? "Tap an item" : `Selected ${model.selected}`,
         model.hovered === "" ? "" : `, hovering ${model.hovered}`,
