@@ -2548,29 +2548,25 @@ describe("HtmlServer", { concurrent: false }, () => {
       yield* TestHost.settle
       expect(result.document.title).toBe("mounted")
     })))
-  it.effect("adopts the server's Model when a beforeCommit mount updates an instance that waits, whatever the log keeps, and replays to the live Model", () =>
+  it.effect("adopts the server's Model when a beforeCommit mount updates a waiting instance, with a bounded log", () =>
     hosted(Effect.gen(function*() {
       const Message = UiSchema.TaggedEnum({ Shown: {} })
       const Sheet = Html.component({
         name: "Sheet",
-        model: Schema.Struct({ shown: Schema.Boolean }),
+        model: Schema.Boolean,
         message: Message
       }).make({
-        init: () => ({ shown: false }),
-        update: () => ({ shown: true }),
+        init: () => false,
+        update: () => true,
         view: (h) =>
           h.div.onMount(
-            Mount.make(
-              "Show",
-              { args: {}, beforeCommit: true },
-              () => Effect.succeed(Message.Shown())
-            )()
+            Mount.make("Show", { args: {}, beforeCommit: true }, () =>
+              Effect.succeed(Message.Shown()))()
           )
       }).pipe(Component.provide(Layer.empty))
       const result = yield* ssr(Sheet, {}, { logSize: 4 })
-      assert.deepStrictEqual(Story.fromLog(Sheet, result.log).model, {
-        shown: true
-      })
+      // The live Model, which replay must reach from `Mounted`.
+      assert.isTrue(Story.fromLog(Sheet, result.log).model)
     })))
   it.effect("compares the client's first fold, so a head that mounts while an instance waits isn't a mismatch", () =>
     hosted(Effect.gen(function*() {
