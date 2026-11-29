@@ -198,13 +198,23 @@ export const tag = (tag: string): Locator =>
   make(`<${tag}>`, (root) => elements(root).filter((node) => node.tag === tag))
 
 /**
- * What `locator` finds inside the elements `container` finds.
+ * What `locator` finds inside the elements `container` finds. The container
+ * comes first in both forms: `pipe(button, Locator.inside(form))` is
+ * `Locator.inside(form, button)`.
  *
  * @stability experimental
  * @category locators
  * @since 0.1.0
  */
-export const inside = (container: Locator, locator: Locator): Locator =>
+export const inside: {
+  (container: Locator): (locator: Locator) => Locator
+  (container: Locator, locator: Locator): Locator
+} = (container: Locator, locator?: Locator): any =>
+  locator === undefined
+    ? (locator: Locator) => scoped(container, locator)
+    : scoped(container, locator)
+
+const scoped = (container: Locator, locator: Locator): Locator =>
   make(`${locator.description} inside ${container.description}`, (root) => {
     const found = new Set<any>()
     for (const outer of container.all(root)) {

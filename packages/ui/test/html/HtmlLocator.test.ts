@@ -2,7 +2,7 @@
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator, Scene, TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, pipe } from "effect"
 import { Confirm } from "./fixtures/confirm.ts"
 import { Menu } from "./fixtures/popover.ts"
 import { TodoApp, TodoAppMessage, TodoItem } from "./fixtures/todos.ts"
@@ -394,6 +394,22 @@ describe("HtmlLocator", () => {
       }
       expect(Locator.get(el("div", {}, wrapped), Locator.text("OK")))
         .toBe(button)
+    })
+
+    it("inside scopes a locator, called directly or in a pipe", () => {
+      const inner = el("button", {}, text("Inside"))
+      const root = el(
+        "div",
+        {},
+        el("form", {}, inner),
+        el("button", {}, text("Outside"))
+      )
+      const form = Locator.tag("form")
+      const button = Locator.tag("button")
+      expect(Locator.all(root, Locator.inside(form, button))).toEqual([inner])
+      expect(Locator.all(root, pipe(button, Locator.inside(form)))).toEqual([
+        inner
+      ])
     })
 
     it.effect("a scene's view value, field values included", () =>
