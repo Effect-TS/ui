@@ -9,7 +9,10 @@
  * `Native.Device`, which the kit's device APIs read, and `TestDevice`, the
  * controls. It acts as that platform wherever the kit tells them apart:
  * native modules, event payloads, and iOS modules that emit only while
- * observed.
+ * observed. The layer also provides `Native.Host`. Use `setMeasure` to
+ * stub measurements and `log()` to inspect view commands and accessibility
+ * events. Focus and blur commands do not fire events or show the keyboard;
+ * fire those events explicitly and use `showKeyboard` when needed.
  *
  * A control sends its event at once. Run `TestHost.settle`, or a Play step,
  * to see the app's update. An alert, prompt or iOS share sheet the app
@@ -78,9 +81,11 @@
  * @stability experimental
  * @since 0.1.0
  */
+import type { TestHost } from "@effect/ui/testing"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import { operations } from "../internal/operations.ts"
 import type * as AccessibilityInfo from "../kit/AccessibilityInfo.ts"
 import type * as Alert from "../kit/Alert.ts"
 import type * as Appearance from "../kit/Appearance.ts"
@@ -91,7 +96,7 @@ import type * as Linking from "../kit/Linking.ts"
 import type * as PermissionsAndroid from "../kit/PermissionsAndroid.ts"
 import type * as StatusBar from "../kit/StatusBar.ts"
 import type * as Native from "../Native.ts"
-import { Device } from "../Native.ts"
+import { Device, Host } from "../Native.ts"
 
 /**
  * The platform a `TestDevice` acts as.
@@ -142,7 +147,8 @@ export interface Choice<
  *
  * An `Alert`, `Prompt` or `Share` holds what native was given, so an
  * Android alert lists only its last three buttons, and an Android share
- * joins the message and the URL.
+ * joins the message and the URL. View operations appear as `Command`
+ * entries. For example, `scrollTo` records `[x, y, animated]` as its args.
  *
  * @stability experimental
  * @category models
@@ -197,6 +203,17 @@ export type Entry =
     readonly colorScheme: Appearance.ColorScheme | "auto"
   }
   | { readonly _tag: "Announce"; readonly announcement: string }
+  | {
+    readonly _tag: "Command"
+    readonly node: TestHost.TestNode
+    readonly name: string
+    readonly args: ReadonlyArray<unknown>
+  }
+  | {
+    readonly _tag: "AccessibilityEvent"
+    readonly node: TestHost.TestNode
+    readonly type: string
+  }
 
 /**
  * The controls of a fake device.
@@ -205,7 +222,8 @@ export type Entry =
  *
  * It starts active, light, with the keyboard hidden, a 390 × 844 window at
  * scale 3, no initial URL, every URL openable, every permission denied and
- * every accessibility setting off.
+ * every accessibility setting off. Measurements return `undefined` until
+ * configured with `setMeasure`.
  *
  * @stability experimental
  * @category services
@@ -274,6 +292,14 @@ export interface TestDevice {
     setting: AccessibilityInfo.Setting,
     enabled: boolean
   ) => void
+  /**
+   * Sets the callback used by `Native.Host.measure`. Return a rect for
+   * the node, or `undefined` if it has no layout. Match the node against
+   * a node returned by `play.root.get` to stub a specific view.
+   */
+  readonly setMeasure: (
+    measure: (node: TestHost.TestNode) => Native.Rect | undefined
+  ) => void
   /** What the app asked the device to do. */
   readonly log: () => ReadonlyArray<Entry>
 }
@@ -322,7 +348,15 @@ const defined = <A extends object>(a: A): A =>
  * @category constructors
  * @since 0.1.0
  */
-export const make = (platform: Platform): Native.Device & TestDevice => {
+export const make = (platform: Platform): Native.Device & TestDevice =>
+  build(platform)[0]
+
+const build = (
+  platform: Platform
+): readonly [
+  Native.Device & TestDevice,
+  Context.Service.Shape<typeof Host>
+] => {
   const ios = platform === "ios"
   const listeners = new Map<string, Set<Listener>>()
   const counts = new Map<string, number>()
@@ -339,6 +373,7 @@ export const make = (platform: Platform): Native.Device & TestDevice => {
   let keyboard = false
   let initialURL: string | undefined
   let canOpen = (_url: string) => true
+  let measure = (_node: TestHost.TestNode): Native.Rect | undefined => undefined
 
   const log = (entry: Entry) => {
     entries.push(entry)
@@ -714,7 +749,16 @@ export const make = (platform: Platform): Native.Device & TestDevice => {
       }
     }
 
-  return {
+  // On TestHost, a ref holds a `TestNode` rather than a `NativeNode`.
+  const host = operations({
+    command: (node, name, args = []) =>
+      log({ _tag: "Command", node: node as any, name, args }),
+    accessibilityEvent: (node, type) =>
+      log({ _tag: "AccessibilityEvent", node: node as any, type }),
+    measure: (node) => measure(node as any)
+  })
+
+  return [{
     os: platform,
     on: (event, listener) => {
       let set = listeners.get(event)
@@ -805,24 +849,31 @@ export const make = (platform: Platform): Native.Device & TestDevice => {
       const event = entry(platform, setting)?.[1]
       if (event !== undefined) emit(event, value)
     },
+    setMeasure: (f) => {
+      measure = f
+    },
     log: () => entries.slice()
-  }
+  }, host]
 }
 
 /**
  * Provides a fake device for `platform` as `Native.Device`, with its
- * controls, `TestDevice`.
+ * controls, `TestDevice`, and a fake `Native.Host`. Use the controls to
+ * stub measurements and inspect host calls.
  *
  * @stability experimental
  * @category layers
  * @since 0.1.0
  */
-export const layer = (platform: Platform): Layer.Layer<TestDevice> =>
+export const layer = (
+  platform: Platform
+): Layer.Layer<TestDevice | Native.Host> =>
   Layer.effectContext(
     Effect.sync(() => {
-      const device = make(platform)
+      const [device, host] = build(platform)
       return Context.make(TestDevice, device).pipe(
-        Context.add(Device, device)
+        Context.add(Device, device),
+        Context.add(Host, host)
       )
     })
   )

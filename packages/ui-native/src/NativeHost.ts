@@ -34,6 +34,7 @@ import {
   mounted,
   surface
 } from "./internal/node.ts"
+import { operations } from "./internal/operations.ts"
 import { drop, fire, nearest, rectOf, route } from "./internal/touch.ts"
 import * as Native from "./Native.ts"
 
@@ -470,24 +471,22 @@ export const make = (options: Options): {
       update()
     }
   }
-  const operations: Context.Service.Shape<typeof Native.Host> = {
-    command,
-    focus: (n) => command(n, "focus"),
-    blur: (n) => command(n, "blur"),
-    scrollTo: (n, x, y, animated = true) =>
-      command(n, "scrollTo", [x, y, animated]),
-    scrollToEnd: (n, animated = true) => command(n, "scrollToEnd", [animated]),
-    accessibilityEvent(n, type) {
-      if (n.shadow !== undefined) ui.sendAccessibilityEvent(n.shadow, type)
-    },
-    measure(n) {
-      const rect = rectOf(n, false)
-      if (rect == null) return undefined
-      const [x, y, width, height] = rect as [number, number, number, number]
-      return { x, y, width, height }
-    }
+  return {
+    host,
+    root,
+    operations: operations({
+      command,
+      accessibilityEvent(n, type) {
+        if (n.shadow !== undefined) ui.sendAccessibilityEvent(n.shadow, type)
+      },
+      measure(n) {
+        const rect = rectOf(n, false)
+        if (rect == null) return undefined
+        const [x, y, width, height] = rect as [number, number, number, number]
+        return { x, y, width, height }
+      }
+    })
   }
-  return { host, root, operations }
 }
 
 // Skip Fabric commits for inline objects whose contents have not changed.

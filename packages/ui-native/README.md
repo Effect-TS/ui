@@ -204,6 +204,8 @@ Effect.gen(function*() {
 )
 ```
 
+The layer also provides `Native.Host` for Commands that measure, scroll or focus a view. Measurements return `undefined` by default; use `device.setMeasure(node => ...)` to return a rect for a node. `device.log()` records view commands and accessibility events. Focus and blur commands do not fire events or show the keyboard: fire those events explicitly and call `device.showKeyboard(height)` when needed.
+
 An alert, prompt or iOS share sheet stays open until the test answers it; Android reports a share as soon as the sheet opens. Pick a button by its text or, when two share a text, by `id` with the `buttons` the app showed: `device.answerAlert({ buttons, id: "discard" })`. `device.log()` lists what the app asked the device to do, such as the URLs it opened, the alerts it showed and its status bar style. Apps never import `@effect/ui-native/testing`, so it adds nothing to the bundle.
 
 ## Touches

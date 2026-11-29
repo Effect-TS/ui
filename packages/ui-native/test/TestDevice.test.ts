@@ -12,11 +12,14 @@ import * as StatusBar from "@effect/ui-native/kit/StatusBar"
 import * as Vibration from "@effect/ui-native/kit/Vibration"
 import * as Native from "@effect/ui-native/Native"
 import { TestDevice } from "@effect/ui-native/testing"
-import { Play, TestHost } from "@effect/ui/testing"
+import * as Command from "@effect/ui/Command"
+import * as Renderer from "@effect/ui/Renderer"
+import { Locator, Play, TestHost } from "@effect/ui/testing"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
@@ -351,4 +354,56 @@ describe("TestDevice", () => {
           ])
         })))
   })
+
+  // The fake Native.Host doesn't depend on the platform.
+  it("runs Commands on the views", () =>
+    run("ios", (device) =>
+      Effect.gen(function*() {
+        const List = Native.ref("List")
+        const Message = UiSchema.TaggedEnum({
+          Pressed: {},
+          Measured: { width: Schema.Number }
+        })
+        const Measure = Command.make("Measure", { args: {} }, () =>
+          Effect.gen(function*() {
+            const host = yield* Native.Host
+            const list = yield* Renderer.Refs.use((refs) =>
+              refs.lookup(List)
+            )
+            const node = Option.getOrThrow(list)
+            host.scrollTo(node, 0, 40)
+            return Message.Measured({ width: host.measure(node)?.width ?? 0 })
+          }))
+        const Screen = Native.component({
+          name: "Screen",
+          model: Schema.Number,
+          message: Message
+        }).make({
+          init: () =>
+            0,
+          update: {
+            Pressed: ($) => $.run(Measure.make({})),
+            Measured: (_, { width }) => width
+          },
+          view: (h, width) =>
+            h.scroll.ref(List).children(
+              h.view.on("press", Message.Pressed()).children(
+                h.text.children(`width:${width}`)
+              )
+            )
+        })
+        const play = yield* Play.make(Screen, {})
+        const list = play.root.get(Locator.tag("scroll"))
+        device.setMeasure((node) =>
+          node === list ? { x: 0, y: 0, width: 120, height: 600 } : undefined
+        )
+        yield* play.fire(Locator.text("width:0"), "press")
+        yield* play.expect(Locator.text("width:120")).toExist()
+        assert.deepStrictEqual(device.log(), [{
+          _tag: "Command",
+          node: list,
+          name: "scrollTo",
+          args: [0, 40, true]
+        }])
+      })))
 })
