@@ -397,14 +397,14 @@ describe("Animation", { concurrent: false }, () => {
     assert.include(printed(), "ended 1")
     assert.strictEqual(opacity(), 0.25)
 
-    // As with the driver, a transition makes the values the targets, so the
-    // render of its end, still at 1, moves back and reports that end too.
+    // The transition sets the target to 0.5. Its end event triggers a render
+    // targeting 1, which fires a second end event.
     Animation.set(boxName, { opacity: 0.5 }, Animation.immediate)
     await settle()
     assert.include(printed(), "ended 3")
     assert.strictEqual(opacity(), 1)
 
-    // An expression of the same value is still a new target.
+    // The expression replaces the numeric target but still resolves to 1.
     Animation.set(boxName, { opacity: 0.25 })
     root.send({ _tag: "Follow" })
     await settle()

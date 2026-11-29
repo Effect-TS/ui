@@ -2,4 +2,4 @@
 "@effect/ui-native": patch
 ---
 
-Without a native driver, a render that leaves an `Animation.style` target unchanged no longer resets what `Animation.set` shows, and a transitioned `Animation.set` makes its values the targets, as with the driver.
+Without a native driver, unchanged `Animation.style` targets now preserve values displayed by `Animation.set` across renders. Calling `Animation.set` with a transition also updates the targets, matching the native driver.

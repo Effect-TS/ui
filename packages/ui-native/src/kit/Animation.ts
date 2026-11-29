@@ -511,9 +511,8 @@ export const set = (
   if (d == null || e === undefined) {
     const shown = plain.get(n)
     if (shown === undefined) return
-    // As with the driver, only the numeric leaves of the element's style
-    // are set, by their place in it, and with `transition` they become its
-    // targets. Fabric shows a transform flattened, one item per leaf.
+    // Match the driver: update numeric style leaves by position, and update
+    // targets only with a transition. Fabric flattens transforms to one item per leaf.
     const was = n.props.transform as ReadonlyArray<object> | undefined
     const targets: Record<string, Layer> | undefined = transition &&
       { ...shown }
@@ -839,9 +838,8 @@ const setSpec = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
     else own.set(n, spec)
     return show(d, n, host)
   }
-  // Without a native driver, the view shows its targets, and reaches them
-  // at the commit. As with the driver, a target that stays leaves what
-  // `set` shows.
+  // Without a native driver, changed targets take effect at commit.
+  // Unchanged targets preserve the values displayed by `set`.
   const last = plain.get(n)
   for (const key in last) {
     if (spec?.[key] === undefined) host.set(n, key, undefined)
@@ -850,7 +848,7 @@ const setSpec = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
   for (const key in spec) {
     const layer = spec[key]!
     const prev = last?.[key]?.value
-    // An expression is a new target even where it has the same value.
+    // Compare before resolving: a number and an expression can resolve equally.
     if (
       prev !== undefined && JSON.stringify(layer.value) === JSON.stringify(prev)
     ) continue
