@@ -31,7 +31,7 @@
  * @since 0.1.0
  */
 
-import { matches, own } from "../internal/attrs.ts"
+import { matcher, own } from "../internal/attrs.ts"
 
 /**
  * The structural tree every locator runs over.
@@ -140,6 +140,9 @@ const make = (
   all
 })
 
+const where = (description: string, keep: (node: Node) => boolean): Locator =>
+  make(description, (root) => elements(root).filter(keep))
+
 /**
  * The innermost elements whose text contains `text`, or equals it with
  * `{ exact: true }`.
@@ -156,12 +159,9 @@ export const text = (
     options?.exact === true
       ? textOf(node).trim() === text
       : textOf(node).includes(text)
-  return make(
+  return where(
     `text ${JSON.stringify(text)}`,
-    (root) =>
-      elements(root).filter((node) =>
-        matches(node) && !childElements(node).some(matches)
-      )
+    (node) => matches(node) && !childElements(node).some(matches)
   )
 }
 
@@ -179,20 +179,19 @@ export const text = (
  * @category locators
  * @since 0.1.0
  */
-export const attr = (name: string, value?: string | RegExp): Locator =>
-  make(
-    value === undefined
-      ? `[${name}]`
-      : `[${name}=${
-        typeof value === "string" ? JSON.stringify(value) : String(value)
-      }]`,
-    (root) =>
-      elements(root).filter((node) => {
-        const actual = own(node.attrs, name)
-        return actual !== undefined &&
-          (value === undefined || matches(actual, value))
-      })
+export const attr = (name: string, value?: string | RegExp): Locator => {
+  if (value === undefined) {
+    return where(`[${name}]`, (node) => own(node.attrs, name) !== undefined)
+  }
+  const test = matcher(value)
+  return where(
+    `[${name}=${typeof value === "string" ? JSON.stringify(value) : value}]`,
+    (node) => {
+      const actual = own(node.attrs, name)
+      return actual !== undefined && test(actual)
+    }
   )
+}
 
 /**
  * Elements whose `class` attribute has the token `name`. Tokens are split on
@@ -203,13 +202,11 @@ export const attr = (name: string, value?: string | RegExp): Locator =>
  * @since 0.1.0
  */
 export const className = (name: string): Locator =>
-  make(
+  where(
     `.${name}`,
-    (root) =>
-      elements(root).filter((node) =>
-        name !== "" &&
-        own(node.attrs, "class")?.split(/[\t\n\f\r ]/).includes(name) === true
-      )
+    (node) =>
+      name !== "" &&
+      own(node.attrs, "class")?.split(/[\t\n\f\r ]/).includes(name) === true
   )
 
 /**
@@ -237,7 +234,7 @@ export const testId = (id: string): Locator =>
  * @since 0.1.0
  */
 export const tag = (tag: string): Locator =>
-  make(`<${tag}>`, (root) => elements(root).filter((node) => node.tag === tag))
+  where(`<${tag}>`, (node) => node.tag === tag)
 
 /**
  * What `locator` finds inside the elements `container` finds.

@@ -12,7 +12,7 @@ import type * as Feature from "../Feature.ts"
 import * as Mount from "../Mount.ts"
 import * as Locator from "../testing/Locator.ts"
 import type * as View from "../View.ts"
-import { matches, own } from "./attrs.ts"
+import { matcher, own } from "./attrs.ts"
 import * as match from "./match.ts"
 import { noop } from "./noop.ts"
 import type { SlotResult } from "./slotStatus.ts"
@@ -75,7 +75,7 @@ const compare = (
   const pass = expected === false
     ? value === undefined
     : value !== undefined &&
-      (expected === undefined || matches(value, expected))
+      (expected === undefined || matcher(expected)(value))
   if (pass) return undefined
   const what = JSON.stringify(name) + " " + kind
   return value === undefined
@@ -125,7 +125,7 @@ export const matchers = {
   toHaveText: (expected: string | RegExp): Matcher =>
     single((node) => {
       const text = Locator.textOf(node).replace(/\s+/g, " ").trim()
-      return matches(text, expected)
+      return matcher(expected)(text)
         ? undefined
         : `its text is ${JSON.stringify(text)}`
     }),

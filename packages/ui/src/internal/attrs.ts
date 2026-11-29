@@ -1,5 +1,5 @@
 /**
- * Attribute reads shared by locators and scene matchers.
+ * Attribute reads and value matching shared by locators and scene matchers.
  *
  * @internal
  */
@@ -14,11 +14,19 @@ export const own = (values: Locator.Node["attrs"], name: string) =>
   values !== undefined && Object.hasOwn(values, name) ? values[name] : undefined
 
 /**
- * A fresh RegExp per test, so `g` and `y` flags keep no `lastIndex`.
+ * Tests values against `expected`. A RegExp is copied once and rewound before
+ * each test, so `g` and `y` flags neither carry state between values nor
+ * touch the caller's `lastIndex`.
  *
  * @internal
  */
-export const matches = (value: string, expected: string | RegExp): boolean =>
-  typeof expected === "string"
-    ? value === expected
-    : new RegExp(expected).test(value)
+export const matcher = (
+  expected: string | RegExp
+): (value: string) => boolean => {
+  if (typeof expected === "string") return (value) => value === expected
+  const pattern = new RegExp(expected)
+  return (value) => {
+    pattern.lastIndex = 0
+    return pattern.test(value)
+  }
+}
