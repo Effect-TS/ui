@@ -15,7 +15,7 @@ import {
 } from "@effect/ui"
 import { BrowserHost, Html, HtmlHydrate, HtmlServer } from "@effect/ui/html"
 import { ssr } from "@effect/ui/html/testing"
-import { TestHost } from "@effect/ui/testing"
+import { Story, TestHost } from "@effect/ui/testing"
 import { assert, expect, it } from "@effect/vitest"
 import {
   Clock,
@@ -2547,6 +2547,26 @@ describe("HtmlServer", { concurrent: false }, () => {
       expect(result.adopted).toEqual(["/Titled", "/Titled/Waiting[w]"])
       yield* TestHost.settle
       expect(result.document.title).toBe("mounted")
+    })))
+  it.effect("adopts the server's Model when a beforeCommit mount updates a waiting instance, with a bounded log", () =>
+    hosted(Effect.gen(function*() {
+      const Message = UiSchema.TaggedEnum({ Shown: {} })
+      const Sheet = Html.component({
+        name: "Sheet",
+        model: Schema.Boolean,
+        message: Message
+      }).make({
+        init: () => false,
+        update: () => true,
+        view: (h) =>
+          h.div.onMount(
+            Mount.make("Show", { args: {}, beforeCommit: true }, () =>
+              Effect.succeed(Message.Shown()))()
+          )
+      }).pipe(Component.provide(Layer.empty))
+      const result = yield* ssr(Sheet, {}, { logSize: 4 })
+      // Replay starts from `Mounted`, so it must hold the live Model.
+      assert.isTrue(Story.fromLog(Sheet, result.log).model)
     })))
   it.effect("compares the client's first fold, so a head that mounts while an instance waits isn't a mismatch", () =>
     hosted(Effect.gen(function*() {
