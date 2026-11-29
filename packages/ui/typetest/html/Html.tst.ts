@@ -551,6 +551,14 @@ describe("Html", () => {
         expect(h.use.attr).type.toBeCallableWith("href", "#shape")
         expect(h.circle.attrs).type.not.toBeCallableWith({ d: "M0 0" })
         expect(h.path.attr).type.not.toBeCallableWith("aria-checked", "yes")
+        // Keys outside the tag's set fail on an object from a variable too.
+        const drawing = { d: "M0 0", "aria-expaned": "true" }
+        expect(h.path.attrs).type.not.toBeCallableWith(drawing)
+        const shape = (wide: boolean) => wide ? h.circle : h.path
+        expect(shape(true).attr("fill", "red")).type.toBe<
+          | Html.SvgElement<Msg, never, SVGCircleElement, "circle">
+          | Html.SvgElement<Msg, never, SVGPathElement, "path">
+        >()
         expect(h.svg).type.not.toHaveProperty("disabled")
         return h.div(icon)
       }
@@ -855,6 +863,7 @@ describe("Html", () => {
         .attr("aria-label", "Settings")
         .attr("data-state", "open")
         .attr(name, "x")
+        .attr("constructor", "widget")
         .attrs({ role: "switch", "aria-checked": undefined, "x-custom": "1" })
         .attrs({} as Record<string, string>)
     ).type.toBe<Html.Element<Msg>>()
@@ -864,6 +873,7 @@ describe("Html", () => {
     expect(panel.attrs).type.not.toBeCallableWith({ role: "tab-panel" })
     expect(panel.attrs).type.not.toBeCallableWith({ "aria-expaned": "true" })
     expect(panel.attrs).type.not.toBeCallableWith({ "aria-checked": "yes" })
+    expect(panel.attr).type.not.toBeCallableWith("toString", () => "x")
   })
 
   it("ref Commands add nothing to a component's requirements", () => {

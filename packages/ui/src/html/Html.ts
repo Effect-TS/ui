@@ -1039,7 +1039,11 @@ export interface AriaAttributes {
  *
  * An attribute object declared before the call needs `satisfies
  * Html.Attributes` or `as const` to keep its literal values. For a value
- * outside these types, pass `attrs` a `Record<string, string>`.
+ * outside these types, pass `attrs` a `Record<string, string>`. A name from
+ * a generic type parameter needs widening, as in `attr(name as string, value)`.
+ *
+ * Names are checked as written, so write them in lowercase: HTML treats
+ * `Role` as `role`, but the check takes it for a custom attribute.
  *
  * @stability experimental
  * @category attributes
@@ -1054,6 +1058,14 @@ export interface Attributes extends AriaAttributes {
 type AttributeName<Name extends string> = Name extends `aria-${string}`
   ? keyof AriaAttributes
   : Name
+
+/**
+ * The value `attr` takes for `Name`. Indexing `Attributes` directly would
+ * give `Object` members, such as `constructor`, their method types.
+ */
+type AttributeValue<Name extends string> = Name extends
+  keyof AriaAttributes | "role" ? Attributes[Name]
+  : string | undefined
 
 /** Maps each unknown `aria-*` key of an `attrs` record to `never`. */
 type UnknownAria<A> = {
@@ -1451,7 +1463,7 @@ export interface VoidElement<
    */
   attr<Name extends string>(
     name: AttributeName<Name>,
-    value: Attributes[Name]
+    value: AttributeValue<Name>
   ): this
   /**
    * Sets several attributes, removing any whose value is `undefined`.
@@ -1976,17 +1988,21 @@ export interface SvgElement<
    *
    * @since 0.1.0
    */
-  attr<Name extends SvgAttribute<Tag>>(
-    name: Name,
-    value: Attributes[Name]
+  attr<Name extends string>(
+    name: Name extends SvgAttribute<Tag> ? Name : SvgAttribute<Tag>,
+    value: AttributeValue<Name>
   ): this
   /**
-   * Sets several attributes; `undefined` removes one.
+   * Sets several attributes; `undefined` removes one. A key outside the
+   * tag's attributes fails, unless `attributes` is a `Record<string, string>`.
    *
    * @since 0.1.0
    */
-  attrs(
-    attributes: { readonly [K in SvgAttribute<Tag>]?: Attributes[K] }
+  attrs<A extends Attributes>(
+    attributes:
+      & A
+      & (string extends keyof A ? unknown
+        : { readonly [K in Exclude<keyof A, SvgAttribute<Tag>>]: never })
   ): this
   /**
    * Sets the `id` attribute.
