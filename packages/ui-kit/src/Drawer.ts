@@ -1977,8 +1977,6 @@ export const Drawer = Html.component({
     const active = props.snapPoint ?? props.snapPoints?.[0]
     const expanded = active === 1
     const swipeDismiss = model.dismissed && !open
-    let areas = 0
-
     const popup = p.part("div", (b) =>
       b
         .attrs({
@@ -2105,24 +2103,6 @@ export const Drawer = Html.component({
           }))
       }
     )
-    const swipeArea = View.wrapPart(
-      swipeAreaPart,
-      <B extends View.PartTarget<"div">>(options: {
-        /** The area's element. */
-        readonly element: B
-        /** The direction a swipe on the area opens the drawer in. The opposite of the drawer's by default. */
-        readonly swipeDirection?: DrawerSwipeDirection | undefined
-        /** Whether a swipe on the area does nothing. */
-        readonly disabled?: boolean | undefined
-      }): ReturnType<B["attr"]> =>
-        swipeAreaPart(
-          options.element,
-          p.id("swipe-area", areas++),
-          options.swipeDirection ?? opposite[swipeDirection],
-          options.disabled === true
-        )
-    )
-
     return p.child(Dialog, {
       props: dialogPropsOf(props),
       onEmit: {
@@ -2132,26 +2112,45 @@ export const Drawer = Html.component({
           DrawerMessage.RequestedCloseDialog({ reason }),
         Settled: ({ open }) => DrawerMessage.SettledDialog({ open })
       },
-      parts: (dialog) => ({
-        ...dialog,
-        swiping,
-        swipeDirection,
-        expanded,
-        nestedDrawers,
-        nestedDrawerSwiping,
-        popup: <B extends View.PartTarget<"div">>(element: B) =>
-          popup(dialog.popup(element)),
-        backdrop: <B extends View.PartTarget<"div">>(element: B) => {
-          const out = dialog.backdrop(element)
-          return out === undefined ? undefined : backdrop(out)
-        },
-        viewport: <B extends View.PartTarget<"div">>(element: B) =>
-          viewport(dialog.viewport(element)),
-        content,
-        swipeArea,
-        snapTrigger,
-        snapStatus
-      })
+      parts: (dialog) => {
+        let areas = 0
+        return {
+          ...dialog,
+          swiping,
+          swipeDirection,
+          expanded,
+          nestedDrawers,
+          nestedDrawerSwiping,
+          popup: <B extends View.PartTarget<"div">>(element: B) =>
+            popup(dialog.popup(element)),
+          backdrop: <B extends View.PartTarget<"div">>(element: B) => {
+            const out = dialog.backdrop(element)
+            return out === undefined ? undefined : backdrop(out)
+          },
+          viewport: <B extends View.PartTarget<"div">>(element: B) =>
+            viewport(dialog.viewport(element)),
+          content,
+          swipeArea: View.wrapPart(
+            swipeAreaPart,
+            <B extends View.PartTarget<"div">>(options: {
+              /** The area's element. */
+              readonly element: B
+              /** The direction a swipe on the area opens the drawer in. The opposite of the drawer's by default. */
+              readonly swipeDirection?: DrawerSwipeDirection | undefined
+              /** Whether a swipe on the area does nothing. */
+              readonly disabled?: boolean | undefined
+            }): ReturnType<B["attr"]> =>
+              swipeAreaPart(
+                options.element,
+                p.id("swipe-area", areas++),
+                options.swipeDirection ?? opposite[swipeDirection],
+                options.disabled === true
+              )
+          ),
+          snapTrigger,
+          snapStatus
+        }
+      }
     })
   }
 })

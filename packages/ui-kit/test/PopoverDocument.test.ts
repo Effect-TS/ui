@@ -97,6 +97,8 @@ const Page = Html.component({
               delay: 30,
               disabled: model.third === "off"
             }).children("C"),
+            popover.trigger({ element: h.button.attr("data-generated", "") })
+              .children("D"),
             popover.finalFocus(h.button.attr("id", "final")).children("Final"),
             popover.portal(h.dialog)?.children(
               popover.positioner(h.div.attr("data-positioner", "")).children(
@@ -336,5 +338,15 @@ describe("Popover in a document", { concurrent: false }, () => {
       yield* TestClock.adjust("30 millis")
       yield* tick
       assert.deepStrictEqual(log(), ["RequestedOpen detached-c trigger-hover"])
+    }))
+
+  it.effect("a trigger without an id stays expanded through the popover's own renders", () =>
+    Effect.gen(function*() {
+      yield* mountPage()
+      const trigger = document.querySelector("[data-generated]")!
+      click(trigger)
+      yield* tick
+      yield* tick
+      assert.strictEqual(trigger.getAttribute("aria-expanded"), "true")
     }))
 })

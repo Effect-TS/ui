@@ -454,6 +454,7 @@ describe("Drawer in a document", { concurrent: false }, () => {
       pointer(area, "pointerdown", 10, 500)
       pointer(document, "pointermove", 10, 495)
       yield* tick
+      assert.isTrue(area.hasAttribute("data-swiping"))
       assert.deepStrictEqual(root.model()!.events.slice(0, 1), [
         "RequestedOpen:swipe"
       ])
