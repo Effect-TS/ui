@@ -323,9 +323,11 @@ export const followPointer = (
   }
 }
 
-const registeredProperties = new WeakMap<Window, Set<string>>()
+// Keyed by document: an iframe keeps its window across navigation, but not
+// its registrations.
+const registeredProperties = new WeakMap<Document, Set<string>>()
 
-// Registers each property once per window, where `CSS.registerProperty` exists.
+// Registers each property once per document, where `CSS.registerProperty` exists.
 export const registerProperties = (
   view: Window | null,
   names: ReadonlyArray<string>,
@@ -334,9 +336,9 @@ export const registerProperties = (
   if (view === null) return
   const css = (view as Window & { readonly CSS?: typeof CSS }).CSS
   if (css === undefined || !("registerProperty" in css)) return
-  let registered = registeredProperties.get(view)
+  let registered = registeredProperties.get(view.document)
   if (registered === undefined) {
-    registeredProperties.set(view, registered = new Set())
+    registeredProperties.set(view.document, registered = new Set())
   }
   for (const name of names) {
     if (registered.has(name)) continue
