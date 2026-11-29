@@ -486,33 +486,7 @@ describe("HtmlHydrate", () => {
       assert.isFalse(stale.isConnected)
     }).pipe(Effect.scoped))
 
-  it.effect("adopts an element with the attributes its properties write on a mount", () =>
-    Effect.gen(function*() {
-      const Page = Html.component({
-        name: "Page",
-        model: Schema.Null,
-        message: Schema.Never
-      }).make({
-        init: () => null,
-        update: ($) => $.model,
-        view: (h) =>
-          h.div.prop("className", "note").prop("tabIndex", -1).children(
-            h.input.attr("type", "checkbox").prop("checked", false)
-          )
-      })
-      const { html, state } = yield* HtmlServer.renderToHtml(Page, {})
-      // A stale attribute the view doesn't set goes, though a controlled property is set.
-      const app = yield* container(
-        html.replace("type=\"checkbox\"", "type=\"checkbox\" hidden")
-      )
-      yield* HtmlHydrate.hydrateEffect(Page, {}, app, state)
-      assert.strictEqual(
-        app.firstElementChild!.outerHTML,
-        "<div class=\"note\" tabindex=\"-1\"><input type=\"checkbox\"></div>"
-      )
-    }).pipe(Effect.scoped))
-
-  it.effect("sets an adopted element's properties before its handlers, as a mount does", () =>
+  it.effect("adopts an element as a mount builds it: stale attributes go, then properties are set, then handlers", () =>
     Effect.gen(function*() {
       customElements.define(
         "x-clicks-when-set",
@@ -530,14 +504,22 @@ describe("HtmlHydrate", () => {
         init: () => 0,
         update: ($) => $.model + 1,
         view: (h, clicks) =>
-          h.el("x-clicks-when-set").prop("foo", 1)
-            .on("click", Bumped.Bumped()).children(String(clicks))
+          h.div.prop("className", "note").prop("tabIndex", -1).children(
+            h.input.attr("type", "checkbox").prop("checked", false),
+            h.el("x-clicks-when-set").prop("foo", 1)
+              .on("click", Bumped.Bumped()).children(String(clicks))
+          )
       })
       const { html, state } = yield* HtmlServer.renderToHtml(Page, {})
-      const app = yield* container(html)
+      const app = yield* container(
+        html.replace("type=\"checkbox\"", "type=\"checkbox\" hidden")
+      )
       yield* HtmlHydrate.hydrateEffect(Page, {}, app, state)
       yield* tick
-      assert.strictEqual(app.textContent, "0")
+      assert.strictEqual(
+        app.firstElementChild!.outerHTML,
+        "<div class=\"note\" tabindex=\"-1\"><input type=\"checkbox\"><x-clicks-when-set>0</x-clicks-when-set></div>"
+      )
     }).pipe(Effect.scoped))
 
   describe("children whose state decodes asynchronously", () => {
