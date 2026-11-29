@@ -4,7 +4,7 @@ import { Tabs } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { container, holdExits, tick } from "./utils/document.ts"
+import { container, tick } from "./utils/document.ts"
 
 const Message = UiSchema.TaggedEnum({ Selected: { value: Schema.String } })
 
@@ -177,16 +177,14 @@ describe("Tabs in a document", { concurrent: false }, () => {
       assert.strictEqual(drawn(), "b")
 
       // An exit that a MutationObserver starts when the attribute appears.
-      const exits = yield* holdExits
-      const animated = new Set<Element>()
-      const getAnimations = Element.prototype.getAnimations
-      Element.prototype.getAnimations = function(this: Element) {
-        return animated.has(this) ? getAnimations.call(this) : []
-      }
+      const exits: Array<Promise<Animation>> = []
       const observer = new MutationObserver((records) => {
         for (const { target } of records) {
           if ((target as Element).hasAttribute("data-ending-style")) {
-            animated.add(target as Element)
+            exits.push(
+              (target as Element).animate([{ opacity: 1 }, { opacity: 0 }], 200)
+                .finished
+            )
           }
         }
       })
@@ -196,9 +194,9 @@ describe("Tabs in a document", { concurrent: false }, () => {
       })
       yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()))
       clicked(get("c"))
-      yield* tick
+      yield* microtasks
       assert.strictEqual(drawn(), "b,c")
-      exits.finish()
+      yield* Effect.promise(() => Promise.all(exits))
       yield* tick
       assert.strictEqual(drawn(), "c")
     }).pipe(Effect.scoped))
