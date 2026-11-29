@@ -379,6 +379,18 @@ describe("Animation", { concurrent: false }, () => {
     }
   )
 
+  it("keeps what set shows without a native driver over a render that leaves the target", async () => {
+    const { close, find, printed, root, settle } = await FakeFabric.mount((
+      root
+    ) => Renderer.mount(Box, {}, root))
+    Animation.set(boxName, { opacity: 0.25 })
+    root.send({ _tag: "Ended" })
+    await settle()
+    assert.include(printed(), "ended 1")
+    assert.strictEqual(find((n) => n.props.height === 10).props.opacity, 0.25)
+    await close()
+  })
+
   it("drives a sticky header from scroll events, across recreated views, until removed", async () => {
     const before = { nodes: animated.nodes(), events: animated.events() }
     const { close, find, root, settle } = await mount((root) =>
