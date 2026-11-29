@@ -4347,20 +4347,19 @@ export type ProvideRest<L, Msg> = [ProvideInput.Error<L>] extends [never] ? [
   : [options_with_onFailure: ProvideOptions<ProvideInput.Error<L>, Msg>]
 
 /**
- * Passes unless the Layer can fail and no `onFailure` was given; then names
- * the error type in the compiler error.
+ * Passes unless the Layer can fail; then names the error type in the compiler
+ * error.
  *
  * @stability experimental
  * @category utility types
  * @since 0.1.0
  */
-export type RequiresOnFailure<L, O> = [ProvideInput.Error<L>] extends [never] ?
+export type RequiresOnFailure<L> = [ProvideInput.Error<L>] extends [never] ?
   unknown
-  : [O] extends [never] ? {
-      readonly "This Layer can fail. Pass { onFailure } to handle":
-        ProvideInput.Error<L>
-    }
-  : unknown
+  : {
+    readonly "This Layer can fail. Pass { onFailure } to handle":
+      ProvideInput.Error<L>
+  }
 
 /**
  * Passes unless the Layer can fail, because the curried form has no
@@ -4428,10 +4427,9 @@ const toLayer = (
 // returns a component, such as an inline `define(...).make(...)`, is skipped in
 // the first inference pass, so `C` is still `Any` there, and `Message<Any>`,
 // `never`, would reject the handler before `C` is inferred. While `C` is
-// `Any` the handler is taken as is, and `ErasedMessage` or `ErasedHandler`
-// checks it on the component argument, which that pass skips too: a
-// component that is still `Any` once inferred takes no message, as
-// `Message<Any>` says.
+// `Any` the handler is taken as is, and `ErasedMessage` checks it on the
+// component argument, which that pass skips too: a component that is still
+// `Any` once inferred takes no message, as `Message<Any>` says.
 type Erased<C> = [Any] extends [C] ? true : false
 
 type ProvideMessage<C, M> = Erased<C> extends true ? M : Message<C>
@@ -4443,21 +4441,6 @@ type ErasedHint =
 type ErasedMessage<C, M> = Erased<C> extends true ?
   [M] extends [never] ? unknown : { readonly [K in ErasedHint]: M }
   : unknown
-
-// The handler in `O`, if any, checked against the call it gets: one that
-// returns no message. An overloaded handler passes only if the overload for
-// that call does. A Layer that can't fail still calls it on a defect.
-type ErasedHandler<C, O, E> = Erased<C> extends true ?
-  [HandlerOf<O>] extends
-    [((failure: AsyncResult.Failure<never, E>) => never) | undefined] ? unknown
-  : { readonly [K in ErasedHint]: HandlerOf<O> }
-  : unknown
-
-// The `onFailure` of each member of `O` that has the key, required or
-// optional, and `never` for options without it.
-type HandlerOf<O> = O extends { readonly onFailure?: infer F }
-  ? "onFailure" extends keyof O ? F : never
-  : never
 
 /**
  * Provides services to a component and everything below it, like
@@ -4653,26 +4636,19 @@ export const provide: {
     keyed: ProvideKeyed<Props<C>, Model<C>, K, L>,
     ...options: KeyedRest<AnyError<L>, ProvideMessage<C, M>>
   ): Provided<C, CommonSuccess<L>, AnyServices<L>>
-  // Options checked against the component's message as given. A component
-  // defined inline isn't inferred yet when they are, so it takes the next
-  // overload.
   <
     C extends Any,
     const L extends Layer.Any | ReadonlyArray<Layer.Any>,
-    const O extends ProvideRest<L, Message<C>>[0] = never
+    M = never
   >(
-    component: C,
-    layer: L & RequiresOnFailure<L, O>,
-    options?: O & ProvideRest<L, Message<C>>[0]
+    component: C & ErasedMessage<C, M>,
+    layer: L,
+    ...options: ProvideRest<L, ProvideMessage<C, M>>
   ): Provided<C, ProvideInput.Success<L>, ProvideInput.Services<L>>
-  <
-    C extends Any,
-    const L extends Layer.Any | ReadonlyArray<Layer.Any>,
-    const O extends ProvideRest<L, ProvideMessage<C, any>>[0] = never
-  >(
-    component: C & ErasedHandler<C, O, ProvideInput.Error<L>>,
-    layer: L & RequiresOnFailure<L, O>,
-    options?: O & ProvideRest<L, ProvideMessage<C, any>>[0]
+  // Matches only a fallible Layer passed without options, to name its error.
+  <C extends Any, const L extends Layer.Any | ReadonlyArray<Layer.Any>>(
+    component: C,
+    layer: L & RequiresOnFailure<L>
   ): Provided<C, ProvideInput.Success<L>, ProvideInput.Services<L>>
 } = ((...args: Array<any>) => {
   const go = (
