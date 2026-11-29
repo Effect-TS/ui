@@ -2,16 +2,11 @@
  * Toasts from code outside the component tree, such as an Effect service
  * that reports a lost connection or a finished background sync.
  *
- * A service posts to the `Toaster` its Layer gives it, with `add`,
- * `update` and `close`, which mirror `RequestedAdd`, `RequestedUpdate`
- * and `RequestedClose`. A `ToasterRelay`, rendered once inside a
- * `ToastProvider`'s closure, passes each request to that provider. The
- * provider that shows a service's toast is the one above the relay, and a
- * relay rendered outside a provider's closure doesn't compile. Provide
+ * A service posts with the `Toaster`'s `add`, `update` and `close`. A
+ * `ToasterRelay`, rendered once inside a `ToastProvider`'s closure, passes
+ * each request to that provider; outside one, it doesn't compile. Provide
  * `Toaster.layer` on the component that owns its lifetime, usually the root.
- *
- * Nothing here is part of `ToastProvider`, so an app that never toasts from
- * a service doesn't bundle it.
+ * An app that doesn't import this module doesn't bundle it.
  *
  * **Example** (A service that toasts on its own)
  *
@@ -42,14 +37,13 @@
  *     })
  * })
  *
- * // A service that toasts as it starts, before the relay listens: the
- * // request waits in the Toaster until the relay reads it.
+ * // Posts before the relay listens; the request waits in the Toaster.
  * const Offline = Layer.effectDiscard(Effect.gen(function*() {
  *   const toaster = yield* Toaster
  *   yield* toaster.add({ id: "offline", title: "Working offline", type: "error" })
  * }))
  *
- * // The root owns the Toaster, so the service and the relay share it.
+ * // The service and the relay share the root's Toaster.
  * export const Root = Component.provide(
  *   App,
  *   Layer.provideMerge(Offline, Toaster.layer)
@@ -89,15 +83,12 @@ export type ToastRequest = Component.Shared.Receives<typeof ToastProvider>
  * - `add` shows a toast, or replaces the one with the same `id`.
  * - `update` changes the fields it names on the toast `id`.
  * - `close` closes the toast `id`.
- * - `requests` is every request posted, in order. The relay reads it, as can
- *   an app's own forwarder or a test.
+ * - `requests` streams the posted requests, in order. Each goes to one
+ *   reader, so render one relay per Toaster.
  *
- * A request posted while no relay listens, before the first mount or during
- * a server render, waits in the Toaster for one. The Toaster keeps the newest
- * 16 pending requests, in order, and drops the oldest.
- *
- * Each request goes to one reader of `requests`: render one relay per
- * Toaster.
+ * Requests posted while no relay listens, such as before mount or on the
+ * server, wait in the Toaster. It keeps the newest 16, in order, and drops
+ * the oldest.
  *
  * @stability experimental
  * @category services
@@ -138,7 +129,7 @@ const relayed = [
 ]
 
 /**
- * Shows the `Toaster`'s requests in the `ToastProvider` above it. Render
+ * Passes the `Toaster`'s requests to the `ToastProvider` above it. Render
  * it once, inside the provider's closure. It draws nothing.
  *
  * @stability experimental
