@@ -12,20 +12,32 @@ import * as modals from "./modals.ts"
 import { noteKey, payloadOf } from "./payload.ts"
 
 // Listens only while subscribed, once per document however many roots
-// subscribe. Unsubscribed, it reads the document directly.
+// subscribe. Unsubscribed, it reads the document directly. Each subscriber
+// hears only changes from the last value it heard, so a change made while one
+// is delivered leaves every subscriber on the latest value.
 const signal = (
   target: EventTarget | null,
   names: ReadonlyArray<string>,
   read: (event?: Event) => boolean
 ): Query.Signal => {
-  const listeners = new Set<{ readonly listener: (value: boolean) => void }>()
+  const listeners = new Set<{
+    readonly listener: (value: boolean) => void
+    last: boolean
+  }>()
   let current = true
   const on = (event: Event) => {
-    const value = read(event)
-    if (value === current) return
-    current = value
+    current = read(event)
     for (const sub of Array.from(listeners)) {
-      if (listeners.has(sub)) sub.listener(value)
+      if (!listeners.has(sub) || sub.last === current) continue
+      sub.last = current
+      // A throw is reported, as a DOM listener's is, so the rest still hear.
+      try {
+        sub.listener(current)
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error
+        })
+      }
     }
   }
   return {
@@ -35,7 +47,7 @@ const signal = (
         current = read()
         for (const name of names) target?.addEventListener(name, on)
       }
-      const sub = { listener }
+      const sub = { listener, last: current }
       listeners.add(sub)
       return () => {
         if (!listeners.delete(sub) || listeners.size > 0) return

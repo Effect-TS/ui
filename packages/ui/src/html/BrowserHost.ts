@@ -368,7 +368,8 @@ export const htmlHost: Context.Service.Shape<typeof Html.Host> = {
  * host's listeners. `Query.Visibility` reads `document.visibilityState` and
  * `Query.Connectivity` reads `defaultView.navigator.onLine`. Every root and
  * Layer on a document shares the same two signals, which listen to it only
- * while something subscribes. The signals,
+ * while something subscribes, so whoever subscribes to them directly must
+ * unsubscribe. The signals,
  * `HtmlSubscription.GlobalEvents`, `HtmlSubscription.AnimationFrames`,
  * `HtmlSubscription.MediaQueries`, `HtmlImages.Images` and `HtmlFiles.Files`
  * use the document and its `defaultView`, never globals.
