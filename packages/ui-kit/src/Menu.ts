@@ -289,6 +289,7 @@ import {
   focusFinal,
   isElement,
   isHTMLElement,
+  keepFocus,
   override
 } from "./internal/dom.ts"
 import { type TextFilter, textFilter } from "./internal/filter.ts"
@@ -1584,17 +1585,11 @@ const watch = (
       found(anchor)
       cut(anchor)
       fit()
-      const focusIn = () => {
-        const field = input()
-        if (field !== null) field.focus({ preventScroll: true })
-        else if (current.active !== null) focusActive(false)
-        else if (current.initialFocus) popup().focus({ preventScroll: true })
-      }
-      focusIn()
-      // The default action of the press that opened it focuses the trigger.
-      frame(() => {
-        if (current.open && document.activeElement === anchor) focusIn()
-      })
+      const field = input()
+      if (field !== null) field.focus({ preventScroll: true })
+      else if (current.active !== null) focusActive(false)
+      else if (current.initialFocus) popup().focus({ preventScroll: true })
+      if (node.contains(document.activeElement)) keepFocus(anchor, signal)
       if (!current.started) {
         frame(() => frame(() => send(MenuMessage.RenderedFirstFrame())))
       }
@@ -2581,7 +2576,8 @@ export const menuFilter = (
  * backdrop cancel `contextmenu`, so the browser's menu doesn't show, and
  * `clear` cancels `mousedown`, so focus stays in the input. The
  * positioner's mount places the popup, moves focus, and listens for presses
- * and focus outside it.
+ * and focus outside it. If it opens during `mousedown` and moves focus into
+ * the popup, it cancels the default action to keep focus there.
  *
  * It emits `RequestedOpen`, `RequestedClose`, `Picked`, `Highlighted`,
  * `RequestedQuery` and `Settled`.

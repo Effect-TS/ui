@@ -229,6 +229,20 @@ export const byAttribute = (
     "[" + name + "=\"" + CSS.escape(value) + "\"]"
   )
 
+// Handlers run in document capture, so a popup that opens during a press can
+// cancel it at the trigger before its default action takes focus out of the
+// popup. The timestamp check leaves a later press alone if it opened after
+// the dispatch ended.
+export const keepFocus = (
+  trigger: HTMLElement | null,
+  signal: AbortSignal
+): void => {
+  const openedAt = performance.now()
+  trigger?.addEventListener("mousedown", (event) => {
+    if (event.timeStamp <= openedAt) event.preventDefault()
+  }, { once: true, signal })
+}
+
 export const focusFinal = (
   root: Document | ShadowRoot,
   popupId: string,

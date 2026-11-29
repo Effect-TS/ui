@@ -43,6 +43,7 @@ import {
   focusFinal,
   isElement,
   isHTMLElement,
+  keepFocus,
   trapTab
 } from "./dom.ts"
 import { textFilter } from "./filter.ts"
@@ -1012,22 +1013,13 @@ const watch = (
       node.inert = false
       cut()
       if (current.inputInPopup) {
-        const focusIn = () => {
-          const input = popup().querySelector<HTMLElement>(
-            attrSelector("data-combobox-input", current.owner)
-          )
-          ;(current.touch || input === null ? popup() : input).focus({
-            preventScroll: true
-          })
-        }
-        focusIn()
-        // The default action of the press that opened it focuses the trigger.
-        frame(() => {
-          if (
-            current.open &&
-            document.activeElement === find("data-combobox-trigger")
-          ) focusIn()
+        const input = popup().querySelector<HTMLElement>(
+          attrSelector("data-combobox-input", current.owner)
+        )
+        ;(current.touch || input === null ? popup() : input).focus({
+          preventScroll: true
         })
+        keepFocus(find("data-combobox-trigger"), signal)
       }
       if (!current.started) {
         frame(() => frame(() => send(Message.RenderedFirstFrame())))
