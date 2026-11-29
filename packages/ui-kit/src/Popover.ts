@@ -1068,7 +1068,6 @@ export const Popover = Html.component({
     })
     const side = placement?.side ?? tracked.options.side
     const align = placement?.align ?? tracked.options.align
-    let triggers = 0
 
     const placed = <B extends Attributed<B>>(builder: B): B =>
       builder.attrs({ "data-side": side, "data-align": align })
@@ -1196,6 +1195,7 @@ export const Popover = Html.component({
         Settled: ({ open }) => PopoverMessage.SettledDialog({ open })
       },
       parts: (dialog) => {
+        let triggers = 0
         const instant: PopoverInstant | undefined = open
           ? model.switched
             ? "trigger-change"
