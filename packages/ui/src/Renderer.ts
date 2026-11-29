@@ -36,6 +36,7 @@ import type * as Component from "./Component.ts"
 import type * as Kernel from "./internal/kernel.ts"
 import * as runtime from "./internal/runtime.ts"
 import * as services from "./internal/services.ts"
+import type * as Mount from "./Mount.ts"
 import type * as View from "./View.ts"
 
 /**
@@ -115,6 +116,20 @@ export interface HostEvents<Node> {
 }
 
 /**
+ * A mount a host's `runsMounts` function stands in for: the instance's
+ * path, the element's node, and the mount the view last rendered there.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface HostMount<Node> {
+  readonly path: string
+  readonly node: Node
+  readonly mount: Mount.Any
+}
+
+/**
  * What a target must provide to show views: node operations plus a few
  * capabilities.
  *
@@ -143,8 +158,11 @@ export interface HostEvents<Node> {
  * run. Its members must not change once the host renders. `runsMounts: true`
  * promises each mount the node its vocabulary types, a DOM element for
  * `Html`. A host that never runs `onMount` work, or shows a vocabulary on
- * other nodes, sets it to `false`. `commit` is called once at the end of
- * each flush and after mounting, for hosts that apply changes in a batch.
+ * other nodes, sets it to `false`. A function runs in place of each mount's
+ * body, with the mount's lifecycle and log unchanged: `send` delivers a
+ * result as the body would, and the Effect is interrupted when the element
+ * goes. `commit` is called once at the end of each flush and after mounting,
+ * for hosts that apply changes in a batch.
  *
  * `head` receives the head the runtime folded, in the root vocabulary's form
  * (an `HtmlHead` for `Html` when `HtmlHead` is imported, else a title-only
@@ -229,7 +247,12 @@ export interface Host<Node> {
   ): void
   readonly elements: ReadonlyArray<string> | "any"
   readonly controlled: ReadonlySet<string>
-  readonly runsMounts: boolean
+  readonly runsMounts:
+    | boolean
+    | ((
+      mount: HostMount<Node>,
+      send: (result: unknown) => Effect.Effect<void>
+    ) => Effect.Effect<void>)
   /**
    * Returns `attrs` keyed by the names `setAttr` stores them under on `node`,
    * the later of two aliases winning, so that updating or removing a losing

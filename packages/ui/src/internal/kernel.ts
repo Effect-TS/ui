@@ -13,6 +13,7 @@ import * as Context from "effect/Context"
 import type * as Fiber from "effect/Fiber"
 import * as AsyncResult from "effect/reactivity/AsyncResult"
 import { TypeId as FeatureId } from "../Feature.ts"
+import type * as Renderer from "../Renderer.ts"
 import * as View from "../View.ts"
 import { propsEqual } from "./equal.ts"
 import { segmentOf, slotSegment } from "./paths.ts"
@@ -58,7 +59,7 @@ export interface Host<N = any> {
     | ((container: N, nodes: ReadonlyArray<N>) => void)
     | undefined
   readonly controlled?: ReadonlySet<string> | undefined
-  readonly runsMounts?: boolean | undefined
+  readonly runsMounts?: Renderer.Host<N>["runsMounts"] | undefined
   readonly head?: ((head: unknown) => void) | undefined
   readonly transitions?: ((tree: Tree) => Transitions) | undefined
   readonly server?: Server | undefined

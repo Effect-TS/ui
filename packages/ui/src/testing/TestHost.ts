@@ -4,7 +4,8 @@
  *
  * `TestHost` records what it's asked to do, implements every event behaviour
  * `h` promises (only the innermost element with a handler for an event gets
- * it), and never runs `onMount` work: the test sends the message instead. Its
+ * it), and records `onMount` work instead of running it: `Play.mounted`
+ * sends what the body would have. Its
  * Layer swaps in a test scheduler that Commands, Subscriptions, Layer builds,
  * the render flush and the fibers of Layers built on top of it all go
  * through, so `settle` can drain everything, and provides
@@ -235,8 +236,27 @@ const detach = (node: TestNode) => {
 }
 
 /**
+ * A mount `TestHost` recorded instead of running its body, for as long as
+ * its element lives: the instance's path, the element, and the mount the
+ * view last rendered there.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface TestMount extends Renderer.HostMount<TestNode> {
+  /**
+   * Sends `result` to the instance as the body would. Answers queue in
+   * order, so several need no settle between them. A mount not from
+   * `Mount.makeStream` ends after its first result, and an answer to an
+   * ended mount does nothing.
+   */
+  readonly answer: (result: unknown) => void
+}
+
+/**
  * Makes a test host. `operations` lists what the renderer asked of it, which
- * `clearOperations` empties.
+ * `clearOperations` empties. `mounts` lists the live mounts it recorded.
  *
  * @stability experimental
  * @category constructors
@@ -248,7 +268,9 @@ export const makeHost = (): Renderer.Host<TestNode> & {
   readonly commits: () => number
   /** Calls `listener` after every commit. Returns the unsubscribe. */
   readonly onCommit: (listener: () => void) => () => void
+  readonly mounts: () => ReadonlyArray<TestMount>
 } => {
+  const mounts = new Set<TestMount>()
   let operations: Array<string> = []
   let commits = 0
   const listeners = new Set<() => void>()
@@ -259,6 +281,7 @@ export const makeHost = (): Renderer.Host<TestNode> & {
       operations = []
     },
     commits: () => commits,
+    mounts: () => Array.from(mounts),
     onCommit: (listener) => {
       listeners.add(listener)
       return () => {
@@ -331,7 +354,28 @@ export const makeHost = (): Renderer.Host<TestNode> & {
     events: { connect, listen() {} },
     elements: "any",
     controlled: controlledProps,
-    runsMounts: false,
+    runsMounts: (running, send) =>
+      Effect.flatMap(Queue.unbounded<unknown>(), (results) => {
+        const mount: TestMount = {
+          path: running.path,
+          node: running.node,
+          get mount() {
+            return running.mount
+          },
+          answer: (result) => {
+            Queue.offerUnsafe(results, result)
+          }
+        }
+        mounts.add(mount)
+        const once = Effect.flatMap(Queue.take(results), send)
+        return Effect.ensuring(
+          running.mount.stream ? Effect.forever(once) : once,
+          Effect.sync(() => {
+            mounts.delete(mount)
+            Queue.shutdownUnsafe(results)
+          })
+        )
+      }),
     commit: () => {
       commits++
       for (const listener of Array.from(listeners)) listener()
