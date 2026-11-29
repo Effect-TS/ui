@@ -555,7 +555,6 @@ describe("Drawer in a document", { concurrent: false }, () => {
       Object.defineProperty(app.ownerDocument.defaultView!, "CSS", {
         configurable: true,
         value: {
-          supports: () => false,
           registerProperty: ({ name, inherits }: PropertyDefinition) => {
             registered.push(name + (inherits ? " inherits" : ""))
           }
