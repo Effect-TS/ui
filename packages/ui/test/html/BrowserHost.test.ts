@@ -91,15 +91,19 @@ interface Native extends View.Elements {
 }
 
 describe("BrowserHost", { concurrent: false }, () => {
-  it.effect("the layer provides the document's visibility and connectivity, and stops listening when closed", () =>
+  it.effect("the layer provides the document's visibility and connectivity", () =>
     Effect.gen(function*() {
       const scope = yield* Scope.make()
       const context = yield* Layer.buildWithScope(BrowserHost.layer(), scope)
       const visibility = Context.get(context, Query.Visibility)
       const connectivity = Context.get(context, Query.Connectivity)
       const seen: Array<string> = []
-      visibility.subscribe(() => seen.push(`visible ${visibility.get()}`))
-      connectivity.subscribe(() => seen.push(`online ${connectivity.get()}`))
+      const offVisibility = visibility.subscribe(() =>
+        seen.push(`visible ${visibility.get()}`)
+      )
+      const offConnectivity = connectivity.subscribe(() =>
+        seen.push(`online ${connectivity.get()}`)
+      )
       assert.deepStrictEqual([visibility.get(), connectivity.get()], [
         true,
         true
@@ -123,15 +127,77 @@ describe("BrowserHost", { concurrent: false }, () => {
         "online false",
         "online true"
       ])
+      offVisibility()
+      offConnectivity()
       yield* Scope.close(scope, Exit.void)
-      setVisibility("hidden")
-      window.dispatchEvent(new Event("offline"))
-      assert.deepStrictEqual([visibility.get(), connectivity.get()], [
-        true,
-        true
-      ])
       delete (document as { visibilityState?: unknown }).visibilityState
     }))
+
+  it.effect("roots on a document share its visibility and connectivity listeners, held only while subscribed", () =>
+    Effect.gen(function*() {
+      const names = ["visibilitychange", "online", "offline"]
+      let listening = 0
+      for (const target of [document, window]) {
+        const add = target.addEventListener
+        const remove = target.removeEventListener
+        vi.spyOn(target, "addEventListener").mockImplementation(
+          function(this: EventTarget, name, ...rest) {
+            if (names.includes(name)) listening++
+            return add.call(this, name, ...rest)
+          }
+        )
+        vi.spyOn(target, "removeEventListener").mockImplementation(
+          function(this: EventTarget, name, ...rest) {
+            if (names.includes(name)) listening--
+            return remove.call(this, name, ...rest)
+          }
+        )
+      }
+      const Label = Html.component({
+        name: "Label",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.text("label")
+      })
+      const Online = Html.component({
+        name: "Online",
+        model: Schema.String,
+        message: Schema.String
+      }).make({
+        init: () => "",
+        update: (_, message) => message,
+        view: (h, model) => h.text(model),
+        subscriptions: () => [
+          HtmlSubscription.onConnectivity((online) =>
+            online ? "online" : "offline"
+          )
+        ]
+      })
+      yield* Effect.gen(function*() {
+        yield* BrowserHost.mountEffect(Label, {}, yield* container)
+        yield* BrowserHost.mountEffect(Label, {}, yield* container)
+        assert.strictEqual(listening, 0)
+        const first = yield* Scope.make()
+        yield* BrowserHost.mountEffect(Online, {}, yield* container).pipe(
+          Effect.provideService(Scope.Scope, first)
+        )
+        const second = yield* container
+        yield* BrowserHost.mountEffect(Online, {}, second)
+        yield* tick
+        assert.strictEqual(listening, 2)
+        yield* Scope.close(first, Exit.void)
+        window.dispatchEvent(new Event("offline"))
+        yield* tick
+        assert.strictEqual(second.textContent, "offline")
+        window.dispatchEvent(new Event("online"))
+      }).pipe(Effect.scoped)
+      assert.strictEqual(listening, 0)
+    }).pipe(
+      Effect.ensuring(Effect.sync(() => vi.restoreAllMocks()))
+    ))
 
   it.effect("runs a props Effect once, so props that are an Effect stay data", () =>
     Effect.gen(function*() {

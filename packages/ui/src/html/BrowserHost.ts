@@ -366,7 +366,9 @@ export const htmlHost: Context.Service.Shape<typeof Html.Host> = {
  *
  * `document` defaults to the global `document`. Closing the Layer removes the
  * host's listeners. `Query.Visibility` reads `document.visibilityState` and
- * `Query.Connectivity` reads `defaultView.navigator.onLine`. The signals,
+ * `Query.Connectivity` reads `defaultView.navigator.onLine`. Every root and
+ * Layer on a document shares the same two signals, which listen to it only
+ * while something subscribes. The signals,
  * `HtmlSubscription.GlobalEvents`, `HtmlSubscription.AnimationFrames`,
  * `HtmlSubscription.MediaQueries`, `HtmlImages.Images` and `HtmlFiles.Files`
  * use the document and its `defaultView`, never globals.
@@ -390,7 +392,7 @@ const documentOf = Effect.fnUntraced(function*(document: Document) {
   const built = build(document)
   yield* Effect.addFinalizer(() => Effect.sync(built.host.dispose))
   const context = Context.add(
-    yield* documentServices.make(document, htmlHost, built.held),
+    documentServices.make(document, htmlHost, built.held),
     Renderer.Renderer,
     { host: built.host }
   )
