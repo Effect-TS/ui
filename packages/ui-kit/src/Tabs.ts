@@ -457,11 +457,11 @@ const LeavePanel = Mount.make(
   { ...PanelArgs, beforeCommit: true },
   (node: unknown, { value }) =>
     isHTMLElement(node)
-      ? Effect.callback<TabsMessage>((resume) =>
+      ? Effect.callback<TabsMessage>((resume, signal) =>
         whenFinished(
           () => [node],
           frameOf(node.ownerDocument.defaultView),
-          () => node.isConnected,
+          () => !signal.aborted,
           () =>
             resume(Effect.succeed(TabsMessage.FinishedTransition({ value })))
         )
