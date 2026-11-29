@@ -1105,6 +1105,23 @@ describe("Dialog in a document", { concurrent: false }, () => {
       )
     }))
 
+  it.effect("focus moved inside the popup before the opening frame stays there", () =>
+    Effect.gen(function*() {
+      const original = window.requestAnimationFrame
+      const queued: Array<FrameRequestCallback> = []
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          window.requestAnimationFrame = (f) => queued.push(f)
+        }),
+        () => Effect.sync(() => (window.requestAnimationFrame = original))
+      )
+      yield* mountPage({})
+      byId("second").focus()
+      for (const f of queued.splice(0)) f(performance.now())
+      yield* tick
+      assert.strictEqual(document.activeElement?.id, "second")
+    }))
+
   it.effect("initialFocus: false takes back the focus the browser gives the dialog's first field", () =>
     Effect.gen(function*() {
       yield* mountPage({ a: false, initialFocus: false })

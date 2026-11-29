@@ -286,10 +286,11 @@ import {
   nextLayerOrder
 } from "./internal/modal.ts"
 import {
+  afterShown,
   inKept,
   inPlaceBox,
   portalBox,
-  raiseAboveShown
+  raiseAbove
 } from "./internal/topLayer.ts"
 import {
   frameOf,
@@ -866,9 +867,14 @@ const TrackDialog = Mount.makeStream(
       }
       const observer = new MutationObserver(recover)
 
-      const opening = (from: Element | null) =>
+      const opening = (from: Element | null) => {
+        // Focus moved inside the popup after the show is the user's choice.
+        let shown: Element | null | undefined
+        afterShown(node, signal, () => (shown = focusedNow()))
         frame(() => {
-          if (current.open && topmost("focus")) focusFirst(from)
+          const moved = shown !== undefined && focusedNow() !== shown &&
+            popup().contains(focusedNow())
+          if (current.open && topmost("focus") && !moved) focusFirst(from)
           const focused = focusedNow()
           focusInside = node.contains(focused)
           if (focusInside) lastFocused = focused as HTMLElement
@@ -876,6 +882,7 @@ const TrackDialog = Mount.makeStream(
             frame(() => send(DialogMessage.RenderedFirstFrame()))
           }
         })
+      }
 
       const parentsOf = () =>
         stack.layers.filter((other) => other.node.contains(node))
@@ -978,7 +985,7 @@ const TrackDialog = Mount.makeStream(
       const shows = () => {
         if (showed || signal.aborted) return
         showed = true
-        raiseAboveShown(node, signal)
+        afterShown(node, signal, () => raiseAbove(node))
         opening(active)
       }
 

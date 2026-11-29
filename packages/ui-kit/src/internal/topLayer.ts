@@ -37,14 +37,20 @@ export const raiseAbove = (shown: Element): void => {
 }
 
 // A view transition can delay showing the portal until after its mount starts.
-// Raise kept elements only after the portal enters the top layer.
-export const raiseAboveShown = (shown: Element, signal: AbortSignal): void => {
-  if (!shown.hasAttribute("popover")) return
-  if (showing(shown as HTMLElement)) return raiseAbove(shown)
+// Runs `f` in a microtask once the portal shows, after the browser has moved
+// focus into it.
+export const afterShown = (
+  shown: Element,
+  signal: AbortSignal,
+  f: () => void
+): void => {
+  if (!shown.hasAttribute("popover") || showing(shown as HTMLElement)) {
+    return queueMicrotask(f)
+  }
   const opens = (event: Event) => {
     if ((event as ToggleEvent).newState !== "open") return
     shown.removeEventListener("beforetoggle", opens)
-    queueMicrotask(() => raiseAbove(shown))
+    queueMicrotask(f)
   }
   shown.addEventListener("beforetoggle", opens, { signal })
 }
