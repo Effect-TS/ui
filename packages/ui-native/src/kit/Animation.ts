@@ -1154,7 +1154,11 @@ const evaluate = (v: Value): number => {
       }
       let k = 1
       while (k < last && x > at[k]!) k++
-      let t = (x - at[k - 1]!) / (at[k]! - at[k - 1]!)
+      const a = at[k - 1]!
+      // As React Native, a repeated knot steps: the lower output at or
+      // below it, the upper above.
+      if (a === at[k]) return x <= a ? to[k - 1]! : to[k]!
+      let t = (x - a) / (at[k]! - a)
       if (v.extrapolate === "clamp") t = Math.min(Math.max(t, 0), 1)
       return to[k - 1]! + t * (to[k]! - to[k - 1]!)
     }

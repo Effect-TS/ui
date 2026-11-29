@@ -412,6 +412,25 @@ describe("Animation", { concurrent: false }, () => {
     await close()
   })
 
+  it("holds a step's lower output at its repeated knot and the upper above it, as React Native", async () => {
+    const y = Animation.scroll("list", "y")
+    const { Box } = makeBox({
+      opacity: Animation.interpolate(y, [0, 0, 100], [0, 0.5, 1], "clamp"),
+      transform: [{
+        translateX: Animation.interpolate(y, [-100, -10, -10], [0, 10, 20])
+      }]
+    })
+    const { close, find } = await FakeFabric.mount((root) =>
+      Renderer.mount(Box, {}, root)
+    )
+    const box = find((n) => n.props.height === 10)
+    assert.deepStrictEqual(
+      { opacity: box.props.opacity, transform: box.props.transform },
+      { opacity: 0, transform: [{ translateX: 20 }] }
+    )
+    await close()
+  })
+
   it("drives a sticky header from scroll events, across recreated views, until removed", async () => {
     const before = { nodes: animated.nodes(), events: animated.events() }
     const { close, find, root, settle } = await mount((root) =>
