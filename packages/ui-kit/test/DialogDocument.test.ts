@@ -37,6 +37,7 @@ const Message = UiSchema.TaggedEnum({
   AddedControl: {},
   AllowedFocus: {},
   Removed: {},
+  Moved: {},
   RequestedOpen: {
     which: Schema.String,
     triggerId: Schema.NullOr(Schema.String),
@@ -102,6 +103,7 @@ const Page = Html.component({
     toasts: Schema.Boolean,
     late: Schema.Boolean,
     removed: Schema.Boolean,
+    moved: Schema.Boolean,
     log: Schema.Array(Schema.String)
   }),
   message: Message
@@ -115,6 +117,7 @@ const Page = Html.component({
     toasts: $.props.toast,
     late: false,
     removed: false,
+    moved: false,
     log: []
   }),
   update: {
@@ -126,6 +129,7 @@ const Page = Html.component({
       config: { ...$.model.config, modal: $.model.config.modal === false }
     }),
     Removed: ($) => ({ ...$.model, removed: true }),
+    Moved: ($) => ({ ...$.model, moved: true }),
     AllowedFocus: ($) => ({
       ...$.model,
       config: { ...$.model.config, initialFocus: true }
@@ -266,6 +270,16 @@ const Page = Html.component({
                     })
                     : null
                 )
+              const portal = dialog.portal(h.dialog)?.children(
+                props.backdrop
+                  ? dialog.backdrop(h.div.attr("id", "backdrop"))
+                  : null,
+                props.viewport
+                  ? dialog.viewport(h.div.attr("id", "viewport")).children(
+                    popup
+                  )
+                  : popup
+              )
               return h.div(
                 props.triggers
                   ? h.div(
@@ -285,16 +299,8 @@ const Page = Html.component({
                 h.output.attr("id", "close-method").children(
                   String(dialog.closeMethod)
                 ),
-                dialog.portal(h.dialog)?.children(
-                  props.backdrop
-                    ? dialog.backdrop(h.div.attr("id", "backdrop"))
-                    : null,
-                  props.viewport
-                    ? dialog.viewport(h.div.attr("id", "viewport")).children(
-                      popup
-                    )
-                    : popup
-                )
+                // Moving the portal to another parent mounts it again.
+                model.moved ? h.section(portal) : portal
               )
             }
           }),
@@ -370,32 +376,6 @@ const Shell = Html.component({
       { preventDefault: true }
     )
   ]
-})
-
-// A dialog whose portal moves to another parent, and so mounts again, while open.
-const MovedMessage = UiSchema.TaggedEnum({ Moved: {} })
-const Moved = Html.component({
-  name: "Moved",
-  model: Schema.Boolean,
-  message: MovedMessage
-}).make({
-  init: () => false,
-  update: { Moved: ($) => !$.model },
-  view: (h, wrapped) =>
-    Dialog(h, {
-      props: { open: true, modal: true, initialFocus: false },
-      onEmit: {
-        RequestedOpen: () => undefined,
-        RequestedClose: () => undefined,
-        Settled: () => undefined
-      },
-      view: (dialog) => {
-        const portal = dialog.portal(h.dialog)?.children(
-          dialog.popup(h.div).children(h.input.attr("id", "first"))
-        )
-        return wrapped ? h.section(portal) : h.div(portal)
-      }
-    })
 })
 
 const mountPage = Effect.fnUntraced(
@@ -1183,15 +1163,8 @@ describe("Dialog in a document", { concurrent: false }, () => {
 
   it.effect("initialFocus: false takes back the focus the browser gives a portal mounted again while open", () =>
     Effect.gen(function*() {
-      yield* popovers
-      const root = yield* BrowserHost.mountEffect(
-        Moved,
-        {},
-        yield* container
-      )
-      yield* tick
-      root.send(MovedMessage.Moved())
-      yield* tick
+      const { send } = yield* mountPage({ initialFocus: false })
+      send(Message.Moved())
       yield* tick
       assert.notStrictEqual(document.activeElement?.id, "first")
     }))
