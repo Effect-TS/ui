@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-A query's or a read's `onChange` can return `undefined` to send no message, so `update` doesn't run and no `Update` is logged.
+Allow query and shared-read `onChange` handlers to return `undefined` to skip message dispatch without calling `update` or logging an `Update`.

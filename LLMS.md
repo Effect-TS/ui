@@ -566,8 +566,8 @@ Every function of the component can read the results, by query name:
 `subscriptions`, whose `$` holds `model`, `props` and `queries`. Give an entry
 an `onChange` only when `update` has to react to a new result, such as
 moving focus once a query fails. It returns a message, which `update` gets
-after the result is written, or `undefined` to send none, as an `onChange`
-that reacts only to a Failure does for a Success.
+after the result is written. Return `undefined` to skip dispatch. For example:
+a handler that reacts only to failures can ignore successful results.
 
 When an enabled `query` entry's args change, it keeps the last Success
 with `waiting: true` until the new args have a result, including during
@@ -690,11 +690,10 @@ value. An owner with no parts of its own can omit `parts` in `make`; its
 `update`. The long form of an entry, `{ owner: TooltipProvider, ... }`, adds
 three options. `optional: true` lets the reader work with no owner above it,
 where the value reads as `undefined`. `report` is what the reader tells an
-owner whose `shares` has `collects`. `onChange` is the reader's message when
-the shared value changes, for an `update` that must act on the change, or
-`undefined` for none. To
-read the value, `update` has `$.reads`, so a reader doesn't copy it into its
-Model.
+owner whose `shares` has `collects`. `onChange` returns a message when
+`update` must act on a shared value change, or `undefined` to send no message.
+Read the value through `$.reads` in `update` rather than copying it into the
+reader's Model.
 
 `$.reads` follows the rule of `$.props`: it is the owner's value as the
 reader's `update` runs. A reader that sends to its owner still reads the old

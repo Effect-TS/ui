@@ -627,7 +627,7 @@ export const sharedKey: {
  * `shares` has `collects`. Its third argument is the reader's `id`, the
  * same as `p.id` and `h.id`, so a report can name an element of the
  * reader, such as one the owner points at with `aria-controls`. `onChange`
- * is the reader's message for a new shared value, or `undefined` for none.
+ * returns a message for a new shared value, or `undefined` to send none.
  * An owner may be listed under more than one name, but only one of them may
  * have an `onChange`: `define` throws otherwise. `select` picks the member
  * of a key such as `UiAtom.family`'s.
@@ -2436,7 +2436,7 @@ export type ArgsFor<S, M> = M extends Query.Query.Any ?
 /**
  * A query's `onChange`: a `query` entry's gets its result as `h.queries` opens it,
  * and a `queryMany`'s gets its entries and the keys whose result changed.
- * `undefined` sends no message.
+ * Return `undefined` to send no message.
  *
  * @stability experimental
  * @category utility types
@@ -3336,7 +3336,9 @@ export interface DefineOptions<
    * each an owner, or `{ owner, optional, report, onChange }`. With `optional`, the read is
    * `undefined` when no owner is above, and a send to it is dropped. `report` is what this
    * component tells an owner whose `shares` has `collects`, from its Model, props and `id`.
-   * `onChange` is its message when the value changes, or `undefined` for none, delivered once per owner round before the next render, with the latest value.
+   * When the shared value changes, `onChange` runs once per owner round before
+   * the next render, with the latest value.
+   * It returns a message or `undefined` to send none.
    * One `onChange` per owner: `define` throws for an owner listed twice with one each.
    * `select` picks the member of a key such as `UiAtom.family`'s, from the Model and props.
    * `owner: "self"` reads the nearest instance of this component above, and is `optional: true`;
@@ -3600,11 +3602,11 @@ export interface Define<V extends View.Elements> {
  * waiting. Set `dropPrevious: true` on the entry to show `Initial` instead
  * when old results would mislead.
  *
- * An entry's `onChange` returns a message to send when its result changes, for
- * a component that has to react in `update`, or `undefined` to send none:
- * then `update` doesn't run and no `Update` is logged. It runs when a result is
- * written, not when the args alone change. A `query` entry's gets its
- * result as `h.queries` opens it, and a `queryMany` query's gets its entries
+ * An entry's `onChange` returns a message for `update`, or `undefined` to
+ * skip dispatch without calling `update` or logging an `Update`. The callback
+ * runs when a result is written, not when the args alone change. A `query`
+ * entry's callback gets its result as `h.queries` opens it; a `queryMany`
+ * entry's callback gets its entries
  * and the keys whose result changed. The result is written first, and the
  * message's `update` sees it in `$.queries`.
  *

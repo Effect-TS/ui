@@ -1264,7 +1264,7 @@ describe("Query results", () => {
           )
         yield* load
         assert.deepStrictEqual(tags(), ["QueryChanged"])
-        // A missing user fails the fetch: only the Failure sends a message.
+        // User "3" is absent from the fixture, so the query fails.
         root.setProps({ id: "3" })
         yield* load
         assert.deepStrictEqual(tags(), [
