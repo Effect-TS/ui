@@ -878,10 +878,13 @@ describe("Dialog in a document", { concurrent: false }, () => {
       assert.strictEqual(shadow.activeElement?.id, "first")
     }))
 
-  it.effect("a modal makes what the page adds behind it inert, but not a live region, and takes focus back from what inert misses", () =>
+  it.effect("a modal makes what the page adds behind it inert, but not a live region or popover, and takes focus back from what inert misses", () =>
     Effect.gen(function*() {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
       svg.setAttribute("tabindex", "0")
+      const popover = document.createElement("div")
+      popover.setAttribute("popover", "manual")
+      popover.setAttribute("tabindex", "0")
       const added = () => {
         const region = document.createElement("div")
         region.append(
@@ -894,15 +897,22 @@ describe("Dialog in a document", { concurrent: false }, () => {
       const late = added()
       const host = document.createElement("div")
       yield* Effect.acquireRelease(
-        Effect.sync(() => document.body.append(svg, host)),
+        Effect.sync(() => document.body.append(svg, popover, host)),
         () =>
-          Effect.sync(() => [svg, host, late].forEach((node) => node.remove()))
+          Effect.sync(() =>
+            [svg, popover, host, late].forEach((node) => node.remove())
+          )
       )
       yield* mountPage({})
-      // inert doesn't apply to SVG, so it is hidden and its focus taken back.
-      assert.strictEqual(svg.getAttribute("aria-hidden"), "true")
-      svg.focus()
-      assert.strictEqual(document.activeElement?.id, "first")
+      // inert doesn't apply to SVG, and a popover above the modal, such as an
+      // inspector, must keep its presses, so both are hidden and their focus
+      // taken back.
+      for (const element of [svg, popover]) {
+        assert.strictEqual(element.getAttribute("aria-hidden"), "true")
+        assert.isNull(element.getAttribute("inert"))
+        ;(element as HTMLElement).focus()
+        assert.strictEqual(document.activeElement?.id, "first")
+      }
       document.body.append(late)
       yield* tick
       assert.deepStrictEqual(
@@ -930,6 +940,25 @@ describe("Dialog in a document", { concurrent: false }, () => {
       yield* tick
       assert.isNull(late.querySelector("[inert]"))
       assert.isNull(svg.getAttribute("aria-hidden"))
+      assert.isNull(popover.getAttribute("aria-hidden"))
+    }))
+
+  it.effect("a modal in a shadow root leaves a field slotted into its popup usable", () =>
+    Effect.gen(function*() {
+      yield* popovers
+      const host = yield* container
+      const shadow = host.attachShadow({ mode: "open" })
+      const field = host.appendChild(document.createElement("input"))
+      field.slot = "field"
+      yield* mountPage({}, shadow.appendChild(document.createElement("div")))
+      const slot = document.createElement("slot")
+      slot.name = "field"
+      shadow.querySelector(".popup-a")!.append(slot)
+      yield* tick
+      assert.isNull(field.getAttribute("inert"))
+      field.focus()
+      yield* tick
+      assert.strictEqual(document.activeElement, field)
     }))
 
   it.effect("a non-modal dialog opened from a modal stays usable while the page stays inert", () =>

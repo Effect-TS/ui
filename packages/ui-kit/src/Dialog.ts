@@ -111,16 +111,18 @@
  * - `modal: false`: the page stays usable, and the dialog asks to close when
  *   focus leaves it.
  *
- * The popup has `aria-modal="true"` in the first two modes. Live regions, such as the toasts, are never hidden, and
- * what the page adds while the dialog is open is hidden too. A dialog opened
- * later with `modal: false` stays usable above a modal one. The scroll lock
- * keeps the space of the scrollbar, so the page doesn't shift, and leaves a
- * lock the page already has alone. It also stops one-finger drags outside
- * the popup, which scroll the page on iOS Safari otherwise. Give a
- * scrolling popup `overscroll-behavior: contain` so its scroll doesn't carry
- * on to the page there. Background hiding and scroll locking end as soon as
- * the close starts, so the page takes presses and scrolls during the exit
- * transition.
+ * The popup has `aria-modal="true"` in the first two modes. Live regions, such
+ * as the toasts, are never hidden, and what the page adds while the dialog is
+ * open is hidden too. Popovers on the page, such as an inspector above the
+ * dialog, get `aria-hidden` instead of `inert`, as the top layer decides which
+ * take presses. A dialog opened later with `modal: false` stays usable above a
+ * modal one. The scroll lock keeps the space of the scrollbar, so the page
+ * doesn't shift, and leaves a lock the page already has alone. It also stops
+ * one-finger drags outside the popup, which scroll the page on iOS Safari
+ * otherwise. Give a scrolling popup `overscroll-behavior: contain` so its
+ * scroll doesn't carry on to the page there. Background hiding and scroll
+ * locking end as soon as the close starts, so the page takes presses and
+ * scrolls during the exit transition.
  *
  * A press outside the popup asks the topmost dialog to close: a click with
  * the main mouse button that starts and ends outside, or one finger. A press

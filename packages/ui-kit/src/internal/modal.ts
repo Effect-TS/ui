@@ -81,12 +81,14 @@ const hide = (
   }
   let keep = new Set<Node>()
   let stops = new Set<Node>()
+  let shadows: Array<ShadowRoot> = []
   const observer = new MutationObserver((records) => sync(records))
   const mark = () => {
     // Walking body does not enter shadow roots, so walk each ancestor root too.
     const roots: Array<ParentNode> = [body]
     keep = new Set()
     stops = new Set()
+    shadows = []
     const stop = (element: Element) => {
       for (
         let node: Node | null = element;
@@ -94,7 +96,10 @@ const hide = (
         node = composedParent(node)
       ) {
         keep.add(node)
-        if (node.nodeType === 11) roots.push(node as ShadowRoot)
+        if (node.nodeType === 11) {
+          roots.push(node as ShadowRoot)
+          shadows.push(node as ShadowRoot)
+        }
       }
       stops.add(element)
     }
@@ -102,14 +107,22 @@ const hide = (
     roots.forEach((root) => root.querySelectorAll(liveRegions).forEach(stop))
     const next = new Map<Element, string>()
     const walk = (parent: ParentNode) => {
+      // A walked host's light children show through its slots, so they take
+      // the marks of where they are slotted, in the flat tree.
+      const host = shadows.some((shadow) => shadow.host === parent)
       for (const child of Array.from(parent.children)) {
         if (child.localName === "script") continue
         if (!keep.has(child)) {
-          // `inert` applies to HTML elements only, so the others are hidden,
-          // and `blocks` covers their focus.
+          if (host) continue
+          // `inert` applies to HTML elements only, and the top layer decides
+          // which popovers take presses, such as an inspector above the modal.
+          // These are hidden instead, and `blocks` covers their focus.
           next.set(
             child,
-            inertFor(child) && isHTMLElement(child) ? "inert" : "aria-hidden"
+            inertFor(child) && isHTMLElement(child) &&
+              !child.hasAttribute("popover")
+              ? "inert"
+              : "aria-hidden"
           )
         } else if (!stops.has(child)) walk(child)
       }
@@ -149,6 +162,18 @@ const hide = (
       )
     ) mark()
   }
+  // The flat tree's parent: a walked host's light child is in its slot.
+  const flatParent = (node: Node): Node | null => {
+    const parent = composedParent(node)
+    const shadow = node.parentNode === parent
+      ? shadows.find((shadow) => shadow.host === parent)
+      : undefined
+    if (shadow === undefined) return parent
+    for (const slot of Array.from(shadow.querySelectorAll("slot"))) {
+      if (slot.assignedNodes().includes(node as ChildNode)) return slot
+    }
+    return parent
+  }
   mark()
   return {
     undo: () => {
@@ -160,7 +185,7 @@ const hide = (
       for (
         let node: Node | null = target, child: Node | null = null;
         node !== null;
-        child = node, node = composedParent(node)
+        child = node, node = flatParent(node)
       ) {
         if (stops.has(node)) return false
         if (keep.has(node)) return isElement(child) && inertFor(child)
