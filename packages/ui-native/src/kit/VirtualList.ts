@@ -675,11 +675,11 @@ export const VirtualList = Native.component({
       })
     })
 
-    const withSpacers = (
-      children: ReadonlyArray<View.Node<any, any>>,
+    const withSpacers = <Msg, R>(
+      children: ReadonlyArray<View.Node<Msg, R>>,
       owner: View.Owner | undefined
-    ): ReadonlyArray<View.Node<any, any>> => {
-      const out: Array<View.Node<any, any>> = []
+    ): ReadonlyArray<View.Node<Msg, R>> => {
+      const out: Array<View.Node<Msg, R>> = []
       const before = spacer("before", plan.before + reserveOf(props), true)
       let k = 0
       for (const child of children) {
