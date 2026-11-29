@@ -286,11 +286,10 @@ import {
   nextLayerOrder
 } from "./internal/modal.ts"
 import {
-  afterShown,
   inKept,
   inPlaceBox,
   portalBox,
-  raiseAbove
+  raiseAboveShown
 } from "./internal/topLayer.ts"
 import {
   frameOf,
@@ -650,6 +649,9 @@ const TrackDialog = Mount.makeStream(
         ? active
         : null
       const visited: Array<HTMLElement> = []
+      // Focus moves inside, other than the browser's as the popup shows.
+      let focusins = 0
+      let handoff = false
       let added = new WeakSet<Node>()
       const record = (records: ReadonlyArray<MutationRecord>) => {
         for (const { addedNodes } of records) {
@@ -835,8 +837,11 @@ const TrackDialog = Mount.makeStream(
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
         focusInside = target !== null && node.contains(target)
-        if (focusInside) lastFocused = target as HTMLElement
-        else if (isHTMLElement(target) && visited.push(target) > 20) {
+        if (focusInside) {
+          lastFocused = target as HTMLElement
+          if (handoff) handoff = false
+          else focusins++
+        } else if (isHTMLElement(target) && visited.push(target) > 20) {
           visited.shift()
         }
         if (
@@ -867,13 +872,10 @@ const TrackDialog = Mount.makeStream(
       }
       const observer = new MutationObserver(recover)
 
-      const opening = (from: Element | null) => {
-        // Focus moved inside the popup after the show is the user's choice.
-        let shown: Element | null | undefined
-        afterShown(node, signal, () => (shown = focusedNow()))
+      // Focus the user or the app moved into the popup since `from` stays.
+      const opening = (from: Element | null, since = focusins) =>
         frame(() => {
-          const moved = shown !== undefined && focusedNow() !== shown &&
-            popup().contains(focusedNow())
+          const moved = focusins > since && popup().contains(focusedNow())
           if (current.open && topmost("focus") && !moved) focusFirst(from)
           const focused = focusedNow()
           focusInside = node.contains(focused)
@@ -882,7 +884,6 @@ const TrackDialog = Mount.makeStream(
             frame(() => send(DialogMessage.RenderedFirstFrame()))
           }
         })
-      }
 
       const parentsOf = () =>
         stack.layers.filter((other) => other.node.contains(node))
@@ -985,8 +986,8 @@ const TrackDialog = Mount.makeStream(
       const shows = () => {
         if (showed || signal.aborted) return
         showed = true
-        afterShown(node, signal, () => raiseAbove(node))
-        opening(active)
+        raiseAboveShown(node, signal)
+        opening(active, 0)
       }
 
       return Effect.acquireRelease(
@@ -999,6 +1000,12 @@ const TrackDialog = Mount.makeStream(
           listenTrees(node, "pointercancel", onPointerEnd, captured)
           listenTrees(node, "click", onClick, captured)
           listenTrees(node, "focusin", onFocusIn, captured)
+          // The browser's handoff runs as the popover shows, before a microtask.
+          node.addEventListener("beforetoggle", (event) => {
+            if (event.newState !== "open") return
+            handoff = true
+            queueMicrotask(() => (handoff = false))
+          }, { signal })
           node.addEventListener("focusout", onFocusOut, { signal })
           if (document.body !== null) {
             page.observe(document.body, { subtree: true, childList: true })

@@ -1105,18 +1105,28 @@ describe("Dialog in a document", { concurrent: false }, () => {
       )
     }))
 
-  it.effect("focus moved inside the popup before the opening frame stays there", () =>
+  it.effect("focus moved inside the popup before the opening frame stays there, also as the popup shows", () =>
     Effect.gen(function*() {
       const original = window.requestAnimationFrame
       const queued: Array<FrameRequestCallback> = []
+      const redirect = (event: FocusEvent) => {
+        if ((event.target as Element).id !== "first") return
+        document.removeEventListener("focusin", redirect)
+        byId("second").focus()
+      }
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           window.requestAnimationFrame = (f) => queued.push(f)
+          document.addEventListener("focusin", redirect)
         }),
-        () => Effect.sync(() => (window.requestAnimationFrame = original))
+        () =>
+          Effect.sync(() => {
+            window.requestAnimationFrame = original
+            document.removeEventListener("focusin", redirect)
+          })
       )
       yield* mountPage({})
-      byId("second").focus()
+      assert.strictEqual(document.activeElement?.id, "second")
       for (const f of queued.splice(0)) f(performance.now())
       yield* tick
       assert.strictEqual(document.activeElement?.id, "second")
