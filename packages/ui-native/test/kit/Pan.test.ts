@@ -54,7 +54,6 @@ const setup = async (cancelable: boolean) => {
       )
     )
   )
-
   const text = mounted.find(FakeFabric.byText("Row"))
   const pan = mounted.find((n) => n.props.padding === 1)
   const scroll = mounted.find(FakeFabric.byName("RCTScrollView"))

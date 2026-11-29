@@ -20,7 +20,7 @@
  * `undefined` leaves it, to be asked again on the next move.
  *
  * A `Pan` is asked before the pressables and pans inside it with
- * `capture: true`, and after them otherwise. Once an element owns the
+ * `capture: true`, and after them otherwise. Once a `Pan` owns the
  * touch, only the elements around it are asked, and only while it is
  * `cancelable`. Taking the touch ends the owner's: a `Pressable` gets
  * `onPressOut` and a `Pan` gets `onCancel`, before `onStart`.
@@ -59,6 +59,7 @@ import {
   pointOf,
   pressed,
   type Recognizer,
+  target,
   touch,
   type TouchPayload
 } from "../internal/touch.ts"
@@ -188,10 +189,8 @@ export const Pan = <
 
 const none: PanProps = {}
 
-// The pan that owns the touch, and where the pans are asked from while
-// none does: the touch's target, as later fingers can land elsewhere.
+// The pan that owns the touch.
 let owner: NativeNode | undefined
-let from: NativeNode | undefined
 let t = 0
 const g = {
   x0: 0,
@@ -293,23 +292,18 @@ const pan: Recognizer = (phase, n, payload) => {
     g.moveX = x
     g.moveY = y
     g.numberActiveTouches = count
-    if (phase === 0) {
-      from = n
-      ask(n, pressed(n), payload)
-    } else if (owner === undefined) ask(from, undefined, payload)
+    if (phase === 0) ask(n, pressed(n), payload)
+    else if (owner === undefined) ask(target, undefined, payload)
     else if (props(owner).cancelable !== false) {
       ask(owner.parent, undefined, payload)
     }
     if (owner !== undefined) {
       return phase === 1 && fire(owner, "pan", { ...g })
     }
-  } else {
-    from = undefined
-    if (owner !== undefined) {
-      if (phase === 4 && props(owner).cancelable === false) return false
-      if (phase === 2) g.numberActiveTouches = 0
-      return end(phase === 2 ? "panEnd" : "panCancel")
-    }
+  } else if (owner !== undefined) {
+    if (phase === 4 && props(owner).cancelable === false) return false
+    if (phase === 2) g.numberActiveTouches = 0
+    return end(phase === 2 ? "panEnd" : "panCancel")
   }
   return touch.press(phase, n, payload)
 }
