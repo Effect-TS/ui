@@ -56,7 +56,7 @@ interface Reader<N> {
   readonly tag: (node: N) => string
   readonly attr: (node: N, name: string) => string | undefined
   readonly prop: (node: N, name: string) => unknown
-  /** Whether a reflected boolean attribute such as `hidden`, `inert` or `open` is on. */
+  /** Whether a reflected boolean attribute such as `hidden` or `inert` is on. */
   readonly flag: (node: N, name: string) => boolean
   readonly children: (node: N) => ReadonlyArray<N>
   /** The text of a text node, or `undefined` for anything else. */
@@ -70,14 +70,14 @@ const isDom = (node: unknown): node is globalThis.Node =>
 const domReader: Reader<globalThis.Node> = {
   isElement: (node) => node.nodeType === 1,
   tag: (node) => (node as globalThis.Element).localName,
+  // Through the prototype and by attribute: a form's named controls shadow its properties and methods.
   attr: (node, name) =>
     node.nodeType === 1
-      ? ((node as globalThis.Element).getAttribute(name) ?? undefined)
+      ? (Element.prototype.getAttribute.call(node, name) ?? undefined)
       : undefined,
   prop: (node, name) => (node as any)[name],
-  // The attribute, not the property: a form's named controls shadow its properties.
   flag: (node, name) =>
-    node.nodeType === 1 && (node as globalThis.Element).hasAttribute(name),
+    node.nodeType === 1 && Element.prototype.hasAttribute.call(node, name),
   children: (node) => Array.from(node.childNodes),
   text: (node) =>
     node.nodeType === 3 ? (node as globalThis.Text).data : undefined
@@ -235,6 +235,14 @@ interface Index<N> {
   readonly labels: Map<N, Array<N>>
 }
 
+/** Whether a `dialog` is open: its `open` property, or its `open` attribute when no property was set. */
+const dialogOpen = <N>(reader: Reader<N>, node: N): boolean => {
+  const open = reader.prop(node, "open")
+  return open === undefined
+    ? reader.attr(node, "open") !== undefined
+    : open === true || open === "modal"
+}
+
 /**
  * Whether a popover is showing: its `popoverOpen` property, set by `.popover`, or `:popover-open` on a DOM
  * element. A DOM without `:popover-open` reports it closed.
@@ -254,7 +262,7 @@ const notShown = <N>(reader: Reader<N>, node: N): boolean => {
   const dialog = reader.tag(node) === "dialog"
   const popover = reader.attr(node, "popover") !== undefined
   if (!dialog && !popover) return false
-  return !((dialog && reader.flag(node, "open")) ||
+  return !((dialog && dialogOpen(reader, node)) ||
     (popover && popoverOpen(reader, node)))
 }
 
@@ -895,7 +903,7 @@ export const dialogState = (node: unknown): "closed" | "open" | "modal" => {
   }
   const element = node as Locator.Node
   if (element.props?.open === "modal") return "modal"
-  return structuralReader.flag(element, "open") ? "open" : "closed"
+  return dialogOpen(structuralReader, element) ? "open" : "closed"
 }
 
 /**

@@ -164,12 +164,13 @@ describe("HtmlLocator", () => {
         .toHaveLength(4)
     })
 
-    it("on the DOM, a form control named hidden or inert doesn't hide the form", () => {
+    it("on the DOM, form controls named like the properties and methods it reads don't hide or break the form", () => {
+      const names = ["hidden", "inert", "hasAttribute", "getAttribute"]
       const form = document.createElement("form")
-      form.innerHTML =
-        "<input name=\"hidden\"><input name=\"inert\"><button>Save</button>"
+      form.innerHTML = names.map((name) => `<input name="${name}">`).join("") +
+        "<button>Save</button>"
       // happy-dom doesn't shadow form properties with named controls; a browser does.
-      for (const name of ["hidden", "inert"]) {
+      for (const name of names) {
         Object.defineProperty(form, name, {
           value: form.elements.namedItem(name)
         })
@@ -249,6 +250,11 @@ describe("HtmlLocator", () => {
         expect(HtmlLocator.dialogState(open.get(dialog))).toBe("open")
         // A static `open` attribute counts too.
         expect(HtmlLocator.dialogState(el("dialog", { open: "" }))).toBe("open")
+        // Like the renderer, only `true` and `"modal"` open it.
+        expect(
+          HtmlLocator.dialogState({ tag: "dialog", props: { open: "false" } })
+        )
+          .toBe("closed")
         expect(HtmlLocator.dialogState(document.createElement("dialog"))).toBe(
           "closed"
         )
