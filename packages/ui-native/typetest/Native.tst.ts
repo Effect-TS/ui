@@ -1,6 +1,6 @@
 import type { Native } from "@effect/ui-native"
 import { Animation, Css } from "@effect/ui-native/kit"
-import * as Option from "effect/Option"
+import type * as Option from "effect/Option"
 import { describe, expect, it } from "tstyche"
 
 declare const h: Native.H<never>
@@ -34,11 +34,11 @@ describe("Native.Element", () => {
       boxShadow: [{
         offsetX: 0,
         offsetY: 2,
-        color: Option.getOrUndefined(Css.color("red"))
+        color: Css.color("red").valueOrUndefined
       }]
     })
     expect(h.view.style).type.not.toBeCallableWith({
-      backgroundColor: Option.getOrUndefined(Css.color("red"))
+      backgroundColor: Css.color("red").valueOrUndefined
     })
     expect(h.view.style).type.not.toBeCallableWith({
       transform: "rotate(45deg)"
