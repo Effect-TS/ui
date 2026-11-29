@@ -8,10 +8,10 @@
  * `type`, `keydown` and `submit` act as the user would, through real DOM
  * events, and refuse an inert element.
  *
- * Hidden elements (`hidden`, `aria-hidden="true"`, `<input type="hidden">`)
- * and their descendants are excluded from role queries, as are inert
- * elements. `hidden: true` includes both, but does not make inert elements
- * interactive.
+ * Hidden elements (the `hidden` attribute or property, `aria-hidden="true"`,
+ * `<input type="hidden">`) and their descendants are excluded from role
+ * queries, as are inert elements. `hidden: true` includes both, but does not
+ * make inert elements interactive.
  *
  * Inertness comes from `inert` on an element or ancestor, or being outside
  * the topmost modal. The last open modal in document order is treated as
@@ -57,6 +57,8 @@ interface Reader<N> {
   readonly tag: (node: N) => string
   readonly attr: (node: N, name: string) => string | undefined
   readonly prop: (node: N, name: string) => unknown
+  /** Whether `hidden` or `inert` is set, accounting for property reflection. */
+  readonly flag: (node: N, name: string) => boolean
   readonly children: (node: N) => ReadonlyArray<N>
   /** The text of a text node, or `undefined` for anything else. */
   readonly text: (node: N) => string | undefined
@@ -69,11 +71,15 @@ const isDom = (node: unknown): node is globalThis.Node =>
 const domReader: Reader<globalThis.Node> = {
   isElement: (node) => node.nodeType === 1,
   tag: (node) => (node as globalThis.Element).localName,
+  // Named form controls can shadow properties and methods, so read attributes through the prototype.
   attr: (node, name) =>
     node.nodeType === 1
-      ? ((node as globalThis.Element).getAttribute(name) ?? undefined)
+      ? (Object.getPrototypeOf(node).getAttribute.call(node, name) ?? undefined)
       : undefined,
   prop: (node, name) => (node as any)[name],
+  flag: (node, name) =>
+    node.nodeType === 1 &&
+    Object.getPrototypeOf(node).hasAttribute.call(node, name),
   children: (node) => Array.from(node.childNodes),
   text: (node) =>
     node.nodeType === 3 ? (node as globalThis.Text).data : undefined
@@ -84,6 +90,10 @@ const structuralReader: Reader<Locator.Node> = {
   tag: (node) => node.tag!,
   attr: (node, name) => node.attrs?.[name],
   prop: (node, name) => node.props?.[name],
+  flag: (node, name) => {
+    const prop = node.props?.[name]
+    return prop === undefined ? node.attrs?.[name] !== undefined : !!prop
+  },
   children: (node) => node.children ?? [],
   text: (node) => node.tag === undefined ? node.text : undefined
 }
@@ -257,13 +267,6 @@ const notShown = <N>(reader: Reader<N>, node: N): boolean => {
     (popover && popoverOpen(reader, node)))
 }
 
-/** A defined property takes precedence over the attribute. */
-const flag = <N>(reader: Reader<N>, node: N, name: string): boolean => {
-  const prop = reader.prop(node, name)
-  return prop === true ||
-    (prop === undefined && reader.attr(node, name) !== undefined)
-}
-
 /** Approximates top-layer order with document order, including open shadow roots. */
 const topModal = <N>(reader: Reader<N>, root: N): N | undefined => {
   let modal: N | undefined
@@ -283,7 +286,7 @@ const topModal = <N>(reader: Reader<N>, root: N): N | undefined => {
 }
 
 const isHidden = <N>(reader: Reader<N>, node: N): boolean =>
-  reader.attr(node, "hidden") !== undefined ||
+  reader.flag(node, "hidden") ||
   reader.attr(node, "aria-hidden") === "true" ||
   (reader.tag(node) === "input" &&
     (reader.attr(node, "type") ?? "").toLowerCase() === "hidden") ||
@@ -363,7 +366,7 @@ const buildIndex = <N>(root: N): Index<N> => {
     }
     const tag = reader.tag(node)
     // The topmost modal escapes the inertness around it, not its own.
-    const inertHere = flag(reader, node, "inert") ||
+    const inertHere = reader.flag(node, "inert") ||
       (inert && node !== modal)
     const isHiddenHere = hidden || isHidden(reader, node)
     const explicit = reader.attr(node, "role")?.trim().split(/\s+/)[0]
@@ -902,10 +905,9 @@ export const dialogState = (node: unknown): "closed" | "open" | "modal" => {
       return "open"
     }
   }
-  const reader = structuralReader
   const element = node as Locator.Node
-  if (reader.prop(element, "open") === "modal") return "modal"
-  return dialogOpen(reader, element) ? "open" : "closed"
+  if (element.props?.open === "modal") return "modal"
+  return dialogOpen(structuralReader, element) ? "open" : "closed"
 }
 
 /**
@@ -1006,7 +1008,7 @@ export const isInert = <N>(
   const reader = readerOf(root) as Reader<N>
   const modal = topModal(reader, root)
   for (const at of path) {
-    if (flag(reader, at, "inert")) return true
+    if (reader.flag(at, "inert")) return true
     if (at === modal) return false
   }
   return modal !== undefined
@@ -1041,7 +1043,7 @@ const slottedInert = (
     at !== null && at !== host;
     at = flatParent(at)
   ) {
-    if (flag(domReader, at, "inert")) return true
+    if (domReader.flag(at, "inert")) return true
     if (at === modal) return false
   }
   return hostInert
