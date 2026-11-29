@@ -25,11 +25,10 @@ import * as OpenTuiSubscription from "./OpenTuiSubscription.ts"
  * Constructor type for custom OpenTUI renderables registered through
  * `renderables` on {@link makeHost} or {@link layer}.
  *
- * The constructor's options are the element's props plus its `id`, so a
- * renderable can read options it only takes at construction. The props are
- * then set on the renderable as usual, skipping read-only properties. Props
- * OpenTUI resets when removed, such as `border`, are left out of the options,
- * so removing `border: true` restores the renderable's own default.
+ * The constructor gets the element's props and `id`, for options it only
+ * takes at construction. Each prop is then set as usual, except read-only
+ * ones. Props OpenTUI resets on removal, such as `border`, are left out of
+ * the constructor options, so removing one restores the renderable's default.
  *
  * @stability experimental
  * @category models
@@ -618,8 +617,7 @@ export const makeHost = (
         options.syntaxStyle = defaultSyntaxStyle(renderer)
       }
       if (Custom !== undefined) {
-        // Resettable props are left to `setProp`, so removing one restores the
-        // renderable's own default.
+        // Left to `setProp`, so removing one restores the default.
         for (const name in props) {
           if (!resettableProps.has(name)) options[name] = props[name]
         }
@@ -714,7 +712,7 @@ export const makeHost = (
         try {
           target[name] = next
         } catch (error) {
-          // A read-only property, such as an option taken only at construction.
+          // Such as an option taken only at construction.
           if (!readOnly(target, name)) throw error
         }
       }
