@@ -24,6 +24,7 @@ export interface Host<N = any> {
       owner: Instance,
       rec: Rec,
       slot: string | undefined,
+      // May be a lazy component that hasn't loaded.
       component: Runnable
     ) => boolean)
     | undefined
@@ -116,12 +117,13 @@ export interface Runnable {
   readonly "~first"?: ((inst: Instance) => void) | undefined
   readonly "~render"?: ((inst: Instance) => void) | undefined
   readonly "~kept"?: Keeper | undefined
+  // The loaded component; `undefined` while loading, `null` when the host holds the child.
   readonly "~load"?:
     | ((
       owner: Instance,
       rec: Rec,
       at: string | undefined
-    ) => Runnable | undefined)
+    ) => Runnable | null | undefined)
     | undefined
   readonly "~cause"?: (() => Cause.Cause<unknown> | undefined) | undefined
 }
@@ -413,6 +415,9 @@ export const rendering = { _tag: "Render" } as const
 export const rendered = { _tag: "Rendered" } as const
 
 const emptyText: View.Text = { _tag: "Text", text: "" }
+
+// A held child's placeholder, compared by identity.
+const heldText: View.Text = { _tag: "Text", text: "" }
 
 const fallbackOf = (
   owner: Instance,
@@ -1077,16 +1082,17 @@ export const mountChild = (
   }
   const at = slot
   let held: Rec | undefined
-  const lazy = component["~load"] !== undefined
-  if (lazy) component = component["~load"](owner, rec, at) ?? component
-  if (lazy && component === view.component) {
+  const loaded = component["~load"] === undefined
+    ? component
+    : component["~load"](owner, rec, at)
+  if (loaded === undefined) {
     held = loadingIn(
       owner,
       view,
       component["~cause"](),
       (fallback) => create(owner, fallback)
     )
-  } else if (FeatureId in component) {
+  } else if (loaded !== null && FeatureId in (component = loaded)) {
     const ctx = env.ctx
     if (ctx === undefined) {
       if (dev) checkFallback(owner.path, view)
@@ -1109,8 +1115,10 @@ export const mountChild = (
         waiting: []
       }
     }
-  } else if (owner.tree.host.hold?.(owner, rec, at, component)) {
-    held = create(owner, emptyText)
+  } else if (
+    loaded === null || owner.tree.host.hold?.(owner, rec, at, component)
+  ) {
+    held = create(owner, heldText)
   }
   const child = rec.inst = held === undefined
     ? new Instance(owner.tree, component, owner, rec, view.props, env)
@@ -1405,6 +1413,8 @@ export const patchChild = (
   }
   old.v = view
   if (shown !== undefined) {
+    // The host settles a held child with the latest view.
+    if (shown[0]!.v === heldText) return old
     shown[0] = child === inst
       ? (view.component as Runnable)["~load"] === undefined
         ? inFallback(

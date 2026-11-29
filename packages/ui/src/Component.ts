@@ -4907,9 +4907,11 @@ export const isLazy: (u: unknown) => u is Lazy.Any = internalLazy.isLazy
  *
  * - `load` must resolve to a component that isn't headless. Any other
  *   value fails the load, as does a `load` that throws.
- * - The server waits for the load and renders the component. The client
- *   doesn't load the module before it hydrates, so it replaces the server's
- *   nodes with the fallback, then with the component once it has loaded.
+ * - The server waits for the load and renders the component. During
+ *   hydration, a child the server rendered keeps its server nodes, with no
+ *   listeners yet, while the module loads, then adopts them without showing
+ *   the fallback. `root.adopted` waits for the load. A child kept with
+ *   `h.keepAlive` shows its fallback instead, then builds new nodes.
  * - A browser may keep a failed chunk request in its module map and fail
  *   every later load of it without a request. Reloading the page recovers:
  *   Vite reports such a failure with the `vite:preloadError` event.
