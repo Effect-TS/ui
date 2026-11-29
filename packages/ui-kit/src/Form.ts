@@ -128,7 +128,7 @@ import * as UiSchema from "@effect/ui/UiSchema"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { radioGroup } from "./internal/dom.ts"
+import { isElement, radioGroup } from "./internal/dom.ts"
 
 const Submission = {
   fields: Schema.Record(Schema.String, Schema.String),
@@ -234,7 +234,12 @@ export const FormFocusInvalid: Command.Factory<
   { args: { ref: Renderer.Ref } },
   ({ ref }) =>
     Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
-      Effect.map(Option.map(focusInvalid)),
+      // A host without a DOM, such as `TestHost`, has no controls to focus.
+      Effect.map(
+        Option.map((form) =>
+          isElement(form) && focusInvalid(form as HTMLFormElement)
+        )
+      ),
       Effect.as(Component.noop)
     )
 )
