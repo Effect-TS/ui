@@ -2,7 +2,6 @@ import * as DevToolsHeadless from "@effect/ui-devtools/DevToolsHeadless"
 import * as Control from "@effect/ui-devtools/internal/control"
 import { assert, describe, it } from "@effect/vitest"
 
-// Bare JavaScriptCore contexts have no WHATWG `URL` global.
 const withoutUrl = <A>(f: () => A): A => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "URL")!
   Reflect.deleteProperty(globalThis, "URL")
