@@ -131,6 +131,31 @@ const press = (target: EventTarget, key: string) => {
   return event.defaultPrevented
 }
 
+const resizes: Array<() => void> = []
+const fakeResizeObserver = Effect.acquireRelease(
+  Effect.sync(() => {
+    const original = Object.getOwnPropertyDescriptor(window, "ResizeObserver")
+    Object.defineProperty(window, "ResizeObserver", {
+      configurable: true,
+      value: class {
+        constructor(callback: () => void) {
+          resizes.push(callback)
+        }
+        observe() {}
+        disconnect() {}
+      }
+    })
+    return original
+  }),
+  (original) =>
+    Effect.sync(() => {
+      resizes.length = 0
+      if (original === undefined) {
+        delete (window as { ResizeObserver?: unknown }).ResizeObserver
+      } else Object.defineProperty(window, "ResizeObserver", original)
+    })
+)
+
 describe("ToastProvider", { concurrent: false }, () => {
   it.effect("a loading toast stays until completed, and hovering restarts the full dismissal timeout", () =>
     Effect.gen(function*() {
@@ -144,12 +169,12 @@ describe("ToastProvider", { concurrent: false }, () => {
           Effect.andThen(TestHost.settle)
         )
 
+      // The urgent region is there before the toast whose text it announces.
+      const urgent = Locator.attr("aria-live", "assertive")
+      assert.strictEqual(Locator.textOf(root.get(urgent)), "")
       fire("post")
       yield* wait(2000)
-      assert.strictEqual(
-        Locator.textOf(root.get(Locator.attr("role", "alert"))),
-        "Toast"
-      )
+      assert.strictEqual(Locator.textOf(root.get(urgent)), "Toast")
       assert.strictEqual(dismissed(), "")
       fire("complete")
       yield* wait(999)
@@ -164,7 +189,7 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(dismissed(), "t1")
     }).pipe(Effect.provide(TestHost.layer())))
 
-  it.effect("the timers pause while the window doesn't have focus, and restart in full when it's back", () =>
+  it.effect("the timers pause while the window doesn't have focus or the page is hidden, and restart in full when it's back", () =>
     Effect.gen(function*() {
       const root = yield* TestHost.mount(Page, { timeout: 1000 })
       const fire = (id: string) =>
@@ -187,6 +212,18 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(dismissed(), "")
       yield* wait(1)
       assert.strictEqual(dismissed(), "t1")
+
+      // Hidden without a blur, as a tab sent to the background.
+      fire("post")
+      yield* wait(500)
+      yield* TestHost.setVisible(false)
+      yield* wait(2000)
+      assert.strictEqual(dismissed(), "t1")
+      yield* TestHost.setVisible(true)
+      yield* wait(999)
+      assert.strictEqual(dismissed(), "t1")
+      yield* wait(1)
+      assert.strictEqual(dismissed(), "t2")
     }).pipe(
       Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer))
     ))
@@ -292,6 +329,68 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(shadow.activeElement, region)
       assert.isTrue(press(region, "Escape"))
       assert.strictEqual(shadow.activeElement, post)
+    }))
+
+  it.effect("a closing toast whose root runs an infinite animation still leaves", () =>
+    Effect.gen(function*() {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const original = Element.prototype.getAnimations
+          const spinning = {
+            effect: { getComputedTiming: () => ({ endTime: Infinity }) },
+            finished: new Promise<void>(() => {})
+          } as unknown as Animation
+          Element.prototype.getAnimations = function(this: Element) {
+            return this.hasAttribute("data-toast-root") ? [spinning] : []
+          }
+          return original
+        }),
+        (original) =>
+          Effect.sync(() => (Element.prototype.getAnimations = original))
+      )
+      const { byId } = yield* mountPage(0)
+      byId("post")!.click()
+      yield* tick
+      byId("drop")!.click()
+      yield* tick
+      assert.isNull(byId("t1"))
+    }))
+
+  // Measuring writes `height: auto`, which would cut a consumer's height
+  // transition short on every frame of it.
+  it.effect("a resize that keeps the width leaves the toast's height alone, and one that changes it measures again", () =>
+    Effect.gen(function*() {
+      yield* fakeResizeObserver
+      const { byId } = yield* mountPage(0)
+      byId("post")!.click()
+      yield* tick
+      const t1 = byId("t1")!
+      const size = { width: 100, height: 40 }
+      Object.defineProperties(t1, {
+        offsetWidth: { get: () => size.width },
+        offsetHeight: { get: () => size.height }
+      })
+      const resize = () => resizes.forEach((callback) => callback())
+      resize()
+      yield* tick
+      const height = () => t1.style.getPropertyValue("--toast-height")
+      assert.strictEqual(height(), "40px")
+
+      let writes = 0
+      const observer = new MutationObserver((
+        records
+      ) => (writes += records.length))
+      observer.observe(t1, { attributes: true, attributeFilter: ["style"] })
+      size.height = 80
+      resize()
+      yield* tick
+      observer.disconnect()
+      assert.strictEqual(writes, 0)
+
+      size.width = 200
+      resize()
+      yield* tick
+      assert.strictEqual(height(), "80px")
     }))
 
   it.effect("closing the last focused toast never leaves focus on the empty stack, so later toasts time out", () =>
