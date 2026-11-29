@@ -19,7 +19,7 @@
  * import { Component } from "@effect/ui"
  * import { Html } from "@effect/ui/html"
  * import { Toaster, ToasterRelay, ToastProvider } from "@effect/ui-kit"
- * import { Effect, Option, Schema, Stream } from "effect"
+ * import { Effect, Layer, Schema } from "effect"
  *
  * const App = Html.component({
  *   name: "App",
@@ -42,17 +42,18 @@
  *     })
  * })
  *
- * // The root owns the Toaster, so every service below it posts to this app.
- * export const Root = Component.provide(App, Toaster.layer)
- *
- * // A service posts, here before any relay listens: the request waits for one.
- * const first = await Effect.gen(function*() {
+ * // A service that toasts as it starts, before the relay listens: the
+ * // request waits in the Toaster until the relay reads it.
+ * const Offline = Layer.effectDiscard(Effect.gen(function*() {
  *   const toaster = yield* Toaster
  *   yield* toaster.add({ id: "offline", title: "Working offline", type: "error" })
- *   return yield* Stream.runHead(toaster.requests)
- * }).pipe(Effect.provide(Toaster.layer), Effect.runPromise)
+ * }))
  *
- * Option.getOrThrow(first)._tag // => "RequestedAdd"
+ * // The root owns the Toaster, so the service and the relay share it.
+ * export const Root = Component.provide(
+ *   App,
+ *   Layer.provideMerge(Offline, Toaster.layer)
+ * )
  * ```
  *
  * @stability experimental
@@ -92,10 +93,8 @@ export type ToastRequest = Component.Shared.Receives<typeof ToastProvider>
  *   an app's own forwarder or a test.
  *
  * A request posted while no relay listens, before the first mount or during
- * a server render, waits in the Toaster for one. It keeps the newest 16 and
- * drops the oldest. A toast's add comes before its updates, so an update left
- * without its add finds no toast and does nothing, and a loading toast is
- * never left without the update that resolves it.
+ * a server render, waits in the Toaster for one. The Toaster keeps the newest
+ * 16 pending requests, in order, and drops the oldest.
  *
  * Each request goes to one reader of `requests`: render one relay per
  * Toaster.
