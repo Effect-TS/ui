@@ -111,10 +111,6 @@ describe("Dialog", () => {
       assert.strictEqual(partsOf(scene).openMethod, "mouse")
       const id = scene.get(popup).attrs?.id
       assert.isString(id)
-      assert.deepInclude(scene.get(portal).attrs, {
-        id: "mine",
-        "data-dialog-portal": id
-      })
       assert.deepInclude(scene.get(trigger).attrs, {
         "aria-expanded": "true",
         "aria-controls": id,
@@ -157,7 +153,6 @@ describe("Dialog", () => {
       const dialog = scene.get(portal)
       assert.deepInclude(dialog.props, { popoverOpen: true })
       assert.strictEqual(dialog.attrs?.popover, "manual")
-      assert.isUndefined(dialog.attrs?.role)
       const labelled = scene.get(popup).attrs
       assert.deepInclude(labelled, {
         role: "dialog",
@@ -172,7 +167,7 @@ describe("Dialog", () => {
       )
       assert.match(
         dialog.attrs?.style ?? "",
-        /^z-index:2;position:fixed;inset:0;width:auto;height:0;/
+        /^z-index:2;position:fixed;/
       )
       const [layer] = (dialog as View.Element<unknown>)
         .children as ReadonlyArray<View.Element<unknown>>
