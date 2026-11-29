@@ -6071,7 +6071,7 @@ describe("Runtime", () => {
     provideHost(Effect.gen(function*() {
       const testHost = yield* TestHost.TestHost
       const host = testHost.host
-      const container = host.createElement("#app") as TestHost.TestElement
+      const container = host.createElement("#app", {}) as TestHost.TestElement
       const root = yield* Renderer.mount(List, { ids: ["a", "b"] }, container)
       yield* TestHost.settle
       const row = (container.children[0] as TestHost.TestElement).children[1]!
