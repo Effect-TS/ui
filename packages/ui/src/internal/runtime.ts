@@ -25,6 +25,7 @@ import type * as hydrateRun from "./hydrateRun.ts"
 import * as Kernel from "./kernel.ts"
 import * as lazy from "./lazy.ts"
 import * as messageLog from "./messageLog.ts"
+import * as owners from "./owners.ts"
 import type * as partsRun from "./partsRun.ts"
 import { childName, rootPath, segment, slotSegment } from "./paths.ts"
 import * as queryCore from "./queryCore.ts"
@@ -61,6 +62,8 @@ export interface Load {
 export interface Root {
   readonly path: string
   readonly session: string
+  readonly container: unknown
+  readonly mounts: owners.Mounts
   readonly instance: Instance
   readonly model: () => unknown
   readonly send: (message: unknown) => void
@@ -368,6 +371,7 @@ export type MakeDom = (
 
 interface HostInput {
   readonly elements: ReadonlyArray<string> | "any"
+  readonly mounts: owners.Mounts
   readonly make: (
     container: unknown,
     ownsHead: boolean,
@@ -382,6 +386,7 @@ const fromRenderer = (ctx: Context.Context<any>): HostInput => {
   const host = Context.get(ctx, services.Renderer).host
   return {
     elements: host.elements,
+    mounts: domHost.doms.has(host) ? owners.dom : owners.mountsOf(host),
     make: (container, ownsHead, step) => {
       const dom = domHost.doms.get(host)?.make(container, {
         head: ownsHead,
@@ -397,6 +402,7 @@ const fromDom = (
   elements: ReadonlyArray<string> | "any"
 ): HostInput => ({
   elements,
+  mounts: owners.dom,
   make: (container, ownsHead, step) => {
     const dom = makeDom(container, { head: ownsHead, step })
     return { base: dom, dom }
@@ -759,6 +765,8 @@ const start = (
   const root = {
     path: instance.path,
     session,
+    container,
+    mounts: hostInput.mounts,
     instance: instance as unknown as Instance,
     model: () => instance.failure === undefined ? instance.model : undefined,
     send: (message: unknown) => recording.step(() => mounted.send(message)),
@@ -801,6 +809,7 @@ const start = (
     }
   } satisfies Root & Renderer.Root<any, any, any>
   hydrating?.finish(root.head)
+  owners.count(hostInput.mounts, container, 1)
   const awaitOwned: Effect.Effect<void> = Effect.suspend(() =>
     tree.owned === undefined || tree.owned.size === 0
       ? Effect.void
@@ -811,6 +820,7 @@ const start = (
     deferred,
     idle,
     close: Effect.suspend(() => {
+      owners.count(hostInput.mounts, container, -1)
       hydrating?.close()
       routing?.detach()
       hot?.detach()
@@ -994,6 +1004,7 @@ export const prerender = (
           undefined,
           {
             elements: options.elements,
+            mounts: new Map(),
             make: () => ({ base: serverHost.host, dom: undefined })
           },
           { fetches: started, hooks: serverHooks, idle: idleOf }
