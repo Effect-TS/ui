@@ -550,6 +550,7 @@ describe("Html", () => {
         expect(h.use.attr).type.not.toBeCallableWith("xlink:href", "#shape")
         expect(h.use.attr).type.toBeCallableWith("href", "#shape")
         expect(h.circle.attrs).type.not.toBeCallableWith({ d: "M0 0" })
+        expect(h.path.attr).type.not.toBeCallableWith("aria-checked", "yes")
         expect(h.svg).type.not.toHaveProperty("disabled")
         return h.div(icon)
       }
@@ -842,6 +843,29 @@ describe("Html", () => {
     >()
   })
 
+  it("role and ARIA attributes are checked by name and value, other names take any string", () => {
+    const panel = new Html.Element<Msg>("div")
+    const open = false as boolean
+    const name = "data-x" as string
+    expect(
+      panel
+        .attr("role", "tabpanel")
+        .attr("aria-expanded", `${open}`)
+        .attr("aria-checked", "mixed")
+        .attr("aria-label", "Settings")
+        .attr("data-state", "open")
+        .attr(name, "x")
+        .attrs({ role: "switch", "aria-checked": undefined, "x-custom": "1" })
+        .attrs({} as Record<string, string>)
+    ).type.toBe<Html.Element<Msg>>()
+    expect(panel.attr).type.not.toBeCallableWith("role", "tab-panel")
+    expect(panel.attr).type.not.toBeCallableWith("aria-expaned", "true")
+    expect(panel.attr).type.not.toBeCallableWith("aria-checked", "yes")
+    expect(panel.attrs).type.not.toBeCallableWith({ role: "tab-panel" })
+    expect(panel.attrs).type.not.toBeCallableWith({ "aria-expaned": "true" })
+    expect(panel.attrs).type.not.toBeCallableWith({ "aria-checked": "yes" })
+  })
+
   it("ref Commands add nothing to a component's requirements", () => {
     const Form = Html.component({
       name: "Form",
@@ -887,6 +911,7 @@ describe("HtmlLocator", () => {
 
   it("DOM queries return elements", () => {
     expect(HtmlLocator.getByRole(document, "button")).type.toBe<HTMLElement>()
+    expect(HtmlLocator.getByRole).type.not.toBeCallableWith(document, "buton")
     expect(HtmlLocator.queryAllByRole(document.body, "button")).type.toBe<
       ReadonlyArray<HTMLElement>
     >()
