@@ -36,13 +36,11 @@
  *
  * 1. Empty batches (dismissed or blocked pickers, empty drops) emit nothing.
  * 2. When `multiple` is not `true` and more than one file arrives, the whole
- *    raw batch emits `Rejected` with `reason: "too-many-files"` before type
- *    filtering, and no `Picked`.
- * 3. Otherwise each file is checked against `accept`, then `maxSize`. Files
- *    passing both emit `Picked`, then non-matching files emit `Rejected` with
- *    `reason: "invalid-type"`, then oversized files emit `Rejected` with
- *    `reason: "file-too-large"`. `Picked` emits first so clearing an error on
- *    `Picked` and setting it on `Rejected` shows the rejection.
+ *    batch emits only `Rejected` with `reason: "too-many-files"`.
+ * 3. Otherwise each file is checked against `accept`, then `maxSize`. Nonempty
+ *    groups emit in order: `Picked`, `Rejected` with `reason: "invalid-type"`,
+ *    then `Rejected` with `reason: "file-too-large"`. Clearing an error on
+ *    `Picked` and setting it on `Rejected` preserves the rejection message.
  *
  * **With `Field`, `Fieldset` and `Form`**
  *
@@ -124,8 +122,7 @@ import { flag } from "./internal/attributes.ts"
  *   empty allows every file.
  * - `multiple`: allows more than one file per drop or pick (`false` by
  *   default).
- * - `maxSize`: largest allowed file size in bytes, inclusive. Omitted allows
- *   any size.
+ * - `maxSize`: inclusive per-file byte limit. No limit when omitted.
  * - `disabled`: disables `trigger`, sets `data-disabled`, hides
  *   `data-drag-over` and ignores drags, drops and picks. `root` keeps its drop
  *   target so the browser does not open a dropped file in the tab.
