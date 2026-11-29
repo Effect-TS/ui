@@ -789,7 +789,7 @@ export const instanceAt = (
   node: unknown
 ): Instance | undefined => {
   const live = root as unknown as runtime.Root
-  const owner = owners.lookup(live)(node) as runtime.Instance | undefined
+  const owner = owners.lookup(live)(node)
   const instance = owner && live.numberOf(owner)
   return instance === undefined ? undefined : {
     instance,

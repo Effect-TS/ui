@@ -23,21 +23,18 @@ export const dom: Mounts = new Map()
 
 const spaces = new WeakMap<object, Mounts>()
 
-/** @internal */
+/** The node space keyed by `host`. @internal */
 export const mountsOf = (host: object): Mounts => {
   let mounts = spaces.get(host)
   if (mounts === undefined) spaces.set(host, mounts = new Map())
   return mounts
 }
 
-/** Counts a mount in `container`, and returns its release. @internal */
-export const register = (mounts: Mounts, container: unknown) => {
-  mounts.set(container, (mounts.get(container) ?? 0) + 1)
-  return (): void => {
-    const left = mounts.get(container)! - 1
-    if (left === 0) mounts.delete(container)
-    else mounts.set(container, left)
-  }
+/** Adds `by` to the live mounts in `container`. @internal */
+export const count = (mounts: Mounts, container: unknown, by: 1 | -1) => {
+  const live = (mounts.get(container) ?? 0) + by
+  if (live === 0) mounts.delete(container)
+  else mounts.set(container, live)
 }
 
 /**
@@ -51,7 +48,7 @@ export const register = (mounts: Mounts, container: unknown) => {
 export const lookup = (
   root: runtime.Root,
   exclude?: (node: unknown) => boolean
-): (node: unknown) => Kernel.Instance | undefined => {
+): (node: unknown) => runtime.Instance | undefined => {
   const inst = root.instance as unknown as Kernel.Instance
   const parentOf: (node: unknown) => unknown = inst.tree.host.parentOf
   const levels = new Map<unknown, Map<unknown, Kernel.Rec>>()
@@ -83,20 +80,19 @@ export const lookup = (
       found = byNode.get(hit)!
     }
     if (found === undefined) return undefined
-    for (const at of path) {
-      if (at === found.node) break
-      // Another root's nodes don't fall back to this root's elements.
-      if (exclude?.(at) || root.mounts.has(parentOf(at))) return undefined
+    // Another root's nodes don't fall back to this root's elements.
+    for (let i = 0; path[i] !== found.node; i++) {
+      if (exclude?.(path[i]) || root.mounts.has(path[i + 1])) return undefined
     }
     // Composed parts each add a layer; the outermost owner is the one the view used.
     const layers = (found.v as View.Element<any, any>).owned
-    return layers?.length
+    return (layers?.length
       ? layers.reduce(
         (outer, layer) =>
           layer.owner.path.length < outer.path.length ? layer.owner : outer,
         layers[0]!.owner
-      ) as unknown as Kernel.Instance
-      : found.inst
+      )
+      : found.inst) as unknown as runtime.Instance
   }
 }
 

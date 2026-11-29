@@ -1267,22 +1267,23 @@ const controllable = (
         return result
       })),
     resume,
-    instance: (born) => controlledInstance(root, root.find(born), born)
+    instance: (born) => controlledInstance(root, root.find(born))
   }
 }
 
 const controlledInstance = (
   root: runtime.Root,
-  inst: runtime.Instance | undefined,
-  born: number | undefined
-): ControlledInstance | undefined =>
-  inst === undefined || born === undefined ? undefined : {
-    instance: born,
-    path: inst.path,
-    component: inst.component.definition.name,
-    message: inst.component.definition.message,
-    dispatch: (message) => root.dispatch(inst, message)
+  inst: runtime.Instance | undefined
+): ControlledInstance | undefined => {
+  const instance = inst && root.numberOf(inst)
+  return instance === undefined ? undefined : {
+    instance,
+    path: inst!.path,
+    component: inst!.component.definition.name,
+    message: inst!.component.definition.message,
+    dispatch: (message) => root.dispatch(inst!, message)
   }
+}
 
 const mounted = new WeakMap<Controllable, runtime.Root>()
 const copies = new WeakSet<globalThis.Node>()
@@ -1318,10 +1319,10 @@ export const instancesAt = (
   // Painted copies don't fall back to this root's elements.
   const ownerOf = live &&
     owners.lookup(live, (node) => copies.has(node as globalThis.Node))
-  return Array.from(nodes, (node) => {
-    const owner = ownerOf?.(node) as runtime.Instance | undefined
-    return owner && controlledInstance(live!, owner, live!.numberOf(owner))
-  })
+  return Array.from(
+    nodes,
+    (node) => ownerOf && controlledInstance(live!, ownerOf(node))
+  )
 }
 
 /**

@@ -809,7 +809,7 @@ const start = (
     }
   } satisfies Root & Renderer.Root<any, any, any>
   hydrating?.finish(root.head)
-  const unregister = owners.register(hostInput.mounts, container)
+  owners.count(hostInput.mounts, container, 1)
   const awaitOwned: Effect.Effect<void> = Effect.suspend(() =>
     tree.owned === undefined || tree.owned.size === 0
       ? Effect.void
@@ -820,7 +820,7 @@ const start = (
     deferred,
     idle,
     close: Effect.suspend(() => {
-      unregister()
+      owners.count(hostInput.mounts, container, -1)
       hydrating?.close()
       routing?.detach()
       hot?.detach()
