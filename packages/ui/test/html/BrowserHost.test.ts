@@ -3917,6 +3917,26 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(shows(stub.calls)).toBe(2)
       }).pipe(Effect.scoped))
 
+    it.effect("without the Popover API, a popover shows and hides through `hidden`", () =>
+      Effect.gen(function*() {
+        // No stub: happy-dom has neither `showPopover` nor `hidePopover`.
+        const app = yield* container
+        const root = yield* BrowserHost.mountEffect(
+          Menu,
+          { mode: "manual", open: true, follow: false },
+          app
+        )
+        yield* tick
+        const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
+        expect(menu.hidden).toBe(false)
+        root.send(MenuMessage.Set({ open: false }))
+        yield* tick
+        expect(menu.hidden).toBe(true)
+        root.send(MenuMessage.Set({ open: true }))
+        yield* tick
+        expect(menu.hidden).toBe(false)
+      }).pipe(Effect.scoped))
+
     it.effect("an auto popover is followed: a light dismiss is reported and never reverted", () =>
       Effect.gen(function*() {
         const following = yield* mountMenu({
