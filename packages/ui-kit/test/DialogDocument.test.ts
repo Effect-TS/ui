@@ -372,6 +372,32 @@ const Shell = Html.component({
   ]
 })
 
+// A dialog whose portal moves to another parent, and so mounts again, while open.
+const MovedMessage = UiSchema.TaggedEnum({ Moved: {} })
+const Moved = Html.component({
+  name: "Moved",
+  model: Schema.Boolean,
+  message: MovedMessage
+}).make({
+  init: () => false,
+  update: { Moved: ($) => !$.model },
+  view: (h, wrapped) =>
+    Dialog(h, {
+      props: { open: true, modal: true, initialFocus: false },
+      onEmit: {
+        RequestedOpen: () => undefined,
+        RequestedClose: () => undefined,
+        Settled: () => undefined
+      },
+      view: (dialog) => {
+        const portal = dialog.portal(h.dialog)?.children(
+          dialog.popup(h.div).children(h.input.attr("id", "first"))
+        )
+        return wrapped ? h.section(portal) : h.div(portal)
+      }
+    })
+})
+
 const mountPage = Effect.fnUntraced(
   function*(overrides: Partial<Config>, into?: Element) {
     if (into === undefined) yield* popovers
@@ -1153,6 +1179,21 @@ describe("Dialog in a document", { concurrent: false }, () => {
       release()
       yield* tick
       assert.strictEqual(document.activeElement?.id, "second")
+    }))
+
+  it.effect("initialFocus: false takes back the focus the browser gives a portal mounted again while open", () =>
+    Effect.gen(function*() {
+      yield* popovers
+      const root = yield* BrowserHost.mountEffect(
+        Moved,
+        {},
+        yield* container
+      )
+      yield* tick
+      root.send(MovedMessage.Moved())
+      yield* tick
+      yield* tick
+      assert.notStrictEqual(document.activeElement?.id, "first")
     }))
 
   it.effect("a press that ends inside the popup isn't outside, though its click lands around it", () =>
