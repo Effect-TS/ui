@@ -465,23 +465,6 @@ const back = (
   return watchers[0]!.request(cancelable)
 }
 
-// Holds animation frames until `flush`.
-const queuedFrames = Effect.acquireRelease(
-  Effect.sync(() => {
-    const original = window.requestAnimationFrame
-    const queued: Array<FrameRequestCallback> = []
-    window.requestAnimationFrame = (f) => queued.push(f)
-    return {
-      original,
-      flush: Effect.suspend(() => {
-        for (const f of queued.splice(0)) f(performance.now())
-        return tick
-      })
-    }
-  }),
-  ({ original }) => Effect.sync(() => (window.requestAnimationFrame = original))
-)
-
 const dismissals = (log: ReadonlyArray<string>) =>
   log.filter((line) => line.startsWith("RequestedClose"))
 const opens = (log: ReadonlyArray<string>) =>
@@ -1122,51 +1105,48 @@ describe("Dialog in a document", { concurrent: false }, () => {
       )
     }))
 
-  it.effect("focus moved inside the popup before the opening frame stays there, also as the popup shows", () =>
+  it.effect("focus an app moves into the popup as it shows, also to a slotted field, stays after the opening frame", () =>
     Effect.gen(function*() {
-      const frames = yield* queuedFrames
-      // The app moves focus on as the browser gives it to `first`. Chromium
-      // then fires no `focusin` for `first`, though happy-dom does.
+      yield* popovers
+      const host = yield* container
+      const shadow = host.attachShadow({ mode: "open" })
+      const projected = host.appendChild(document.createElement("input"))
+      projected.slot = "field"
+      // As the browser focuses `first`, the app shows a slotted field and
+      // focuses it. Chromium then fires no `focusin` for `first`, though
+      // happy-dom does.
       let redirected: Element | undefined
       const redirect = (event: FocusEvent) => {
-        if ((event.target as Element).id !== "first" || redirected) return
-        redirected = event.target as Element
-        byId("second").focus()
+        const target = event.target as Element
+        if (target.id !== "first" || redirected) return
+        redirected = target
+        const slot = document.createElement("slot")
+        slot.name = "field"
+        target.after(slot)
+        projected.focus()
       }
       const drop = (event: FocusEvent) => {
         if (event.target === redirected) event.stopImmediatePropagation()
       }
+      const original = window.requestAnimationFrame
+      const queued: Array<FrameRequestCallback> = []
       yield* Effect.acquireRelease(
         Effect.sync(() => {
+          window.requestAnimationFrame = (f) => queued.push(f)
           document.addEventListener("focus", redirect, true)
           document.addEventListener("focusin", drop, true)
         }),
         () =>
           Effect.sync(() => {
+            window.requestAnimationFrame = original
             document.removeEventListener("focus", redirect, true)
             document.removeEventListener("focusin", drop, true)
           })
       )
-      yield* mountPage({})
-      assert.strictEqual(document.activeElement?.id, "second")
-      yield* frames.flush
-      assert.strictEqual(document.activeElement?.id, "second")
-    }))
-
-  it.effect("a field slotted into a shadow root's popup keeps focus moved to it before the opening frame", () =>
-    Effect.gen(function*() {
-      const frames = yield* queuedFrames
-      yield* popovers
-      const host = yield* container
-      const shadow = host.attachShadow({ mode: "open" })
       yield* mountPage({}, shadow.appendChild(document.createElement("div")))
-      const projected = host.appendChild(document.createElement("input"))
-      projected.slot = "field"
-      const slot = document.createElement("slot")
-      slot.name = "field"
-      shadow.querySelector(".popup-a")!.append(slot)
-      projected.focus()
-      yield* frames.flush
+      assert.strictEqual(document.activeElement, projected)
+      for (const f of queued.splice(0)) f(performance.now())
+      yield* tick
       assert.strictEqual(document.activeElement, projected)
     }))
 
