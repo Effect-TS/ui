@@ -147,7 +147,7 @@ describe("paint", () => {
 
         const before = { ...ran }
         const logged = testHost.log.entries().length
-        const container = testHost.host.createElement("div")
+        const container = testHost.host.createElement("div", {})
         const painted = yield* runtime.paint(
           List,
           {},
@@ -176,7 +176,7 @@ describe("paint", () => {
       layer,
       Effect.gen(function*() {
         const testHost = yield* TestHost.TestHost
-        const container = testHost.host.createElement("div")
+        const container = testHost.host.createElement("div", {})
         const painted = yield* runtime.paint(
           List,
           {},
@@ -205,7 +205,7 @@ describe("paint", () => {
       layer,
       Effect.gen(function*() {
         const testHost = yield* TestHost.TestHost
-        const container = testHost.host.createElement("div")
+        const container = testHost.host.createElement("div", {})
         const recorded: Record<string, runtime.PaintState> = {
           "/List": { model: ["a", "b"] },
           "/List/Row[a]": { model: 1, props: { id: "before" } },
@@ -249,7 +249,7 @@ describe("paint", () => {
             )
         })
       const testHost = yield* TestHost.TestHost
-      const container = testHost.host.createElement("div")
+      const container = testHost.host.createElement("div", {})
       yield* runtime.paint(App, {}, container, () => ({ model: null }))
       yield* TestHost.settle
       assert.strictEqual(Locator.textOf(container), "loading")

@@ -696,35 +696,58 @@ describe("OpenTuiHost", () => {
       expect(app.captureFrame()).not.toContain("┌")
     }))
 
-  it.effect("supports custom renderables via renderables option and h.el", () =>
+  it.effect("constructs custom renderables from the element's props via renderables and h.el", () =>
     Effect.gen(function*() {
+      const boxes: Array<CustomBox> = []
+      // `segments` is read only when the renderable is constructed.
       class CustomBox extends OT.BoxRenderable {
-        constructor(ctx: OT.RenderContext, options: OT.BoxOptions) {
+        readonly #segments: number | undefined
+        constructor(
+          ctx: OT.RenderContext,
+          options: OT.BoxOptions & { readonly segments?: number }
+        ) {
           super(ctx, { ...options, title: "CustomTag" })
+          this.#segments = options.segments
+          boxes.push(this)
+        }
+        get segments() {
+          return this.#segments
         }
       }
+      const Message = UiSchema.TaggedEnum({ ToggledBorder: {} })
 
       const App = OpenTui.component({
         name: "CustomEl",
-        model: Schema.Void,
-        message: Schema.Never
+        model: Schema.Boolean,
+        message: Message
       }).make({
-        init: () => undefined,
-        update: () => undefined,
-        view: (h) =>
-          h.el("custom-box").prop("border", true).prop("width", 18).children(
-            h.text("custom!")
+        init: () => true,
+        update: { ToggledBorder: ($) => !$.model },
+        view: (h, bordered) =>
+          h.box.children(
+            h.el("custom-box").prop("segments", 3).prop("width", 18).prop(
+              "border",
+              bordered ? true : undefined
+            ).children(h.text("custom!")),
+            // An alias of a built-in keeps its defaults.
+            h.el("altSlider")
           )
       })
 
       const app = yield* OpenTuiTest.mount(App, {}, {
         width: 22,
-        height: 5,
-        renderables: { "custom-box": CustomBox }
+        height: 6,
+        renderables: { "custom-box": CustomBox, altSlider: OT.SliderRenderable }
       })
       const frame = app.captureFrame()
       expect(frame).toContain("CustomTag")
       expect(frame).toContain("custom!")
+      const [box] = boxes
+      expect(box?.segments).toBe(3)
+
+      app.root.send(Message.ToggledBorder())
+      yield* app.settle
+      expect(box?.border).toBe(false)
     }))
 
   it.effect("supports controlled and uncontrolled tabSelect and slider", () =>

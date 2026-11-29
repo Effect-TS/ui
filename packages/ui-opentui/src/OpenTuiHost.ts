@@ -25,6 +25,13 @@ import * as OpenTuiSubscription from "./OpenTuiSubscription.ts"
  * Constructor type for custom OpenTUI renderables registered through
  * `renderables` on {@link makeHost} or {@link layer}.
  *
+ * **Details**
+ *
+ * The constructor gets the element's props and `id`, for options it only
+ * takes at construction. Each prop is then set as usual, except read-only
+ * ones. Props OpenTUI resets on removal, such as `border`, are left out of
+ * the constructor options, so removing one restores the renderable's default.
+ *
  * @stability experimental
  * @category models
  * @since 0.1.0
@@ -129,6 +136,20 @@ const controlledProps: ReadonlySet<string> = new Set([
   "selectedIndex",
   "focused"
 ])
+
+const readOnly = (target: object, name: string): boolean => {
+  for (
+    let at: object | null = target;
+    at !== null;
+    at = Object.getPrototypeOf(at)
+  ) {
+    const descriptor = Object.getOwnPropertyDescriptor(at, name)
+    if (descriptor !== undefined) {
+      return descriptor.set === undefined && descriptor.writable !== true
+    }
+  }
+  return false
+}
 
 const resettableProps: ReadonlySet<string> = new Set([
   "border",
@@ -392,10 +413,7 @@ export const makeHost = (
   renderer: OT.CliRenderer,
   options?: MakeHostOptions | undefined
 ): Renderer.Host<HostNode> => {
-  const catalogue: Record<string, RenderableConstructor> = {
-    ...builtInCatalogue,
-    ...options?.renderables
-  }
+  const renderables = options?.renderables
   // OpenTUI's RenderContext omits `| undefined` under exactOptionalPropertyTypes.
   const renderCtx = renderer as unknown as OT.RenderContext
   let nextId = 0
@@ -579,7 +597,7 @@ export const makeHost = (
   }
 
   return {
-    createElement(tag) {
+    createElement(tag, props) {
       if (tag === "br") {
         return OT.TextNodeRenderable.fromString("\n", { id: `br-${nextId++}` })
       }
@@ -589,24 +607,25 @@ export const makeHost = (
           attributes: textTagAttributes[tag]!
         })
       }
-      const Ctor = catalogue[tag]
+      const Custom = renderables?.[tag]
+      const Ctor = Custom ?? builtInCatalogue[tag]
       if (Ctor === undefined) {
         throw new Error(`Unknown OpenTUI tag: <${tag}>`)
       }
-      const id = `${tag}-${nextId++}`
+      const options: Record<string, unknown> = {}
       if (Ctor === OT.SliderRenderable) {
-        return new OT.SliderRenderable(renderCtx, {
-          id,
-          orientation: "horizontal"
-        })
+        options.orientation = "horizontal"
+      } else if (Ctor === OT.CodeRenderable || Ctor === OT.MarkdownRenderable) {
+        options.syntaxStyle = defaultSyntaxStyle(renderer)
       }
-      if (Ctor === OT.CodeRenderable || Ctor === OT.MarkdownRenderable) {
-        return new Ctor(renderCtx, {
-          id,
-          syntaxStyle: defaultSyntaxStyle(renderer)
-        })
+      if (Custom !== undefined) {
+        // Left to `setProp`, so removing one restores the default.
+        for (const name in props) {
+          if (!resettableProps.has(name)) options[name] = props[name]
+        }
       }
-      return new Ctor(renderCtx, { id })
+      options.id = `${tag}-${nextId++}`
+      return new Ctor(renderCtx, options)
     },
 
     createText(text) {
@@ -692,7 +711,12 @@ export const makeHost = (
         }
         revertNode(node)
       } else {
-        target[name] = next
+        try {
+          target[name] = next
+        } catch (error) {
+          // Such as an option taken only at construction.
+          if (!readOnly(target, name)) throw error
+        }
       }
     },
 

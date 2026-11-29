@@ -227,7 +227,7 @@ describe("NativeHost", () => {
       device: FakeFabric.device({ color: (c) => void colors.push(c) })
     })
     for (let i = 0; i < 3; i++) {
-      const view = host.createElement("view")
+      const view = host.createElement("view", {})
       host.setProp(view, "backgroundColor", "oklch(0.6 0.2 250)")
       host.insertBefore(root, view, undefined)
     }
@@ -305,9 +305,9 @@ describe("NativeHost", () => {
       rootTag: 1,
       device: FakeFabric.device({ os: "android" })
     })
-    const outer = host.createElement("text")
-    const box = host.createElement("view")
-    const inner = host.createElement("text")
+    const outer = host.createElement("text", {})
+    const box = host.createElement("view", {})
+    const inner = host.createElement("text", {})
     host.insertBefore(inner, host.createText("moving"), undefined)
     host.insertBefore(root, outer, undefined)
     host.insertBefore(root, box, undefined)
@@ -325,7 +325,7 @@ describe("NativeHost", () => {
       "<RCTText></><RCTView><RCTText>moving</></>"
     )
 
-    const sibling = host.createElement("view")
+    const sibling = host.createElement("view", {})
     host.insertBefore(box, sibling, undefined)
     host.commit!()
     const moved = FakeFabric.find(
@@ -367,7 +367,10 @@ describe("NativeHost", () => {
         rootTag: 1,
         device: FakeFabric.device({ os })
       })
-      const nodes = [host.createElement("text"), host.createElement("input")]
+      const nodes = [
+        host.createElement("text", {}),
+        host.createElement("input", {})
+      ]
       for (const n of nodes) host.insertBefore(root, n, undefined)
       host.commit!()
       // Removing a prop puts its default back.
@@ -399,7 +402,7 @@ describe("NativeHost", () => {
       rootTag: 1,
       device: FakeFabric.device({ os: "android" })
     })
-    const view = host.createElement("view")
+    const view = host.createElement("view", {})
     const set = (name: string, value: unknown) => {
       host.setProp(view, name, value)
       host.commit!()
@@ -425,7 +428,7 @@ describe("NativeHost", () => {
         rootTag: 1,
         device: FakeFabric.device({ os })
       })
-      const scroll = host.createElement("scroll")
+      const scroll = host.createElement("scroll", {})
       host.insertBefore(root, scroll, undefined)
       // The first value creates the view, the others clone it.
       return ["fast", "normal", 0.5].map((value) => {
@@ -479,8 +482,8 @@ describe("NativeHost", () => {
     })
     const dispatch = (name: string, handler: unknown, payload: unknown) =>
       fired.push([name, handler, payload]) > 0
-    const box = host.createElement("view")
-    const toggle = host.createElement("toggle")
+    const box = host.createElement("view", {})
+    const toggle = host.createElement("toggle", {})
     host.setProp(toggle, "checked", true)
     host.setEvents(
       box,
@@ -548,15 +551,15 @@ describe("NativeHost", () => {
       rootTag: 1,
       device: FakeFabric.device({ os: "android" })
     })
-    const box = host.createElement("view")
+    const box = host.createElement("view", {})
     host.setProp(box, "margin", 4)
     host.setProp(box, "width", 100)
-    const a = host.createElement("marginWrap")
+    const a = host.createElement("marginWrap", {})
     host.insertBefore(root, box, undefined)
     host.insertBefore(box, a, undefined)
     host.commit!()
     // The renderer inserts a replacement before it removes the old node.
-    host.insertBefore(box, host.createElement("widthWrap"), a)
+    host.insertBefore(box, host.createElement("widthWrap", {}), a)
     host.remove(a)
     host.commit!()
     const [b] = fabric.committed()
@@ -573,11 +576,11 @@ describe("NativeHost", () => {
         rootTag,
         device: FakeFabric.device({ os, color: () => color })
       })
-      const scroll = host.createElement("scroll")
+      const scroll = host.createElement("scroll", {})
       host.setProp(scroll, "horizontal", true)
       host.setAttr(scroll, "backgroundColor", "red")
       host.insertBefore(root, scroll, undefined)
-      host.insertBefore(root, host.createElement("input"), undefined)
+      host.insertBefore(root, host.createElement("input", {}), undefined)
       host.commit!()
       return [
         FakeFabric.print(fabric.committed()),
@@ -604,7 +607,7 @@ describe("NativeHost", () => {
         color: (c) => `color:${String(c)}`
       })
     })
-    const input = host.createElement("input")
+    const input = host.createElement("input", {})
     host.insertBefore(root, input, undefined)
     host.commit!()
     const committed = () =>

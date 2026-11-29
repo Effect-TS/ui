@@ -4759,6 +4759,33 @@ describe("Runtime", () => {
   })
 
   describe("vocabularies", () => {
+    it.effect("a host's createElement receives the element's props", () => {
+      const host = TestHost.makeHost()
+      let args: unknown
+      const Boxed = Component.define({
+        name: "Boxed",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.el("box").prop("args", [2, 3, 4])
+      })
+      return Effect.gen(function*() {
+        yield* TestHost.mount(Boxed, {})
+        assert.deepStrictEqual(args, [2, 3, 4])
+      }).pipe(
+        Effect.provide(Renderer.layer({
+          ...host,
+          createElement: (tag, props) => {
+            if (tag === "box") args = props.args
+            return host.createElement(tag, props)
+          }
+        })),
+        provideHost
+      )
+    })
+
     it.effect("h.el rejects text outside the vocabulary's text parents", () =>
       provideHost(Effect.gen(function*() {
         const Loose = Component.define({
@@ -5799,7 +5826,8 @@ describe("Runtime", () => {
     provideHost(Effect.gen(function*() {
       const testHost = yield* TestHost.TestHost
       const container = testHost.host.createElement(
-        "#app"
+        "#app",
+        {}
       ) as TestHost.TestElement
       let childrenAtRelease = -1
       const App = line(
@@ -5818,7 +5846,7 @@ describe("Runtime", () => {
     const error = new Error("unmounting failed")
     const events: Array<string> = []
     const base = TestHost.makeHost()
-    const container = base.createElement("#app") as TestHost.TestElement
+    const container = base.createElement("#app", {}) as TestHost.TestElement
     base.onCommit(() => events.push("commit"))
     let throws = true
     const host: Renderer.Host<TestHost.TestNode> = {
@@ -5894,7 +5922,10 @@ describe("Runtime", () => {
           let checks = 0
           const scheduler = new Scheduler.MixedScheduler()
           scheduler.shouldYield = () => ++checks === at
-          const container = host.createElement("#app") as TestHost.TestElement
+          const container = host.createElement(
+            "#app",
+            {}
+          ) as TestHost.TestElement
           const scope = yield* Scope.make()
           const fiber = Effect.runFork(
             Renderer.mount(Counter, { initial: 1 }, container).pipe(
@@ -5944,7 +5975,10 @@ describe("Runtime", () => {
             }
           }
           const scope = yield* Scope.make()
-          const container = host.createElement("#app") as TestHost.TestElement
+          const container = host.createElement(
+            "#app",
+            {}
+          ) as TestHost.TestElement
           let closing: Fiber.Fiber<void> | undefined
           const close = () => {
             closing ??= Effect.runFork(
@@ -6022,7 +6056,8 @@ describe("Runtime", () => {
     provideHost(Effect.gen(function*() {
       const testHost = yield* TestHost.TestHost
       const container = testHost.host.createElement(
-        "#app"
+        "#app",
+        {}
       ) as TestHost.TestElement
       const root = yield* Renderer.mount(Counter, { initial: 7 }, container)
       assert.strictEqual(Locator.textOf(container), "-7+")
@@ -6849,7 +6884,7 @@ describe("Runtime", () => {
       const root = yield* runtime.mount(
         Shell,
         {},
-        testHost.host.createElement("#app")
+        testHost.host.createElement("#app", {})
       )
       assert.strictEqual(root.flush(), 0)
       assert.strictEqual(root.buildsPendingSince(0), 1)
@@ -7106,7 +7141,8 @@ describe("Runtime", () => {
     })
     const container = Effect.map(
       TestHost.TestHost,
-      (testHost) => testHost.host.createElement("#app") as TestHost.TestElement
+      (testHost) =>
+        testHost.host.createElement("#app", {}) as TestHost.TestElement
     )
 
     it.effect("records root emitted events from init and updates in order on TestHost", () =>
