@@ -374,6 +374,8 @@ describe("HtmlHydrate", () => {
 
   describe("a served lazy child", () => {
     let decodeGate: Effect.Effect<void> = Effect.void
+    // The client's init differs, so only the restored Model renders the server's text.
+    let initial = 0
     const Page = Html.component({
       name: "Page",
       model: Schema.Date.pipe(Schema.decode({
@@ -384,7 +386,7 @@ describe("HtmlHydrate", () => {
       })),
       message: Schema.Never
     }).make({
-      init: () => new Date(0),
+      init: () => new Date(initial),
       update: ($) => $.model,
       view: (h, at) => h.text("Settings" + at.getTime())
     })
@@ -420,18 +422,25 @@ describe("HtmlHydrate", () => {
         const loaded = new Promise<void>((resolve) => release = resolve)
         const decoding = yield* Deferred.make<void>()
         decodeGate = Deferred.await(decoding)
+        initial = 1
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             decodeGate = Effect.void
+            initial = 0
           })
         )
         const App = app(() => loaded.then(() => Page))
         const root = yield* container(rendered.html)
         const server = [...root.querySelectorAll("*")]
-        const hydrated = yield* HtmlHydrate.hydrateEffect(App, {}, root, {
-          ...rendered.state,
-          "/App/LazyPage[p]": "1970-01-01T00:00:01.000Z"
-        })
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()!.textContent !== "Settings0");
+        const text = walker.currentNode
+        const hydrated = yield* HtmlHydrate.hydrateEffect(
+          App,
+          {},
+          root,
+          rendered.state
+        )
         let adopted = false
         yield* hydrated.adopted.pipe(
           Effect.tap(() => Effect.sync(() => adopted = true)),
@@ -450,7 +459,8 @@ describe("HtmlHydrate", () => {
         yield* Deferred.succeed(decoding, undefined)
         yield* hydrated.adopted
         sameElements(root, server)
-        assert.strictEqual(root.textContent, "1Settings1000")
+        assert.strictEqual(root.textContent, "1Settings0")
+        assert.isTrue(text.isConnected)
       }).pipe(Effect.scoped))
 
     it.effect("shows the Failure fallback without loading again when its module fails", () =>
