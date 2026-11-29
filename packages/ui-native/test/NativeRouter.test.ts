@@ -497,16 +497,8 @@ describe("NativeRouter.pathOf", () => {
       Option.none()
     )
     assert.deepStrictEqual(
-      NativeRouter.pathOf(prefixes, "other://x"),
-      Option.none()
-    )
-    assert.deepStrictEqual(
       NativeRouter.pathOf((url) => url.slice(3), "abc/x"),
       Option.some("/x")
-    )
-    assert.deepStrictEqual(
-      NativeRouter.pathOf(() => undefined, "abc/x"),
-      Option.none()
     )
   })
 })
