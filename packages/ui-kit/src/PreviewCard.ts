@@ -221,7 +221,6 @@ import {
   idOf,
   idSelector,
   type Keyed,
-  ownStyle,
   withStyle
 } from "./internal/attributes.ts"
 import { detachedChannel } from "./internal/detached.ts"
@@ -232,7 +231,7 @@ import { isHover, onHover, Point, pointOf } from "./internal/interaction.ts"
 import { joinEscape } from "./internal/layers.ts"
 import { listenOutside } from "./internal/outside.ts"
 import { makeTrackPresence, returningFocus } from "./internal/presence.ts"
-import { layered, portalStyle } from "./internal/topLayer.ts"
+import { layered, portalBox, portalStyle } from "./internal/topLayer.ts"
 import {
   statusOf,
   transitionAttrs,
@@ -942,11 +941,12 @@ export const PreviewCardTrigger = <Msg, R = never>(
  * `popover` on the portal; `role` on the backdrop; `id` and `role` on the
  * positioner; `id` and `tabindex` on the popup; `id` and `aria-hidden` on
  * the arrow; and the data attributes on every part. The viewport's children
- * are drawn inside its `data-current` container. The portal's box, the
- * positioner's and the arrow's position and the backdrop's `pointer-events`
- * are added after the consumer's inline style. A handler the consumer adds
- * to a part runs after the card's own. The trigger takes the element's
- * mount.
+ * are drawn inside its `data-current` container. Consumer inline styles override
+ * the portal's box defaults. The portal's document-origin placement, the
+ * positioner's and arrow's position and the backdrop's `pointer-events`
+ * are added after consumer styles.
+ * A handler the consumer adds to a part runs after the card's own. The
+ * trigger takes the element's mount.
  *
  * It emits `RequestedOpen`, `RequestedClose` and `Settled`.
  *
@@ -1216,10 +1216,19 @@ export const PreviewCard = Html.component({
     )
 
     const topLayer = tracked.topLayer !== false
-    const portalBox = portalStyle(topLayer, tracked.positionMethod)
     const portalPart = p.part("div", (b) => {
       const portal = layered(b.attr("id", cardId), topLayer, shown)
-        .forward(ownStyle(portalBox))
+        .forward((node) =>
+          node.attr(
+            "style",
+            portalStyle(
+              node.elementAttrs.style,
+              topLayer,
+              portalBox,
+              tracked.positionMethod
+            )
+          )
+        )
       return shown
         ? portal.onMount(
           TrackPreviewCardPresence({

@@ -208,7 +208,7 @@ import {
 } from "./internal/navigation.ts"
 import { listenOutside } from "./internal/outside.ts"
 import { makeTrackPresence } from "./internal/presence.ts"
-import { layered, portalStyle } from "./internal/topLayer.ts"
+import { layered, portalBox, portalStyle } from "./internal/topLayer.ts"
 import {
   statusOf,
   transitionAttrs,
@@ -691,9 +691,9 @@ const TrackNavigationPanel = Mount.makeStream(
  * tells its triggers and links by, and `data-navigation-menu`, which the
  * root is found by. The trigger adds the popup's id to the consumer's
  * `aria-controls` while its panel is open. The viewport's children are
- * drawn inside its `data-current` container. The portal's box and the
- * positioner's and the arrow's position are added after the consumer's inline
- * style. A handler
+ * drawn inside its `data-current` container. Consumer inline styles override
+ * the portal's box defaults. The portal's document-origin placement and the
+ * positioner's and arrow's position are added after consumer styles. A handler
  * the consumer adds to a part runs after the menu's own.
  *
  * Two menus under one parent each need a `key`.
@@ -895,11 +895,20 @@ export const NavigationMenu = Html.component({
     )
 
     const topLayer = tracked.topLayer !== false
-    const portalBox = portalStyle(topLayer, tracked.positionMethod)
     const portalPart = p.part(
       "div",
       (b) =>
-        layered(b, topLayer, true).forward(ownStyle(portalBox)).onMount(
+        layered(b, topLayer, true).forward((node) =>
+          node.attr(
+            "style",
+            portalStyle(
+              node.elementAttrs.style,
+              topLayer,
+              portalBox,
+              tracked.positionMethod
+            )
+          )
+        ).onMount(
           TrackNavigationMenuPresence({
             open,
             mounted: model.mounted,

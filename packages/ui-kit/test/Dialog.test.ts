@@ -10,6 +10,7 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
 import { Locator, Scene, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
+import { declared } from "./utils/style.ts"
 
 type Parts = Component.Headless.Parts<typeof Dialog>
 type H = View.Helper<never, DialogProps> & View.Tags<Html.Elements, never>
@@ -30,7 +31,7 @@ const standIn = {
       ),
       dialog.trigger(h.button.attr("id", "other")).children("Other"),
       dialog.portal(
-        h.div.attrs({ id: "mine", style: "z-index:2" })
+        h.div.attrs({ id: "mine", style: "z-index:2;width:100%;height:100%" })
       )?.children(
         dialog.backdrop(
           h.div.class("backdrop").attrs({ role: "none", "data-closed": "" })
@@ -165,10 +166,13 @@ describe("Dialog", () => {
         labelled?.["aria-describedby"],
         "extra " + scene.get(Locator.tag("p")).attrs?.id
       )
-      assert.match(
-        dialog.attrs?.style ?? "",
-        /^z-index:2;position:fixed;/
-      )
+      assert.deepInclude(declared(dialog.attrs?.style), {
+        "z-index": "2",
+        width: "100%",
+        height: "100%",
+        position: "fixed",
+        inset: "0"
+      })
       const [layer] = (dialog as View.Element<unknown>)
         .children as ReadonlyArray<View.Element<unknown>>
       assert.deepInclude(layer!.attrs, { role: "presentation" })

@@ -9,6 +9,7 @@ import { HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
+import { declared } from "./utils/style.ts"
 
 type Parts = Component.Headless.Parts<typeof PreviewCard>
 type H = View.Helper<never, PreviewCardProps> & View.Tags<Html.Elements, never>
@@ -29,7 +30,12 @@ const standIn = {
         delay: 100,
         closeDelay: 50
       }).children("Kerning"),
-      previewCard.portal(h.div.class("portal").attr("style", "z-index:2"))
+      previewCard.portal(
+        h.div.class("portal").attr(
+          "style",
+          "z-index:2;width:100%;position:fixed"
+        )
+      )
         ?.children(
           previewCard.backdrop(h.div.class("backdrop")),
           previewCard.positioner(h.div.class("positioner").attr("role", "none"))
@@ -151,10 +157,13 @@ describe("PreviewCard", () => {
       const cardId = scene.get(portal).attrs?.id
       assert.isString(cardId)
       assert.isTrue(scene.get(portal).props?.popoverOpen)
-      assert.match(
-        scene.get(portal).attrs?.style ?? "",
-        /^z-index:2;.*;position:absolute;inset:0 auto auto 0$/
-      )
+      assert.deepInclude(declared(scene.get(portal).attrs?.style), {
+        "z-index": "2",
+        width: "100%",
+        height: "0",
+        position: "absolute",
+        inset: "0 auto auto 0"
+      })
       assert.deepInclude(scene.get(typography).attrs, {
         "data-popup-open": "",
         "data-preview-card-trigger": cardId
