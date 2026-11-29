@@ -4,6 +4,7 @@ import { Code } from "#components/Code"
 import { Icon } from "#components/Icon"
 import { LauncherPointer } from "#components/LauncherPointer"
 import { Listing, previewOf } from "#components/Listing"
+import { Permalink } from "#components/Permalink"
 import { type Feature, fromItem, type Layout } from "#domain/Feature"
 import { byline, Frontmatter, Islands } from "#domain/Island"
 import * as Prompt from "#domain/Prompt"
@@ -41,21 +42,6 @@ const listing = [
 
 const heading =
   "min-w-0 scroll-mt-[calc(var(--nav-bar)+24px)] text-balance"
-
-// A link to a heading's own section, as on effect.website. It sits
-// before the heading, and from 64rem in the margin beside it.
-const Permalink = <M>(h: Html.H<M>, id: string, label: string) =>
-  h.a.class(
-    "mr-[0.35em] inline-flex size-[0.75em] flex-none translate-y-[0.06em]",
-    "rounded-sm text-subtle-foreground hover:text-foreground",
-    "focus-visible:text-foreground focus-visible:outline-accent",
-    "motion-safe:transition-colors motion-safe:duration-150",
-    "min-[64rem]:absolute min-[64rem]:top-[0.3em]",
-    "min-[64rem]:right-full min-[64rem]:translate-y-0"
-  ).attrs({ href: `#${id}`, "aria-label": `Link to ${label}` })
-    .children(
-      Icon(h, "link", { class: "size-full" })
-    )
 
 const Caption = <M>(
   h: Html.H<M>,
@@ -265,7 +251,7 @@ export const LaunchPage = Html.component({
                   ? "mt-12 text-lg/[1.35] tracking-[-0.01em]"
                   : "mt-18 text-[1.5rem]/[1.3] tracking-[-0.02em]"
               ).children(
-                Permalink(h, id, label),
+                Permalink(h, { key: id, props: { id, label } }),
                 isNested
                   ? h.h3.id(id).class(heading).children(content)
                   : h.h2.id(id).class(heading).children(content)
