@@ -396,22 +396,6 @@ describe("HtmlLocator", () => {
         .toBe(button)
     })
 
-    it("inside scopes a locator, called directly or in a pipe", () => {
-      const inner = el("button", {}, text("Inside"))
-      const root = el(
-        "div",
-        {},
-        el("form", {}, inner),
-        el("button", {}, text("Outside"))
-      )
-      const form = Locator.tag("form")
-      const button = Locator.tag("button")
-      expect(Locator.all(root, Locator.inside(form, button))).toEqual([inner])
-      expect(Locator.all(root, pipe(button, Locator.inside(form)))).toEqual([
-        inner
-      ])
-    })
-
     it.effect("a scene's view value, field values included", () =>
       Effect.gen(function*() {
         const scene = yield* HtmlScene.make(TodoApp, {})
@@ -437,7 +421,10 @@ describe("HtmlLocator", () => {
         ).toBeDefined()
         expect(
           scene.all(
-            Locator.inside(Locator.tag("form"), HtmlLocator.role("button"))
+            pipe(
+              HtmlLocator.role("button"),
+              Locator.inside(Locator.tag("form"))
+            )
           )
         ).toHaveLength(1)
       }))
