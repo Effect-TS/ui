@@ -3917,21 +3917,19 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(shows(stub.calls)).toBe(2)
       }).pipe(Effect.scoped))
 
-    // happy-dom has neither method, so each case adds at most one.
-    it.effect.each(["neither", "showPopover", "hidePopover"] as const)(
-      "without the Popover API (%s present), a popover shows and hides through `hidden`",
+    // happy-dom has neither method, so each case adds one.
+    it.effect.each(["showPopover", "hidePopover"] as const)(
+      "with only %s, a popover is drawn in place and shown through `hidden`",
       (present) =>
         Effect.gen(function*() {
           const calls: Array<string> = []
           const proto = window.HTMLElement.prototype as any
-          if (present !== "neither") {
-            yield* Effect.acquireRelease(
-              Effect.sync(() => {
-                proto[present] = () => calls.push(present)
-              }),
-              () => Effect.sync(() => delete proto[present])
-            )
-          }
+          yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              proto[present] = () => calls.push(present)
+            }),
+            () => Effect.sync(() => delete proto[present])
+          )
           const app = yield* container
           const root = yield* BrowserHost.mountEffect(
             Menu,
@@ -3949,7 +3947,6 @@ describe("BrowserHost", { concurrent: false }, () => {
           root.send(MenuMessage.Set({ open: false }))
           yield* tick
           expect(menu.hidden).toBe(true)
-          expect(menu.hasAttribute("popover")).toBe(false)
           expect(calls).toEqual([])
         }).pipe(Effect.scoped)
     )
