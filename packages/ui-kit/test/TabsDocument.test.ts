@@ -159,7 +159,7 @@ describe("Tabs in a document", { concurrent: false }, () => {
       )
     }).pipe(Effect.scoped))
 
-  it.effect("a panel without an exit animation is never drawn beside the next one, and an animated one stays until it finishes", () =>
+  it.effect("a panel without an exit animation leaves before the next paint, and one an observer animates stays until it finishes", () =>
     Effect.gen(function*() {
       const { get } = yield* mountPage
       const drawn = () =>
@@ -167,23 +167,34 @@ describe("Tabs in a document", { concurrent: false }, () => {
           get("root").querySelectorAll(".panel:not([hidden])"),
           (panel) => panel.textContent
         ).join()
-      // Observers hear of a change before the page can draw it.
-      const seen: Array<string> = []
-      const observer = new MutationObserver(() => {
-        if (seen.at(-1) !== drawn()) seen.push(drawn())
+      // The page can only paint once the click's microtasks have run.
+      const microtasks = Effect.promise(async () => {
+        for (let index = 0; index < 20; index++) await undefined
+      })
+
+      clicked(get("b"))
+      yield* microtasks
+      assert.strictEqual(drawn(), "b")
+
+      // An exit that a MutationObserver starts when the attribute appears.
+      const exits = yield* holdExits
+      const animated = new Set<Element>()
+      const getAnimations = Element.prototype.getAnimations
+      Element.prototype.getAnimations = function(this: Element) {
+        return animated.has(this) ? getAnimations.call(this) : []
+      }
+      const observer = new MutationObserver((records) => {
+        for (const { target } of records) {
+          if ((target as Element).hasAttribute("data-ending-style")) {
+            animated.add(target as Element)
+          }
+        }
       })
       observer.observe(get("root"), {
         subtree: true,
-        childList: true,
-        attributes: true
+        attributeFilter: ["data-ending-style"]
       })
       yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()))
-
-      clicked(get("b"))
-      yield* tick
-      assert.deepStrictEqual(seen, ["b"])
-
-      const exits = yield* holdExits
       clicked(get("c"))
       yield* tick
       assert.strictEqual(drawn(), "b,c")

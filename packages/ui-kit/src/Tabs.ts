@@ -48,7 +48,9 @@
  * - `data-starting-style`: present for the first frame of a panel that
  *   becomes active
  * - `data-ending-style`: present while a panel that stopped being active
- *   plays its exit, until its animations and transitions finish
+ *   plays its exit, until its animations and transitions finish. An exit
+ *   must start by the time `MutationObserver` callbacks for the attribute
+ *   have run; a panel with none leaves before the next paint
  *
  * On `indicator`, as custom properties in pixels, measured from the list's
  * padding box: `--active-tab-left`, `--active-tab-right`, `--active-tab-top`,
@@ -449,21 +451,24 @@ const EnterPanel = Mount.make(
       : Effect.never
 )
 
-// Starts before the commit, so a panel with no exit animation leaves in the
-// same flush as the next panel enters. Its own name restarts the mount when an
-// entering panel starts leaving.
+// Checks for an exit a microtask after the commit, once MutationObserver
+// callbacks have run but before the page can paint, so a panel with no exit
+// leaves with the next panel's first frame. Its own name restarts the mount
+// when an entering panel starts leaving.
 const LeavePanel = Mount.make(
   "LeavePanel",
   { ...PanelArgs, beforeCommit: true },
   (node: unknown, { value }) =>
     isHTMLElement(node)
       ? Effect.callback<TabsMessage>((resume, signal) =>
-        whenFinished(
-          () => [node],
-          frameOf(node.ownerDocument.defaultView),
-          () => !signal.aborted,
-          () =>
-            resume(Effect.succeed(TabsMessage.FinishedTransition({ value })))
+        queueMicrotask(() =>
+          whenFinished(
+            () => [node],
+            frameOf(node.ownerDocument.defaultView),
+            () => !signal.aborted,
+            () =>
+              resume(Effect.succeed(TabsMessage.FinishedTransition({ value })))
+          )
         )
       )
       : Effect.never
