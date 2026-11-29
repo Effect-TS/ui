@@ -8,7 +8,8 @@
  * `type`, `keydown` and `submit` act as the user would, through real DOM
  * events, and refuse an inert element.
  *
- * Hidden elements (`hidden`, `aria-hidden="true"`, `<input type="hidden">`)
+ * Hidden elements (the `hidden` attribute or property, `aria-hidden="true"`,
+ * `<input type="hidden">`)
  * and their descendants are excluded from role queries, as are inert
  * elements. `hidden: true` includes both, but does not make inert elements
  * interactive.
@@ -256,11 +257,10 @@ const notShown = <N>(reader: Reader<N>, node: N): boolean => {
     (popover && popoverOpen(reader, node)))
 }
 
-/** A defined property takes precedence over the attribute. */
+/** A defined property takes precedence over the attribute, read as the browser reflects it. */
 const flag = <N>(reader: Reader<N>, node: N, name: string): boolean => {
   const prop = reader.prop(node, name)
-  return prop === true ||
-    (prop === undefined && reader.attr(node, name) !== undefined)
+  return prop === undefined ? reader.attr(node, name) !== undefined : !!prop
 }
 
 /** Approximates top-layer order with document order, including open shadow roots. */
@@ -282,7 +282,7 @@ const topModal = <N>(reader: Reader<N>, root: N): N | undefined => {
 }
 
 const isHidden = <N>(reader: Reader<N>, node: N): boolean =>
-  reader.attr(node, "hidden") !== undefined ||
+  flag(reader, node, "hidden") ||
   reader.attr(node, "aria-hidden") === "true" ||
   (reader.tag(node) === "input" &&
     (reader.attr(node, "type") ?? "").toLowerCase() === "hidden") ||
