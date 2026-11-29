@@ -31,7 +31,8 @@
  * method composes text in a field, its `value` is left alone until
  * `compositionend`. When the host writes a focused field's `value`, the
  * selection stays where the user left it: a rejected edit puts it back, and a
- * normalized value keeps it with the text around it.
+ * normalized value keeps it with the text around it. A `details` the browser
+ * toggled keeps its state until its `toggle` is sent.
  *
  * The server renders attributes and the controlled properties only. Other
  * properties are set in the browser, so set what the served HTML needs, such

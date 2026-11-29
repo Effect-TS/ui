@@ -167,6 +167,8 @@ export const makeHost = (
     states.set(state.value, state)
   }
   let lastPointer: Html.PointerType | undefined
+  // Each `details`' `open` as the host last wrote, checked or saw it toggle.
+  const opens = new WeakMap<globalThis.Node, unknown>()
   let restore: Set<globalThis.Node> | undefined
   let transition: ViewTransition | undefined
   const later: (f: () => void) => void =
@@ -184,6 +186,12 @@ export const makeHost = (
       name === "value" &&
       (composing.has(element) || (value !== "" && element.type === "file"))
     ) return
+    if (name === "open") {
+      // The browser changed it and its `toggle` is still queued: a write now
+      // would coalesce the two away, so the `toggle` restores instead.
+      if (opens.get(element) === value) return
+      opens.set(element, value)
+    }
     const state = name === "value" ? focusedState(element) : undefined
     if (state === undefined) {
       element[name] = value
@@ -636,6 +644,9 @@ export const makeHost = (
         name === "pointercancel")
     ) endMove(name, event as PointerEvent)
     const target = path[0] ?? event.target as Node
+    if (name === "toggle" && opens.has(target)) {
+      opens.set(target, (target as any).open)
+    }
     const entry = name === "toggle" ? reported.get(target) : undefined
     if (entry !== undefined) {
       entry.state ??= (event as ToggleEvent).oldState
@@ -847,6 +858,12 @@ export const makeHost = (
         const popover = name === "popoverOpen"
         if (value === undefined && !dialog && !popover) {
           values?.delete(name)
+          // Skips the guard and stays untracked, so retaking `open` writes it.
+          if (name === "open") {
+            opens.delete(node)
+            element.open = false
+            return
+          }
           value = name === "value" ? "" : false
         } else {
           if (values === undefined) {
@@ -885,6 +902,7 @@ export const makeHost = (
           values.set(name, value)
         }
         if (element[name] !== value) writeControlled(element, name, value)
+        else if (name === "open") opens.set(node, value)
         if (name === "value" && !composing.has(node)) edits.delete(node)
         return
       }

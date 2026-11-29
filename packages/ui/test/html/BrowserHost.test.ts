@@ -73,6 +73,13 @@ const clicksWhenConnected = (name: string, before?: () => void) =>
     }
   )
 
+/** Holds back the next `toggle`, as a browser sends it in a later task and happy-dom sends it at once. */
+const holdToggle = () =>
+  document.addEventListener("toggle", (event) => event.stopPropagation(), {
+    capture: true,
+    once: true
+  })
+
 const container = Effect.acquireRelease(
   Effect.sync(() => document.body.appendChild(document.createElement("div"))),
   (element) => Effect.sync(() => element.remove())
@@ -387,6 +394,65 @@ describe("BrowserHost", { concurrent: false }, () => {
         HtmlLocator.click(box)
         yield* tick
         expect(box.checked).toBe(false)
+      }).pipe(Effect.scoped))
+
+    it.effect("a details the browser toggled keeps its state until its toggle is sent", () =>
+      Effect.gen(function*() {
+        const Toggled = UiSchema.TaggedEnum({
+          Toggled: { open: Schema.Boolean }
+        })
+        const Fold = Html.component({
+          name: "Fold",
+          model: Schema.Boolean,
+          message: Toggled
+        }).make({
+          init: () => false,
+          update: { Toggled: (_, { open }) => open },
+          view: (h, open) =>
+            h.details.open(open).on(
+              "toggle",
+              ({ open }) => Toggled.Toggled({ open })
+            ).children(h.summary("More"), "Details")
+        })
+        const app = yield* container
+        yield* BrowserHost.mountEffect(Fold, {}, app)
+        const details = app.querySelector("details")!
+        details.open = true
+        holdToggle()
+        details.open = false
+        yield* tick
+        expect(details.open).toBe(false)
+      }).pipe(Effect.scoped))
+
+    it.effect("a details the browser toggled is reset when the Model stops controlling it, and set when it takes it back", () =>
+      Effect.gen(function*() {
+        const Controlled = UiSchema.TaggedEnum({
+          Controlled: { controlled: Schema.Boolean }
+        })
+        const Fold = Html.component({
+          name: "Fold",
+          model: Schema.Boolean,
+          message: Controlled
+        }).make({
+          init: () => true,
+          update: { Controlled: (_, { controlled }) => controlled },
+          view: (h, controlled) =>
+            (controlled ? h.details.open(false) : h.details)
+              .children(h.summary("More"), "Details")
+        })
+        const app = yield* container
+        const root = yield* BrowserHost.mountEffect(Fold, {}, app)
+        const details = app.querySelector("details")!
+        holdToggle()
+        details.open = true
+        root.send(Controlled.Controlled({ controlled: false }))
+        yield* tick
+        expect(details.open).toBe(false)
+        holdToggle()
+        details.open = true
+        root.send(Controlled.Controlled({ controlled: true }))
+        yield* tick
+        expect(details.open).toBe(false)
       }).pipe(Effect.scoped))
 
     it.effect("a form reset is put back to what the Model says", () =>
