@@ -26,7 +26,7 @@ describe("Locator", () => {
     expect(Locator.className("row").description).toBe(".row")
   })
 
-  it("attr matches a RegExp value", () => {
+  it("attr matches a RegExp value and only own attributes", () => {
     const tree = el(
       "ul",
       {},
@@ -36,10 +36,6 @@ describe("Locator", () => {
     const locator = Locator.attr("id", /^row-/)
     expect(ids(tree, locator)).toEqual(["row-1"])
     expect(locator.description).toBe("[id=/^row-/]")
-  })
-
-  it("attr ignores inherited object properties", () => {
-    const tree = el("ul", {}, el("li", {}))
     expect(Locator.all(tree, Locator.attr("constructor"))).toEqual([])
   })
 
