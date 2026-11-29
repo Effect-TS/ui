@@ -184,6 +184,56 @@ it.effect("a reader whose mount fails on a later read unsubscribes", () =>
     ) as Effect.Effect<void> // Nothing owns Missing, which the types catch.
   }))
 
+it.effect("a reader whose own keyed Layer changes registry reads and writes the new one", () =>
+  Effect.gen(function*() {
+    const registries = {
+      a: AtomRegistry.make({ initialValues: [[countAtom, 1]] }),
+      b: AtomRegistry.make({ initialValues: [[countAtom, 5]] })
+    }
+    const SwitchMessage = UiSchema.TaggedEnum({ Switched: {}, Clicked: {} })
+    const Reader = Component.provide(
+      Component.define({
+        name: "Reader",
+        model: Schema.Literals(["a", "b"]),
+        message: SwitchMessage,
+        reads: { count: Count }
+      }).make({
+        init: () => "a" as const,
+        update: {
+          Switched: () => "b" as const,
+          Clicked: ($) => $.run(Count.set(99))
+        },
+        view: (h, at) =>
+          h.el("div", [
+            h.el("button").on("click", SwitchMessage.Switched()).children(
+              "switch"
+            ),
+            h.el("button").on("click", SwitchMessage.Clicked()).children(
+              `${at}:${h.reads.count}`
+            )
+          ])
+      }),
+      {
+        key: (_, at) => at,
+        layer: (at) => Layer.succeed(AtomRegistry.AtomRegistry, registries[at])
+      }
+    )
+    yield* Effect.gen(function*() {
+      const root = yield* TestHost.mount(Reader, {})
+      assert.strictEqual(root.text(), "switcha:1")
+      Locator.fire(root.get(Locator.text("switch")), "click")
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "switchb:5")
+      Locator.fire(root.get(Locator.text("b:5")), "click")
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "switchb:99")
+      assert.deepStrictEqual(
+        [listeners(registries.a), listeners(registries.b)],
+        [0, 1]
+      )
+    }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
+  }))
+
 it("set is only on a writable Atom's key", () => {
   const Doubled = UiAtom.share(Atom.make((get) => get(countAtom) * 2), {
     name: "Doubled"

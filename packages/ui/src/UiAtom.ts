@@ -122,8 +122,9 @@ export interface Writable<in out Name extends string, in out R, in out W>
  * subtrees given different registries keep apart. While a Layer above the
  * reader is still building, the reader reads through the services above that
  * Layer, and moves to the Layer's registry once it is ready, as a kept-alive
- * reader drawn under another owner does: re-rendered, with no `onChange`. A
- * Command it issues meanwhile waits for the Layer. A reader that finds no
+ * reader drawn under another owner does: re-rendered, with no `onChange`. So
+ * does a reader whose own keyed Layer is replaced. A Command it issues
+ * meanwhile waits for the Layer, with args computed from the value it read. A reader that finds no
  * registry in a ready Layer fails, even when one still building would
  * provide it. The Atom is mounted in the registry from the first reader until the
  * last one unmounts, so an Atom without `Atom.keepAlive` or an idle TTL resets
@@ -218,7 +219,13 @@ export const share: {
     refresh: () => Refresh.make(),
     "~owner": (reader: Kernel.Instance) => {
       // The services the reader's Commands run with. Until a Layer above it is ready, it reads through the
-      // ones above that, and again once the Layer is ready.
+      // ones above that, and again once the Layer is ready, or once its own keyed Layer is replaced.
+      if (!swapping.has(reader)) {
+        swapping.add(reader)
+        ;(reader.swaps ??= []).push(() =>
+          reader.env.waiting.push(() => sharedRun.rebind(reader))
+        )
+      }
       let env = reader.env
       let pending = false
       while (env.ctx === undefined) {
@@ -268,6 +275,9 @@ export const share: {
   }
   return key
 }
+
+// Readers that rebind when their own keyed Layer is replaced.
+const swapping = new WeakSet<Kernel.Instance>()
 
 // An owner's readers, telling it when the first one arrives and the last one leaves.
 class Readers extends globalThis.Set<Kernel.Instance> {
