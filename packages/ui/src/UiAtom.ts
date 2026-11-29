@@ -303,19 +303,30 @@ export const family: {
     { arg: Schema.Any },
     (registry, { arg }) => registry.refresh(family(arg))
   )
-  // Each reader's `select`, and the member it last picked.
+  // Each reader's `select`, the Model and props it last ran on, and the member it picked.
   const picks = new WeakMap<Kernel.Instance, Pick>()
+  // Like a keyed Layer, runs `select` again only once the Model or props change.
   const pick = (reader: Kernel.Instance, at: Pick) => {
-    try {
-      return at.atom = family(at.select(reader.model, reader.props))
-    } catch (error) {
-      return failed(reader, error)
+    if (
+      at.atom === undefined || at.model !== reader.model ||
+      at.props !== reader.props
+    ) {
+      at.model = reader.model
+      at.props = reader.props
+      try {
+        at.atom = family(at.select(reader.model, reader.props))
+      } catch (error) {
+        at.atom = failed(reader, error)
+      }
     }
+    return at.atom
   }
   const key = keyFor(name, options.schema, (reader) => {
     let at = picks.get(reader)
     if (at === undefined) {
-      const entries = Object.values(definitionOf(reader).reads!).filter((
+      const entries = Object.values(
+        (reader.component as unknown as Component.Any).definition.reads!
+      ).filter((
         entry
       ) => entry === key || (entry as { owner?: unknown }).owner === key)
       if (entries.length > 1) {
@@ -329,7 +340,12 @@ export const family: {
       }
       picks.set(
         reader,
-        at = { select: (entries[0] as any).select, atom: undefined }
+        at = {
+          select: (entries[0] as any).select,
+          model: undefined,
+          props: undefined,
+          atom: undefined
+        }
       )
       const before = reader.reselect
       reader.reselect = () => {
@@ -348,11 +364,10 @@ export const family: {
 
 interface Pick {
   readonly select: (model: unknown, props: unknown) => unknown
+  model: unknown
+  props: unknown
   atom: Atom.Atom<any> | undefined
 }
-
-const definitionOf = (reader: Kernel.Instance): Component.Definition.Any =>
-  (reader.component as unknown as Component.Any).definition
 
 const write = (
   command: string,
