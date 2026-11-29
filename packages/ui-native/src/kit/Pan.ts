@@ -189,7 +189,7 @@ export const Pan = <
 const none: PanProps = {}
 
 // The pan that owns the touch, and where the pans are asked from while
-// none does: the element the touch pressed, else its target.
+// none does: the touch's target, as later fingers can land elsewhere.
 let owner: NativeNode | undefined
 let from: NativeNode | undefined
 let t = 0
@@ -294,9 +294,8 @@ const pan: Recognizer = (phase, n, payload) => {
     g.moveY = y
     g.numberActiveTouches = count
     if (phase === 0) {
-      const press = pressed(n)
-      from = press ?? n
-      ask(n, press, payload)
+      from = n
+      ask(n, pressed(n), payload)
     } else if (owner === undefined) ask(from, undefined, payload)
     else if (props(owner).cancelable !== false) {
       ask(owner.parent, undefined, payload)
