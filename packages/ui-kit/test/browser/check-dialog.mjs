@@ -4,6 +4,17 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
   page.on("pageerror", (error) => failures.push("page error " + String(error)))
 
+  await page.goto(url + "dialog.html")
+  const visible = await page.getByRole("dialog").waitFor({
+    state: "visible",
+    timeout: 2000
+  }).then(() => true, (error) => String(error).split("\n")[0])
+  expect(
+    visible === true,
+    "An open dialog's role element is visible",
+    visible
+  )
+
   await page.goto(url + "dialog.html?shadow")
   await page.locator("dialog input").waitFor()
   await page.mouse.click(5, 5)
