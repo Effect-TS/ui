@@ -8,8 +8,8 @@
  * `mousedown`, `pointerup`, `mouseup` and `click`, then runs the browser's defaults: it
  * throws on a disabled control, a submit button submits its form with the
  * fields read from the view, a checkbox or radio button fires `input` and
- * `change`, and a `popovertarget` button toggles its popover. The events of
- * one click are one interaction for the acknowledgement rule.
+ * `change`, a `popovertarget` button toggles its popover, and a label clicks
+ * its control. The events of one click are one interaction for the acknowledgement rule.
  *
  * **Example** (A weather lookup)
  *
@@ -187,6 +187,10 @@ export interface Steps<C extends AnyComponent, Parts = never>
    *   unchecked radio button with `checked: true`.
    * - A button with `popovertarget` fires `toggle` on the popover with the
    *   state `popovertargetaction` asks for, when that changes it.
+   * - A click on a label, outside its control and other interactive content,
+   *   sends `click` to the enabled control its `for` names, else to its
+   *   first labelable descendant. That control's defaults run unless its
+   *   `click` is cancelled.
    *
    * Each event goes to the view as the event before it left it. The click
    * throws when nothing handles any of them, and is ignored when none
@@ -476,7 +480,12 @@ class StepsImpl extends internal.SceneCursor {
           const released = enabled(root, pressed)
           if (released === undefined) return
           prevented = send(released, "click")
-          if (prevented) return
+          if (!prevented) apply(root, plan)
+        }
+        const apply = (
+          root: Locator.Node,
+          plan: ReadonlyArray<defaults.ClickEvent>
+        ): void => {
           for (const planned of plan) {
             const now = follow(root, planned.node, out)
             if (now === undefined) continue
@@ -491,6 +500,8 @@ class StepsImpl extends internal.SceneCursor {
             })
             if (send(now, planned.event, payload, planned.description)) {
               prevented = true
+            } else if (planned.defaults !== undefined) {
+              apply(root, planned.defaults)
             }
           }
         }

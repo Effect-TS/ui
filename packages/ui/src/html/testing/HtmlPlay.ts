@@ -7,8 +7,8 @@
  * `TestHost`. `click` sends `pointerdown`, `mousedown`, `pointerup`, `mouseup` and `click`,
  * then runs the browser's defaults as `HtmlScene.click` does: it throws on a
  * disabled control, a submit button submits its form with the fields read from
- * the tree, a checkbox or radio button fires `input` and `change`, and a
- * `popovertarget` button toggles its popover.
+ * the tree, a checkbox or radio button fires `input` and `change`, a
+ * `popovertarget` button toggles its popover, and a label clicks its control.
  *
  * Some things differ from a Scene, as they do in a browser. `type` and
  * `change` write the field's `value`, and a click on a checkbox or radio
@@ -290,8 +290,8 @@ class HtmlPlayCursor extends internal.PlayCursor {
             )
             send(node, "pointerup")
             if (!skipMouse) send(node, "mouseup", () => scene.mouse)
-            if (!send(node, "click")) {
-              for (const { checks, event, node, payload } of plan) {
+            const apply = (plan: ReadonlyArray<defaults.ClickEvent>) => {
+              for (const { checks, defaults, event, node, payload } of plan) {
                 const element = node as TestHost.TestElement
                 const sent = () => payload(container, (node) => node)
                 if (checks !== undefined) {
@@ -303,9 +303,12 @@ class HtmlPlayCursor extends internal.PlayCursor {
                   element.props.popoverOpen =
                     (sent() as Html.PopoverTogglePayload).open
                 }
-                send(element, event, sent)
+                if (!send(element, event, sent) && defaults !== undefined) {
+                  apply(defaults)
+                }
               }
             }
+            if (!send(node, "click")) apply(plan)
           }
           if (!reached) {
             throw new Error(

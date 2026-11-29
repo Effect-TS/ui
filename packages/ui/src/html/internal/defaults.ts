@@ -251,6 +251,45 @@ export interface ClickEvent {
   readonly checks?:
     | (() => ReadonlyArray<readonly [node: Locator.Node, checked: boolean]>)
     | undefined
+  /** Events that run after this one unless it is cancelled. */
+  readonly defaults?: ReadonlyArray<ClickEvent> | undefined
+}
+
+const labelable: ReadonlySet<string> = new Set([
+  "button",
+  "meter",
+  "output",
+  "progress",
+  "select",
+  "textarea"
+])
+
+const isLabelable = (node: Locator.Node): boolean =>
+  node.tag === "input"
+    ? inputType(node) !== "hidden"
+    : labelable.has(node.tag!)
+
+/** Content whose clicks a label around it leaves alone. */
+const isInteractive = (node: Locator.Node): boolean =>
+  node.tag === "a"
+    ? node.attrs?.href !== undefined
+    : node.tag === "audio" || node.tag === "video"
+    ? node.attrs?.controls !== undefined
+    : node.tag === "details" || node.tag === "embed" || node.tag === "iframe" ||
+      isLabelable(node)
+
+/** The control `label` activates: the one its `for` names, else its first labelable descendant. */
+const labeledControl = (
+  root: Locator.Node,
+  label: Locator.Node
+): Locator.Node | undefined => {
+  const id = label.attrs?.for
+  const control = id === undefined
+    ? Locator.elements(label).find((node) =>
+      node !== label && isLabelable(node)
+    )
+    : Locator.elements(root).find((node) => node.attrs?.id === id)
+  return control !== undefined && isLabelable(control) ? control : undefined
 }
 
 /** @internal */
@@ -289,6 +328,27 @@ export const planClickDefaults = (
   path: ReadonlyArray<Locator.Node>,
   description: string
 ): ReadonlyArray<ClickEvent> => {
+  const labelAt = path.findIndex((at) => at.tag === "label")
+  if (labelAt !== -1 && !path.slice(0, labelAt).some(isInteractive)) {
+    // The label is the click's activation target: it clicks its control.
+    const control = labeledControl(root, path[labelAt]!)
+    if (control === undefined) return []
+    const controlPath = [...pathIn(root, control)!].reverse()
+    if (isClickDisabled(controlPath)) return []
+    const controlDescription = `the control labelled by ${description}`
+    return [{
+      node: control,
+      description: controlDescription,
+      event: "click",
+      payload: () => scene.pointer,
+      defaults: planClickDefaults(
+        root,
+        control,
+        controlPath,
+        controlDescription
+      )
+    }]
+  }
   const events: Array<ClickEvent> = []
   const later = (
     other: Locator.Node,
