@@ -54,9 +54,10 @@ const within = (outer: Node, node: Node | null): boolean => {
   return false
 }
 
+// Live regions, and the DevTools inspector, which raises itself above modals.
 // `timer` and `marquee` are left out, as their implicit `aria-live` is off.
-const liveRegions =
-  "[aria-live],[role=\"alert\"],[role=\"status\"],[role=\"log\"],output"
+const exposed =
+  "[aria-live],[role=\"alert\"],[role=\"status\"],[role=\"log\"],output,[data-effect-ui-devtools]"
 
 // A trap-focus layer above an inert layer hides the underlying popup with
 // `aria-hidden`, so it still receives presses. The page outside stays inert.
@@ -104,7 +105,7 @@ const hide = (
       stops.add(element)
     }
     ;[inside, ...also, ...kept].forEach(stop)
-    roots.forEach((root) => root.querySelectorAll(liveRegions).forEach(stop))
+    roots.forEach((root) => root.querySelectorAll(exposed).forEach(stop))
     const next = new Map<Element, string>()
     const walk = (parent: ParentNode) => {
       // A walked host's light children show through its slots, so they take
@@ -114,15 +115,11 @@ const hide = (
         if (child.localName === "script") continue
         if (!keep.has(child)) {
           if (host) continue
-          // `inert` applies to HTML elements only, and the top layer decides
-          // which popovers take presses, such as an inspector above the modal.
-          // These are hidden instead, and `blocks` covers their focus.
+          // `inert` applies to HTML elements only, so the others are hidden,
+          // and `blocks` covers their focus.
           next.set(
             child,
-            inertFor(child) && isHTMLElement(child) &&
-              !child.hasAttribute("popover")
-              ? "inert"
-              : "aria-hidden"
+            inertFor(child) && isHTMLElement(child) ? "inert" : "aria-hidden"
           )
         } else if (!stops.has(child)) walk(child)
       }
@@ -152,12 +149,12 @@ const hide = (
     if (
       records.some(({ addedNodes, target, type }) =>
         type === "attributes"
-          ? (target as Element).matches(liveRegions) !== stops.has(target) :
+          ? (target as Element).matches(exposed) !== stops.has(target) :
           keep.has(target) && !stops.has(target) ||
           Array.from(addedNodes).some((node) =>
             isElement(node) &&
-            (marks.has(node) || node.matches(liveRegions) ||
-              node.querySelector(liveRegions) !== null)
+            (marks.has(node) || node.matches(exposed) ||
+              node.querySelector(exposed) !== null)
           )
       )
     ) mark()

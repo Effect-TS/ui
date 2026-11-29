@@ -8,6 +8,27 @@ await run("modal", async ({ browser, expect, failures, url }) => {
   await page.waitForSelector("[data-dialog-portal]:popover-open", {
     state: "attached"
   })
+
+  // Another popover shown above the modal is inert, unlike the inspector.
+  await page.evaluate(() => document.getElementById("other").showPopover())
+  const action = page.getByRole("button", {
+    name: "Background action",
+    includeHidden: true
+  })
+  const actionBox = await action.boundingBox()
+  await page.mouse.click(
+    actionBox.x + actionBox.width / 2,
+    actionBox.y + actionBox.height / 2
+  )
+  const clicked = await action.evaluate((button) =>
+    button.hasAttribute("data-clicked")
+  )
+  expect(
+    !clicked,
+    "an unrelated popover above the modal takes no click",
+    clicked
+  )
+
   await page.getByRole("button", { name: "Menu" }).click()
   await page.waitForSelector("#menu:popover-open", { state: "attached" })
 

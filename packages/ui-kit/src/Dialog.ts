@@ -113,9 +113,8 @@
  *
  * The popup has `aria-modal="true"` in the first two modes. Live regions, such
  * as the toasts, are never hidden, and what the page adds while the dialog is
- * open is hidden too. Popovers on the page, such as an inspector above the
- * dialog, get `aria-hidden` instead of `inert`, as the top layer decides which
- * take presses. A dialog opened later with `modal: false` stays usable above a
+ * open is hidden too. So is a popover shown above it, except the DevTools
+ * inspector. A dialog opened later with `modal: false` stays usable above a
  * modal one. The scroll lock keeps the space of the scrollbar, so the page
  * doesn't shift, and leaves a lock the page already has alone. It also stops
  * one-finger drags outside the popup, which scroll the page on iOS Safari

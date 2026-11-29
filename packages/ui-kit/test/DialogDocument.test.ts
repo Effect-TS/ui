@@ -878,13 +878,14 @@ describe("Dialog in a document", { concurrent: false }, () => {
       assert.strictEqual(shadow.activeElement?.id, "first")
     }))
 
-  it.effect("a modal makes what the page adds behind it inert, but not a live region or popover, and takes focus back from what inert misses", () =>
+  it.effect("a modal makes what the page adds behind it inert, but not a live region or the inspector, and takes focus back from what inert misses", () =>
     Effect.gen(function*() {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
       svg.setAttribute("tabindex", "0")
       const popover = document.createElement("div")
       popover.setAttribute("popover", "manual")
-      popover.setAttribute("tabindex", "0")
+      const inspector = document.createElement("iframe")
+      inspector.setAttribute("data-effect-ui-devtools", "")
       const added = () => {
         const region = document.createElement("div")
         region.append(
@@ -900,24 +901,26 @@ describe("Dialog in a document", { concurrent: false }, () => {
         Effect.sync(() => document.body.append(svg, popover, host)),
         () =>
           Effect.sync(() =>
-            [svg, popover, host, late].forEach((node) => node.remove())
+            [svg, popover, host, late, inspector].forEach((node) =>
+              node.remove()
+            )
           )
       )
       yield* mountPage({})
-      // inert doesn't apply to SVG, and a popover above the modal, such as an
-      // inspector, must keep its presses, so both are hidden and their focus
-      // taken back.
-      for (const element of [svg, popover]) {
-        assert.strictEqual(element.getAttribute("aria-hidden"), "true")
-        assert.isNull(element.getAttribute("inert"))
-        ;(element as HTMLElement).focus()
-        assert.strictEqual(document.activeElement?.id, "first")
-      }
-      document.body.append(late)
+      // inert doesn't apply to SVG, so it is hidden and its focus taken back.
+      assert.strictEqual(svg.getAttribute("aria-hidden"), "true")
+      svg.focus()
+      assert.strictEqual(document.activeElement?.id, "first")
+      // A popover is inert like the rest of the page, but the DevTools
+      // inspector, raised above the modal, stays usable.
+      assert.strictEqual(popover.getAttribute("inert"), "")
+      document.body.append(late, inspector)
       yield* tick
       assert.deepStrictEqual(
-        [late, ...late.children].map((node) => node.getAttribute("inert")),
-        [null, "", null]
+        [late, ...late.children, inspector].map((node) =>
+          node.getAttribute("inert") ?? node.getAttribute("aria-hidden")
+        ),
+        [null, "", null, null]
       )
       // A live region added to an inert host, and a marked element moved into
       // the popup, leave the inert page.
@@ -940,7 +943,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
       yield* tick
       assert.isNull(late.querySelector("[inert]"))
       assert.isNull(svg.getAttribute("aria-hidden"))
-      assert.isNull(popover.getAttribute("aria-hidden"))
+      assert.isNull(popover.getAttribute("inert"))
     }))
 
   it.effect("a modal in a shadow root leaves a field slotted into its popup usable", () =>
