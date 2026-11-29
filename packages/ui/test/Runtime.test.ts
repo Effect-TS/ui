@@ -6067,6 +6067,33 @@ describe("Runtime", () => {
       assert.isAbove(testHost.host.commits(), 1)
     })))
 
+  it.effect("Renderer.instanceAt finds the instance that owns a host node, until it unmounts", () =>
+    provideHost(Effect.gen(function*() {
+      const testHost = yield* TestHost.TestHost
+      const host = testHost.host
+      const container = host.createElement("#app") as TestHost.TestElement
+      const root = yield* Renderer.mount(List, { ids: ["a", "b"] }, container)
+      yield* TestHost.settle
+      const row = (container.children[0] as TestHost.TestElement).children[1]!
+      // A node the host made inside the row, such as a native subview.
+      const inner = host.createText("badge")
+      host.insertBefore(row as TestHost.TestElement, inner, undefined)
+      const mounted = testHost.log.entries().find((entry) =>
+        entry._tag === "Mounted" && entry.path === "/List/Row[b]"
+      )
+      const owner = {
+        instance: (mounted as MessageLog.InstanceBase).instance,
+        path: "/List/Row[b]",
+        component: "Row"
+      }
+      assert.deepStrictEqual(Renderer.instanceAt(root, row), owner)
+      assert.deepStrictEqual(Renderer.instanceAt(root, inner), owner)
+
+      root.send(ListMessage.Remove({ id: "b" }))
+      yield* TestHost.settle
+      assert.isUndefined(Renderer.instanceAt(root, row))
+    })))
+
   it.effect("a LayerMap shares one build per key between unrelated components", () =>
     provideHost(Effect.gen(function*() {
       class Greeter
