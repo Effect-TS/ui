@@ -826,6 +826,8 @@ describe("BrowserRouter", { concurrent: false }, () => {
         const person = link(app, "Person 1") as HTMLElement
         person.focus()
         clickReporting(person)
+        // A repeat while it renders leaves the navigation to it.
+        clickReporting(person)
         yield* tick
         expect(document.activeElement).toBe(document.body)
 

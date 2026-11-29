@@ -495,11 +495,9 @@ const make = (
       event.preventDefault()
       const seq = router.location().seq
       Effect.runSync(router.navigate(href))
-      // A click that stays on the page or is blocked starts no navigation to settle.
+      // A click that stays on the page or is blocked starts no navigation, and leaves a pending one's link.
       const next = router.location().seq
-      followed = link !== undefined && next !== seq
-        ? { link, seq: next }
-        : undefined
+      if (link !== undefined && next !== seq) followed = { link, seq: next }
     }
     /** The nearest anchor with an `href` on the event's path. */
     const anchorOf = (event: Event): Element | undefined =>
