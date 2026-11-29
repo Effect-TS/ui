@@ -1057,6 +1057,17 @@ describe("Dialog in a document", { concurrent: false }, () => {
       }
     }))
 
+  it.effect("a click on the backdrop asks to close once", () =>
+    Effect.gen(function*() {
+      // A refused close keeps the dialog open, so a second ask would count.
+      const { log } = yield* mountPage({ backdrop: true, refuse: true })
+      click(byId("backdrop"))
+      yield* tick
+      assert.deepStrictEqual(dismissals(log()), [
+        "RequestedClose a outside-press"
+      ])
+    }))
+
   it.effect("a touch on a non-modal dialog's backdrop drops its click", () =>
     Effect.gen(function*() {
       const { log } = yield* mountPage({ modal: false, backdrop: true })
