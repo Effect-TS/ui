@@ -126,7 +126,7 @@ import {
   ownStyle
 } from "./internal/attributes.ts"
 import { isRtl } from "./internal/direction.ts"
-import { override } from "./internal/dom.ts"
+import { override, registerProperties } from "./internal/dom.ts"
 import { isWebKit } from "./internal/platform.ts"
 import { clamp } from "./internal/range.ts"
 import { finite } from "./internal/transition.ts"
@@ -335,24 +335,14 @@ const getOffset = (
   return start + (Number.parseFloat(styles[`${key}End`]) || 0)
 }
 
-const registeredWindows = new WeakSet<Window>()
-
+// On WebKit, `inherits: false` breaks explicit `inherit` on children.
 const registerOverflowVars = (view: Window | null): void => {
-  // On WebKit, `inherits: false` breaks explicit `inherit` on children.
-  if (view === null || registeredWindows.has(view) || isWebKit(view)) return
-  registeredWindows.add(view)
-  const css = (view as Window & { readonly CSS?: typeof CSS }).CSS
-  if (css !== undefined && "registerProperty" in css) {
-    for (const name of overflowVars) {
-      try {
-        css.registerProperty({
-          name,
-          syntax: "<length>",
-          inherits: false,
-          initialValue: "0px"
-        })
-      } catch {}
-    }
+  if (!isWebKit(view)) {
+    registerProperties(view, overflowVars, {
+      syntax: "<length>",
+      inherits: false,
+      initialValue: "0px"
+    })
   }
 }
 

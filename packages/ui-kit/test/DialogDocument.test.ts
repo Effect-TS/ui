@@ -479,16 +479,16 @@ describe("Dialog in a document", { concurrent: false }, () => {
         { a: false, keepMounted: true },
         yield* container
       )
-      const dialog = app.querySelector("dialog")!
-      assert.isFalse(dialog.open)
+      const portal = app.querySelector<HTMLElement>("[data-dialog-portal]")!
+      assert.isTrue(portal.hidden)
       send(Message.RequestedOpen({ which: "a", triggerId: null, method: null }))
       yield* tick
-      assert.isTrue(dialog.open)
-      assert.isFalse(dialog.hasAttribute("popover"))
+      assert.isFalse(portal.hidden)
+      assert.isFalse(portal.hasAttribute("popover"))
       send(Message.RequestedClose({ which: "a", reason: "escape-key" }))
       yield* tick
       yield* tick
-      assert.isFalse(dialog.open)
+      assert.isTrue(portal.hidden)
     }))
 
   it.effect("a press inside the upper of two sibling dialogs is no press outside the lower one", () =>
@@ -1112,14 +1112,14 @@ describe("Dialog in a document", { concurrent: false }, () => {
       let redirected: Element | undefined
       const redirect = (event: FocusEvent) => {
         const target = event.target as Element
-        if (target.id !== "first" || redirected) return
+        if (target.id !== "second" || redirected) return
         redirected = target
         const slot = document.createElement("slot")
         slot.name = "field"
         target.after(slot)
         projected.focus()
       }
-      // Chromium skips `first`'s `focusin` after the redirect; happy-dom
+      // Chromium skips `second`'s `focusin` after the redirect; happy-dom
       // still dispatches it, so suppress it to match the browser.
       const drop = (event: FocusEvent) => {
         if (event.target === redirected) event.stopImmediatePropagation()
@@ -1139,7 +1139,11 @@ describe("Dialog in a document", { concurrent: false }, () => {
             document.removeEventListener("focusin", drop, true)
           })
       )
-      yield* mountPage({}, shadow.appendChild(document.createElement("div")))
+      // The browser focuses the `autofocus` field as the portal shows.
+      yield* mountPage(
+        { marked: true },
+        shadow.appendChild(document.createElement("div"))
+      )
       assert.strictEqual(document.activeElement, projected)
       for (const f of queued.splice(0)) f(performance.now())
       yield* tick

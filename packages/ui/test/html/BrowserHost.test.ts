@@ -4510,7 +4510,10 @@ describe("BrowserHost", { concurrent: false }, () => {
           new Event("paste", { bubbles: true, cancelable: true }),
           {
             clipboardData: {
-              getData: (type: string) => (type === "text/plain" ? "12 34" : "")
+              getData: (type: string) => (type === "text/plain" ? "12 34" : ""),
+              get files(): never {
+                throw new Error("denied")
+              }
             }
           }
         )
@@ -4536,6 +4539,46 @@ describe("BrowserHost", { concurrent: false }, () => {
           "sent 7",
           "submitted true",
           "submitted false"
+        ])
+      }).pipe(Effect.scoped))
+
+    it.effect("a paste reports the clipboard's text and files, each read on its own", () =>
+      Effect.gen(function*() {
+        const pastes: Array<Html.PastePayload> = []
+        const Composer = Html.component({
+          name: "Composer",
+          model: Schema.Null,
+          message: Schema.Never
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) =>
+            h.textarea.attr("aria-label", "Message").on("paste", (paste) => {
+              pastes.push(paste)
+            })
+        })
+        const app = yield* container
+        yield* BrowserHost.mountEffect(Composer, {}, app)
+        const field = HtmlLocator.getByRole(app, "textbox", { name: "Message" })
+        const image = new File(["x"], "a.png", { type: "image/png" })
+        const paste = (refuseText: boolean) => {
+          const clipboardData = new DataTransfer()
+          clipboardData.setData("text/plain", "hello")
+          clipboardData.items.add(image)
+          if (refuseText) {
+            clipboardData.getData = () => {
+              throw new Error("denied")
+            }
+          }
+          field.dispatchEvent(
+            new ClipboardEvent("paste", { bubbles: true, clipboardData })
+          )
+        }
+        paste(false)
+        paste(true)
+        expect(pastes).toEqual([
+          { text: "hello", files: [image] },
+          { text: "", files: [image] }
         ])
       }).pipe(Effect.scoped))
 

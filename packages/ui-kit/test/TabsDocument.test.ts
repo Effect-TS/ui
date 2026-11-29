@@ -134,6 +134,47 @@ describe("Tabs in a document", { concurrent: false }, () => {
       )
     }).pipe(Effect.scoped))
 
+  it.effect("a panel without an exit animation leaves before the next paint, and one an observer animates stays until it finishes", () =>
+    Effect.gen(function*() {
+      const { get } = yield* mountPage
+      const drawn = () =>
+        Array.from(
+          get("root").querySelectorAll(".panel:not([hidden])"),
+          (panel) => panel.textContent
+        ).join()
+      // The page can only paint once the click's microtasks have run.
+      const microtasks = Effect.promise(async () => {
+        for (let index = 0; index < 20; index++) await undefined
+      })
+
+      clicked(get("b"))
+      yield* microtasks
+      assert.strictEqual(drawn(), "b")
+
+      const exits: Array<Promise<Animation>> = []
+      const observer = new MutationObserver((records) => {
+        for (const { target } of records) {
+          if ((target as Element).hasAttribute("data-ending-style")) {
+            exits.push(
+              (target as Element).animate([{ opacity: 1 }, { opacity: 0 }], 200)
+                .finished
+            )
+          }
+        }
+      })
+      observer.observe(get("root"), {
+        subtree: true,
+        attributeFilter: ["data-ending-style"]
+      })
+      yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()))
+      clicked(get("c"))
+      yield* microtasks
+      assert.strictEqual(drawn(), "b,c")
+      yield* Effect.promise(() => Promise.all(exits))
+      yield* tick
+      assert.strictEqual(drawn(), "c")
+    }).pipe(Effect.scoped))
+
   it.effect("without a DirectionProvider, a direction change under a focused tab applies to the next key", () =>
     Effect.gen(function*() {
       const { get } = yield* mountPage

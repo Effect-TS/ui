@@ -84,6 +84,11 @@
  * With snap points it runs from `0` at the tallest snap point to `1` at the
  * next one, and rests there, so the backdrop shows only while the drawer is
  * expanded.
+ * Where `CSS.registerProperty` exists, `--drawer-swipe-movement-x`,
+ * `--drawer-swipe-movement-y` and `--drawer-swipe-progress` don't inherit.
+ * To use one in a descendant, define an alias on the part. For example:
+ * `.popup { --movement: var(--drawer-swipe-movement-y) }` lets descendants
+ * read `var(--movement)`.
  * With `virtualKeyboard`, the viewport sets `--drawer-keyboard-inset` while
  * the software keyboard covers part of it: read it as
  * `var(--drawer-keyboard-inset, 0px)`.
@@ -202,6 +207,7 @@ import {
   followPointer,
   isHTMLElement,
   onRange,
+  registerProperties,
   saved
 } from "./internal/dom.ts"
 import {
@@ -940,6 +946,11 @@ const movementY = "--drawer-swipe-movement-y"
 const progressVar = "--drawer-swipe-progress"
 const heightVar = "--drawer-height"
 
+const registerSwipeVars = (view: Window | null): void =>
+  registerProperties(view, [movementX, movementY, progressVar], {
+    inherits: false
+  })
+
 const ProgressArgs = {
   drawerId: Schema.String,
   open: Schema.Boolean,
@@ -1029,6 +1040,7 @@ const TrackSwipe = Mount.makeStream(
       Effect.gen(function*() {
         const document = node.ownerDocument
         const view = document.defaultView
+        registerSwipeVars(view)
         let args: TrackSwipeArgs = initial
         let gesture: Gesture | null = null
         let held: Gesture | null = null
@@ -1713,10 +1725,12 @@ const DrawerProviderModel = Schema.Struct({
 const ReportIndent = Mount.makeStream(
   "ReportIndent",
   { args: { id: Schema.String } },
-  (_node: HTMLElement, _args, changes) =>
-    changes.pipe(
+  (node: HTMLElement, _args, changes) => {
+    registerSwipeVars(node.ownerDocument.defaultView)
+    return changes.pipe(
       Stream.map(({ id }) => DrawerProviderMessage.MountedIndent({ id }))
     )
+  }
 )
 
 /**

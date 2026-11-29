@@ -48,7 +48,10 @@
  * - `data-starting-style`: present for the first frame of a panel that
  *   becomes active
  * - `data-ending-style`: present while a panel that stopped being active
- *   plays its exit, until its animations and transitions finish
+ *   plays its exit, until its animations and transitions finish. An exit
+ *   must start by the time `MutationObserver` callbacks for the attribute
+ *   have run. Panels do not wait for exits started in a later animation
+ *   frame; a panel with no exit leaves before the next paint
  *
  * On `indicator`, as custom properties in pixels, measured from the list's
  * padding box: `--active-tab-left`, `--active-tab-right`, `--active-tab-top`,
@@ -430,48 +433,44 @@ const navigate = <V extends string>(
   )
 }
 
-const TrackPanel = Mount.makeStream(
-  "TrackPanel",
-  {
-    args: {
-      value: Schema.String,
-      status: Schema.Literals(["starting", "ending"])
-    }
-  },
-  (node: unknown, initial, changes) =>
-    Stream.callback<TabsMessage>((queue) =>
-      Effect.gen(function*() {
-        if (!isHTMLElement(node)) return
+const PanelArgs = { args: { value: Schema.String } }
+
+// Keep the starting style through the first paint.
+const EnterPanel = Mount.make(
+  "EnterPanel",
+  PanelArgs,
+  (node: unknown, { value }) =>
+    isHTMLElement(node)
+      ? Effect.callback<TabsMessage>((resume) => {
         const frame = frameOf(node.ownerDocument.defaultView)
-        const send = (message: TabsMessage) => Queue.offerUnsafe(queue, message)
-        let generation = 0
-        const follow = ({ status, value }: typeof initial) => {
-          const mine = ++generation
-          const live = () => mine === generation && node.isConnected
-          if (status === "starting") {
-            frame(() =>
-              frame(() =>
-                live() && send(TabsMessage.RenderedFirstFrame({ value }))
-              )
-            )
-          } else {
-            frame(() =>
-              whenFinished(() => [node], frame, live, () =>
-                send(TabsMessage.FinishedTransition({ value })))
-            )
-          }
-        }
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            generation++
-          })
+        frame(() =>
+          frame(() =>
+            resume(Effect.succeed(TabsMessage.RenderedFirstFrame({ value })))
+          )
         )
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() =>
-            follow(next)
-          )).pipe(Effect.forkScoped)
       })
-    )
+      : Effect.never
+)
+
+// Check after attribute observers, before paint. A separate mount name
+// restarts tracking when an entering panel starts leaving.
+const LeavePanel = Mount.make(
+  "LeavePanel",
+  { ...PanelArgs, beforeCommit: true },
+  (node: unknown, { value }) =>
+    isHTMLElement(node)
+      ? Effect.callback<TabsMessage>((resume, signal) =>
+        queueMicrotask(() =>
+          whenFinished(
+            () => [node],
+            frameOf(node.ownerDocument.defaultView),
+            () => !signal.aborted,
+            () =>
+              resume(Effect.succeed(TabsMessage.FinishedTransition({ value })))
+          )
+        )
+      )
+      : Effect.never
 )
 
 const tabOf = (event: Event, list: unknown): HTMLElement | null => {
@@ -1033,7 +1032,9 @@ export const makeTabs = <V extends string>(
         })
         return status === null
           ? decorated
-          : decorated.onMount(TrackPanel({ value, status }))
+          : decorated.onMount(
+            (status === "starting" ? EnterPanel : LeavePanel)({ value })
+          )
       }))
 
       const indicatorPart = p.part((b) =>

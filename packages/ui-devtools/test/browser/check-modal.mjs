@@ -5,7 +5,9 @@ await run("modal", async ({ browser, expect, failures, url }) => {
   page.on("pageerror", (error) => failures.push("page error " + String(error)))
   await page.goto(url + "modal.html")
   await page.waitForSelector("body[data-ready]", { state: "attached" })
-  await page.waitForSelector("dialog:popover-open", { state: "attached" })
+  await page.waitForSelector("[data-dialog-portal]:popover-open", {
+    state: "attached"
+  })
   await page.getByRole("button", { name: "Menu" }).click()
   await page.waitForSelector("#menu:popover-open", { state: "attached" })
 
@@ -19,7 +21,8 @@ await run("modal", async ({ browser, expect, failures, url }) => {
   await frame.getByRole("dialog", { name: "Effect UI inspector" })
     .waitFor({ timeout: 5_000 })
   const dialogOpen = await page.evaluate(() =>
-    document.querySelector("dialog")?.matches(":popover-open") ?? false
+    document.querySelector("[data-dialog-portal]")?.matches(":popover-open") ??
+      false
   )
   expect(
     dialogOpen,
