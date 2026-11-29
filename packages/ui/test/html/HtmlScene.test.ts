@@ -379,7 +379,7 @@ describe("HtmlScene", () => {
           color: /^r/,
           marginLeft: false
         }),
-      /HtmlScene\.expect\(\[data-testid="panel"\]\)\.toHaveStyle\(.*\/\^r\/.*\): it has no "left" declaration, its "color" declaration is "blue", its "margin-left" declaration is "1px"; elements:/
+      /HtmlScene\.expect\(testId "panel"\)\.toHaveStyle\(.*\/\^r\/.*\): it has no "left" declaration, its "color" declaration is "blue", its "margin-left" declaration is "1px"; elements:/
     )
   })
 
