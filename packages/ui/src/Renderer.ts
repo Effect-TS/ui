@@ -785,7 +785,7 @@ export interface Instance {
  * @since 0.1.0
  */
 export const instanceAt = (
-  root: Root<any, any, any>,
+  root: Root<unknown, never, never>,
   node: unknown
 ): Instance | undefined => {
   const live = root as unknown as runtime.Root

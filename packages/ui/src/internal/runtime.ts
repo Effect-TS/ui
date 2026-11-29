@@ -63,6 +63,7 @@ export interface Root {
   readonly path: string
   readonly session: string
   readonly container: unknown
+  readonly mounts: owners.Mounts
   readonly instance: Instance
   readonly model: () => unknown
   readonly send: (message: unknown) => void
@@ -370,6 +371,7 @@ export type MakeDom = (
 
 interface HostInput {
   readonly elements: ReadonlyArray<string> | "any"
+  readonly mounts: owners.Mounts
   readonly make: (
     container: unknown,
     ownsHead: boolean,
@@ -384,6 +386,7 @@ const fromRenderer = (ctx: Context.Context<any>): HostInput => {
   const host = Context.get(ctx, services.Renderer).host
   return {
     elements: host.elements,
+    mounts: domHost.doms.has(host) ? owners.dom : owners.mountsOf(host),
     make: (container, ownsHead, step) => {
       const dom = domHost.doms.get(host)?.make(container, {
         head: ownsHead,
@@ -399,6 +402,7 @@ const fromDom = (
   elements: ReadonlyArray<string> | "any"
 ): HostInput => ({
   elements,
+  mounts: owners.dom,
   make: (container, ownsHead, step) => {
     const dom = makeDom(container, { head: ownsHead, step })
     return { base: dom, dom }
@@ -426,10 +430,7 @@ const mountCore = (
         let ready = false
         let waiters: Array<() => void> | undefined
         scopeAddFinalizerUnsafe(owner, {}, () => {
-          const close = Effect.suspend(() => {
-            owners.containers.delete(container)
-            return made?.close ?? Effect.void
-          })
+          const close = Effect.suspend(() => made?.close ?? Effect.void)
           return Effect.suspend(() =>
             ready
               ? close
@@ -454,7 +455,6 @@ const mountCore = (
             undefined,
             decoded && [path, decoded]
           )
-          owners.containers.add(container)
         } finally {
           ready = true
           if (waiters !== undefined) {
@@ -766,6 +766,7 @@ const start = (
     path: instance.path,
     session,
     container,
+    mounts: hostInput.mounts,
     instance: instance as unknown as Instance,
     model: () => instance.failure === undefined ? instance.model : undefined,
     send: (message: unknown) => recording.step(() => mounted.send(message)),
@@ -808,6 +809,7 @@ const start = (
     }
   } satisfies Root & Renderer.Root<any, any, any>
   hydrating?.finish(root.head)
+  const unregister = owners.register(hostInput.mounts, container)
   const awaitOwned: Effect.Effect<void> = Effect.suspend(() =>
     tree.owned === undefined || tree.owned.size === 0
       ? Effect.void
@@ -818,6 +820,7 @@ const start = (
     deferred,
     idle,
     close: Effect.suspend(() => {
+      unregister()
       hydrating?.close()
       routing?.detach()
       hot?.detach()
@@ -1001,6 +1004,7 @@ export const prerender = (
           undefined,
           {
             elements: options.elements,
+            mounts: new Map(),
             make: () => ({ base: serverHost.host, dom: undefined })
           },
           { fetches: started, hooks: serverHooks, idle: idleOf }

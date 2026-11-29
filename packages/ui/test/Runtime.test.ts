@@ -6086,6 +6086,10 @@ describe("Runtime", () => {
         path: "/List/Row[b]",
         component: "Row"
       }
+      // Another host's root at the same handle is in another node space.
+      yield* Renderer.mount(Counter, { initial: 0 }, row).pipe(
+        Effect.provide(Renderer.layer(TestHost.makeHost()))
+      )
       assert.deepStrictEqual(Renderer.instanceAt(root, row), owner)
       assert.deepStrictEqual(Renderer.instanceAt(root, inner), owner)
 

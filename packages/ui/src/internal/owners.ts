@@ -9,12 +9,36 @@ import type * as Kernel from "./kernel.ts"
 import type * as runtime from "./runtime.ts"
 
 /**
- * The containers of mounted roots, so a lookup leaves a nested root's nodes
- * to that root.
+ * The containers of the roots mounted in one host's node space, each with its
+ * number of live mounts, so a lookup leaves a nested root's nodes to that
+ * root. Node handles are only compared within a space: another host's may
+ * collide.
  *
  * @internal
  */
-export const containers = new Set<unknown>()
+export type Mounts = Map<unknown, number>
+
+/** The DOM's space, shared by `Renderer.mount` and `BrowserHost.mount`. @internal */
+export const dom: Mounts = new Map()
+
+const spaces = new WeakMap<object, Mounts>()
+
+/** @internal */
+export const mountsOf = (host: object): Mounts => {
+  let mounts = spaces.get(host)
+  if (mounts === undefined) spaces.set(host, mounts = new Map())
+  return mounts
+}
+
+/** Counts a mount in `container`, and returns its release. @internal */
+export const register = (mounts: Mounts, container: unknown) => {
+  mounts.set(container, (mounts.get(container) ?? 0) + 1)
+  return (): void => {
+    const left = mounts.get(container)! - 1
+    if (left === 0) mounts.delete(container)
+    else mounts.set(container, left)
+  }
+}
 
 /**
  * Returns a lookup of the instance that owns a node of `root`. Lookups made
@@ -62,7 +86,7 @@ export const lookup = (
     for (const at of path) {
       if (at === found.node) break
       // Another root's nodes don't fall back to this root's elements.
-      if (exclude?.(at) || containers.has(parentOf(at))) return undefined
+      if (exclude?.(at) || root.mounts.has(parentOf(at))) return undefined
     }
     // Composed parts each add a layer; the outermost owner is the one the view used.
     const layers = (found.v as View.Element<any, any>).owned

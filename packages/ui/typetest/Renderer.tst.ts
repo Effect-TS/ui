@@ -291,3 +291,16 @@ describe("Root.setProps", () => {
       }))
   })
 })
+
+describe("Renderer.instanceAt", () => {
+  it("takes any root, whatever its messages and props", () => {
+    expect(Renderer.instanceAt).type.toBeCallableWith(
+      {} as Renderer.Root<number, never, {}>,
+      null
+    )
+    expect(Renderer.instanceAt).type.toBeCallableWith(
+      {} as Renderer.Root<number, string>,
+      null
+    )
+  })
+})
