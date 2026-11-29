@@ -5253,7 +5253,7 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(received[0]!.detail).toEqual(Events.TourBooked({ unitId: "u9" }))
       }).pipe(Effect.scoped))
 
-    it.effect("a click in an element nested in another root reaches its handler once", () =>
+    it.effect("a click in an element nested in another root reaches each root's handler once", () =>
       Effect.gen(function*() {
         const Counter = Html.component({
           name: "CeNestedCounter",
@@ -5269,29 +5269,22 @@ describe("BrowserHost", { concurrent: false }, () => {
         const Outer = Html.component({
           name: "CeOuter",
           model: Schema.Number,
-          message: Schema.Literal("Other")
+          message: Schema.Literal("Add")
         }).make({
           init: () => 0,
           update: ($) => $.model + 1,
-          view: (h, count) =>
-            h.div(
-              h.button.on("click", "Other").children("Other"),
-              Widget(h),
-              h.output(String(count))
-            )
+          view: (h) => h.div.on("click", "Add").children(Widget(h))
         })
         yield* Layer.build(
           BrowserHost.defineElement("ce-nested-counter", Counter, { props: {} })
         )
         const app = yield* container
         const root = yield* BrowserHost.mountEffect(Outer, {}, app)
-        const inner = app.querySelector<HTMLButtonElement>(
-          "ce-nested-counter button"
-        )!
+        const inner = app.querySelector("button")!
         inner.click()
         yield* tick
         expect(inner.textContent).toBe("1")
-        expect(root.model()).toBe(0)
+        expect(root.model()).toBe(1)
       }).pipe(Effect.scoped))
 
     it.effect("keeps Model across a synchronous move and closes its scope on removal or layer release", () =>
