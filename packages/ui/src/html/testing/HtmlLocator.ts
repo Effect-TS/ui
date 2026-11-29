@@ -70,14 +70,15 @@ const isDom = (node: unknown): node is globalThis.Node =>
 const domReader: Reader<globalThis.Node> = {
   isElement: (node) => node.nodeType === 1,
   tag: (node) => (node as globalThis.Element).localName,
-  // Through the prototype and by attribute: a form's named controls shadow its properties and methods.
+  // Through the node's prototype and by attribute: a form's named controls shadow its properties and methods.
   attr: (node, name) =>
     node.nodeType === 1
-      ? (Element.prototype.getAttribute.call(node, name) ?? undefined)
+      ? (Object.getPrototypeOf(node).getAttribute.call(node, name) ?? undefined)
       : undefined,
   prop: (node, name) => (node as any)[name],
   flag: (node, name) =>
-    node.nodeType === 1 && Element.prototype.hasAttribute.call(node, name),
+    node.nodeType === 1 &&
+    Object.getPrototypeOf(node).hasAttribute.call(node, name),
   children: (node) => Array.from(node.childNodes),
   text: (node) =>
     node.nodeType === 3 ? (node as globalThis.Text).data : undefined
