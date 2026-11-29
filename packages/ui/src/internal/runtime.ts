@@ -80,6 +80,8 @@ export interface Root {
   readonly adopted: Effect.Effect<void>
   readonly waiting: () => ReadonlyArray<string>
   readonly freeze: () => queryCore.Cache | undefined
+  /** EXPERIMENT: flushes pending renders without closing the tree. */
+  readonly peek: () => void
 }
 
 /** @internal */
@@ -798,6 +800,11 @@ const start = (
         frozen = tree.closed = true
       }
       return queries.made()
+    },
+    peek: () => {
+      if (!frozen && !tree.closed && (tree.scheduled || tree.dirty.length > 0)) {
+        Kernel.flush(tree)
+      }
     }
   } satisfies Root & Renderer.Root<any, any, any>
   hydrating?.finish(root.head)
@@ -972,6 +979,12 @@ export const prerender = (
     readonly includeProps?: boolean | undefined
     readonly sink?: services.ServerSink | undefined
     readonly onFinish?: ((cache: queryCore.Cache) => void) | undefined
+    /** EXPERIMENT: writes the tree as it stands at `after` to `sink`, then keeps rendering. */
+    readonly shell?: {
+      readonly after: Duration.Input
+      readonly sink: services.ServerSink
+      readonly done: (head: unknown, model: unknown, state: Renderer.State) => Effect.Effect<void>
+    } | undefined
   }
 ): Effect.Effect<Renderer.Prerendered<any>> =>
   withProps(rootProps, (props) =>
@@ -1000,7 +1013,31 @@ export const prerender = (
         )
         yield* Scope.addFinalizer(scope, made.close)
         const root = made.root
-        if (started) {
+        let idleNow = false
+        if (options.shell !== undefined && started) {
+          yield* Effect.raceFirst(
+            Effect.callback<void>((resume) => {
+              made.idle!.when(() => {
+                idleNow = true
+                resume(Effect.void)
+              })
+            }),
+            Effect.sleep(options.shell.after)
+          )
+          if (!idleNow) {
+            root.peek()
+            const instance = root.instance as unknown as Kernel.Instance
+            const shellState = yield* serialize.write(
+              serialize.snapshot(instance, made.deferred, undefined),
+              {},
+              ctx,
+              false,
+              options.shell.sink
+            )
+            yield* options.shell.done(headOf(root), root.model(), shellState)
+          }
+        }
+        if (started && !idleNow) {
           yield* Effect.raceFirst(
             Effect.callback<void>((resume) => {
               made.idle!.when(() => resume(Effect.void))
