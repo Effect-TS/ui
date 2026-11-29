@@ -104,14 +104,22 @@ export const under = (
 }
 
 /**
- * Where the touch is: its first finger still down, else the one that lifted.
+ * The touch's first finger still down, else the one that lifted.
+ *
+ * @internal
+ */
+export const touchOf = (payload: TouchPayload): Touch | undefined =>
+  payload?.touches?.[0] ?? payload?.changedTouches?.[0]
+
+/**
+ * Where the touch is, from {@link touchOf}.
  *
  * @internal
  */
 export const pointOf = (
   payload: TouchPayload
 ): { readonly x: number; readonly y: number } => {
-  const touch = payload?.touches?.[0] ?? payload?.changedTouches?.[0]
+  const touch = touchOf(payload)
   return { x: touch?.pageX ?? 0, y: touch?.pageY ?? 0 }
 }
 

@@ -61,6 +61,7 @@ import {
   type Recognizer,
   target,
   touch,
+  touchOf,
   type TouchPayload
 } from "../internal/touch.ts"
 import type * as Native from "../Native.ts"
@@ -212,10 +213,8 @@ const g = {
 const props = (n: NativeNode): PanProps =>
   (n.events!.options.pan as PanProps | undefined) ?? none
 
-// A lifted finger is only in `changedTouches`.
 const timeOf = (payload: TouchPayload): number =>
-  (payload?.touches?.[0] ?? payload?.changedTouches?.[0])?.timestamp ??
-    Date.now()
+  touchOf(payload)?.timestamp ?? Date.now()
 
 const responder = (n: NativeNode, is: boolean) => {
   if (n.shadow !== undefined) {
@@ -291,9 +290,10 @@ const pan: Recognizer = (phase, n, payload) => {
       g.vx = g.vy = 0
     } else if (count === g.numberActiveTouches) {
       // Ignore coordinate jumps caused by a finger joining or leaving the gesture.
-      if (now > t) {
-        g.vx = (x - g.moveX) / (now - t)
-        g.vy = (y - g.moveY) / (now - t)
+      const dt = now - t
+      if (dt > 0) {
+        g.vx = (x - g.moveX) / dt
+        g.vy = (y - g.moveY) / dt
         measured = now
       }
       g.dx += x - g.moveX
