@@ -389,6 +389,42 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(box.checked).toBe(false)
       }).pipe(Effect.scoped))
 
+    it.effect("a details the browser toggled keeps its state until its toggle is sent", () =>
+      Effect.gen(function*() {
+        const Toggled = UiSchema.TaggedEnum({
+          Toggled: { open: Schema.Boolean }
+        })
+        const Fold = Html.component({
+          name: "Fold",
+          model: Schema.Boolean,
+          message: Toggled
+        }).make({
+          init: () => false,
+          update: { Toggled: (_, { open }) => open },
+          view: (h, open) =>
+            h.details.open(open).on(
+              "toggle",
+              ({ open }) => Toggled.Toggled({ open })
+            ).children(h.summary("More"), "Details")
+        })
+        const app = yield* container
+        const root = yield* BrowserHost.mountEffect(Fold, {}, app)
+        const details = app.querySelector("details")!
+        details.open = true
+        // A browser sends `toggle` in a later task; happy-dom sends it at once.
+        document.addEventListener(
+          "toggle",
+          (event) => event.stopPropagation(),
+          { capture: true, once: true }
+        )
+        details.open = false
+        yield* tick
+        expect(details.open).toBe(false)
+        details.dispatchEvent(new Event("toggle"))
+        yield* tick
+        expect(root.model()).toBe(false)
+      }).pipe(Effect.scoped))
+
     it.effect("a form reset is put back to what the Model says", () =>
       Effect.gen(function*() {
         const Resettable = Html.component({
