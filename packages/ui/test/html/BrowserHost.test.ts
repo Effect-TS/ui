@@ -4308,6 +4308,49 @@ describe("BrowserHost", { concurrent: false }, () => {
         ])
       }).pipe(Effect.scoped))
 
+    it.effect("a paste reports the clipboard's files, and a text-only paste none, leaving its text to the field", () =>
+      Effect.gen(function*() {
+        const pastes: Array<Html.PastePayload> = []
+        const Composer = Html.component({
+          name: "Composer",
+          model: Schema.Number,
+          message: Schema.Literals(["Attach"])
+        }).make({
+          init: () => 0,
+          update: ($) => $.model + 1,
+          view: (h) =>
+            h.textarea.attr("aria-label", "Message").on("paste", (paste) => {
+              pastes.push(paste)
+              return paste.files.length > 0 ? "Attach" : undefined
+            }, { preventDefault: true })
+        })
+        const app = yield* container
+        yield* BrowserHost.mountEffect(Composer, {}, app)
+        const field = HtmlLocator.getByRole(app, "textbox", { name: "Message" })
+        /** Pastes what `fill` puts on the clipboard, reporting whether the paste was cancelled. */
+        const paste = (fill: (clipboard: DataTransfer) => void) => {
+          const clipboardData = new DataTransfer()
+          fill(clipboardData)
+          const event = new ClipboardEvent("paste", {
+            bubbles: true,
+            cancelable: true,
+            clipboardData
+          })
+          field.dispatchEvent(event)
+          return event.defaultPrevented
+        }
+        const image = new File(["x"], "a.png", { type: "image/png" })
+        const cancelled = [
+          paste((clipboard) => clipboard.items.add(image)),
+          paste((clipboard) => clipboard.setData("text/plain", "hello"))
+        ]
+        expect(pastes).toEqual([
+          { text: "", files: [image] },
+          { text: "hello", files: [] }
+        ])
+        expect(cancelled).toEqual([true, false])
+      }).pipe(Effect.scoped))
+
     it.effect("HtmlCommand.select places a range in the value the same update wrote, and finds a field without a selection", () =>
       Effect.gen(function*() {
         const Area = Html.ref("Area", "textarea")
