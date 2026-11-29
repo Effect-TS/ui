@@ -490,14 +490,10 @@ const make = (
         ? url.hash
         : undefined
     }
-    const follow = (event: Event, href: string | undefined, link?: Element) => {
+    const follow = (event: Event, href: string | undefined) => {
       if (href === undefined || Option.isNone(routes.parse(href))) return
       event.preventDefault()
-      const seq = router.location().seq
       Effect.runSync(router.navigate(href))
-      // A click that stays on the page or is blocked starts no navigation, and leaves a pending one's link.
-      const next = router.location().seq
-      if (link !== undefined && next !== seq) followed = { link, seq: next }
     }
     /** The nearest anchor with an `href` on the event's path. */
     const anchorOf = (event: Event): Element | undefined =>
@@ -528,7 +524,11 @@ const make = (
       const anchor = anchorOf(event)
       if (anchor === undefined) return
       flushHistory()
-      follow(event, hrefOf(anchor), anchor)
+      const seq = router.location().seq
+      follow(event, hrefOf(anchor))
+      // A click that stays on the page or is blocked starts no navigation, and leaves a pending one's link.
+      const next = router.location().seq
+      if (next !== seq) followed = { link: anchor, seq: next }
     }
 
     // --- intent ------------------------------------------------------------
