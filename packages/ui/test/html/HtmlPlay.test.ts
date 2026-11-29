@@ -93,7 +93,7 @@ const Focus = Mount.make(
   (element: HTMLElement) => Effect.succeed(element.tagName)
 )
 
-// A button with a Focus mount, which shows the tag the mount sends.
+// Shows the tag its button's Focus mount sends.
 const Counter = Html.component({
   name: "Counter",
   props: Schema.Struct({ label: Schema.String }),

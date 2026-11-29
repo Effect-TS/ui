@@ -852,9 +852,9 @@ callback, need `Schema.declare`. Mounts never run on the server, and
 `expectMount(DrawChart({ points }))` asserts on the rendered args and
 acknowledges the mount running, and `mounted(DrawChart, result)` sends what
 the body would have produced. A mount nothing acknowledged fails the next message step
-and the end of the test. A `Play` has the same two steps for every mount in
-the tree, a child's included, and `mounted(locator, DrawChart, result)` picks
-the mount on one element. A mount a `Play` never answers doesn't fail it.
+and the end of the test. A `Play` has both steps for any mount in the tree, a
+child's included, and `mounted(locator, DrawChart, result)` picks the mount on
+one element. A `Play` doesn't fail on a mount it never answers.
 
 ### Document and window events
 

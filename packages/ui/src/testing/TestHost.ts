@@ -5,7 +5,7 @@
  * `TestHost` records what it's asked to do, implements every event behaviour
  * `h` promises (only the innermost element with a handler for an event gets
  * it), and records `onMount` work instead of running it: `Play.mounted`
- * sends what the body would have, and `mounts()` lists what's live. Its
+ * sends what the body would have. Its
  * Layer swaps in a test scheduler that Commands, Subscriptions, Layer builds,
  * the render flush and the fibers of Layers built on top of it all go
  * through, so `settle` can drain everything, and provides
@@ -246,9 +246,10 @@ const detach = (node: TestNode) => {
  */
 export interface TestMount extends Renderer.HostMount<TestNode> {
   /**
-   * Sends `result` to the instance as the body would, in order with the
-   * answers before it, with no settle needed between them. A mount not from
-   * `Mount.makeStream` ends after its first result.
+   * Sends `result` to the instance as the body would. Answers queue in
+   * order, so several need no settle between them. A mount not from
+   * `Mount.makeStream` ends after its first result, and an answer to an
+   * ended mount does nothing.
    */
   readonly answer: (result: unknown) => void
 }
@@ -366,7 +367,6 @@ export const makeHost = (): Renderer.Host<TestNode> & {
           }
         }
         mounts.add(mount)
-        // Answers queue up, so a stream takes each in order without a settle between them.
         const once = Effect.flatMap(Queue.take(results), send)
         return Effect.ensuring(
           running.mount.stream ? Effect.forever(once) : once,

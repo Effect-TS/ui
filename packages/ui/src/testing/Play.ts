@@ -23,10 +23,9 @@
  * `expectIgnored()`. Commands, events and sends need no acknowledgement,
  * since Layers and real components answered them.
  *
- * `TestHost` never runs a mount's body. `mounted` sends what the body
- * would have, to the mount's own instance, so a parent's Play answers its
- * children's mounts. A mount nothing answers stays live and doesn't fail
- * the test.
+ * `TestHost` never runs a mount's body, so `mounted` sends what it would
+ * have, to any mount in the tree, a child's included. A mount nothing
+ * answers doesn't fail the test.
  *
  * **Example** (Saving through a real Command)
  *
@@ -142,10 +141,9 @@ export interface Play<Model, Msg, Events, Props = never> {
     payload?: unknown
   ): Effect.Effect<void, StepError>
   /**
-   * Settles, sends `result` to the instance of the one live mount in the
-   * tree matching `target`, as its body would, then settles again. The
-   * message goes through the instance's `update`, at any depth, and the log
-   * records it as it would in an app.
+   * Settles, sends `result` to the one live mount in the tree matching
+   * `target`, as its body would, then settles again. The message goes to
+   * the mount's own instance, and the log records it as in an app.
    *
    * A definition matches by name; an issued mount also matches the args. A
    * mount that ends with `Component.noop` takes no result. A mount ends
@@ -166,7 +164,7 @@ export interface Play<Model, Msg, Events, Props = never> {
   /**
    * Asserts, once the tree has settled, that exactly one live mount is
    * `mount`: the same definition, with the args the view last rendered
-   * equal to its args. Optional: a mount nothing names doesn't fail a Play.
+   * equal to its args.
    */
   expectMount(mount: Mount.Any): Effect.Effect<void, StepError>
   /** Asserts on the elements `locator` matches, once the tree has settled. */
