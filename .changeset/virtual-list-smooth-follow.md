@@ -3,4 +3,4 @@
 "@effect/ui-kit": minor
 ---
 
-Add `followEnd: { behavior: "smooth" }` to `VirtualList`, which glides after a growing end, such as a streamed reply, instead of jumping to it.
+`VirtualList` on the web can glide after a growing end, such as a streamed reply, with the opt-in `followEnd: { behavior: "smooth" }`. Following still jumps by default and on native.

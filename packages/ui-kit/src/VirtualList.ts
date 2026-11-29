@@ -95,9 +95,9 @@
  * until it's applied, a newer request replaces it, or the user scrolls.
  * `followEnd` keeps the end in
  * view while the user is there. With `behavior: "smooth"` it glides after
- * the end as it moves, such as a streamed reply. A wheel, a touch, a
- * new `scrollTo` or any other scroll stops the glide where it is. It still jumps to place the list, after a `dataset` change,
- * and with reduced motion. `contentAlignment: "end"` places a list
+ * the end, such as a streamed reply, and a wheel, a touch, a new `scrollTo`
+ * or any other scroll stops it where it is. Placing the list, a `dataset`
+ * change and reduced motion still jump. `contentAlignment: "end"` places a list
  * shorter than its viewport at the bottom, as a chat does. Neither reverses
  * the order of the elements.
  *
@@ -203,7 +203,7 @@ const viewportAttr = "data-virtual-list-viewport"
 const itemAttr = "data-virtual-list-item"
 const spacerAttr = "data-virtual-list-spacer"
 const scrollEndDelay = 100
-// How long a glide to the end takes to cover all but 1/e of the way.
+// Milliseconds for a glide to cover all but 1/e of the way left.
 const glideTime = 100
 const layoutAttributes = ["class", "style", "hidden", "open"]
 const focusableSelector =
@@ -392,7 +392,7 @@ const TrackVirtualListArgs = {
   scrollContainer: Schema.NullOr(VirtualListScrollContainer),
   track: Schema.Boolean,
   absolute: Schema.Boolean,
-  // The first rendered index while `followEnd` glides.
+  // The first rendered index with a smooth `followEnd`, otherwise `null`.
   head: Schema.NullOr(Schema.Number)
 }
 
@@ -439,10 +439,10 @@ const TrackVirtualList = Mount.makeStream(
         let tracked: Tracked = { offset: 0, height: 0, length: 0 }
         let scrolling = false
         let endTimer: ReturnType<typeof setTimeout> | undefined
-        // The frame of a glide to the end, and when it last moved.
+        // The glide's frame request, and the time of its last step.
         let glide = 0
         let glided = 0
-        // The dataset the list last synced, as a new one is placed, not glided to.
+        // A new dataset is placed with a jump, not glided to.
         let epoch = initial.epoch
         let reduced: MediaQueryList | undefined
         const observed = new Set<Element>()
@@ -582,7 +582,7 @@ const TrackVirtualList = Mount.makeStream(
           if (hidden()) return
           const next = metrics()
           const { height, length, offset } = next
-          // A glide is reported as the end it heads to, which is what's rendered.
+          // Mid-glide, report the end, which is the window already rendered.
           const start = glide === 0 ? offset : length - height
           const atStart = start <= Virtualizer.edgeThreshold
           atEnd = glide !== 0 ||
@@ -778,8 +778,8 @@ const TrackVirtualList = Mount.makeStream(
 
         const unpin = (event: Event) => {
           pinned = null
-          // A wheel or a touch is about to scroll: the glide yields, and the
-          // list reports where it stopped.
+          // A wheel or touch scrolls after its event, so stop the glide now
+          // rather than overwrite that scroll.
           if (
             glide !== 0 &&
             (event.type === "wheel" || event.type === "touchmove")
@@ -789,9 +789,9 @@ const TrackVirtualList = Mount.makeStream(
           }
         }
 
-        // A frame of a glide: a share of the way to the end, so it keeps up
-        // as the end moves. Any scroll it didn't make ends it, also one from
-        // an earlier frame callback whose scroll event is still to come.
+        // Each step covers a share of the way left, so it keeps up with a
+        // moving end. A scroll it didn't make ends it, even one whose scroll
+        // event hasn't fired yet, such as from an earlier frame callback.
         const step = (now: number) => {
           glide = 0
           if (moved()) return onScroll()
@@ -806,8 +806,8 @@ const TrackVirtualList = Mount.makeStream(
           glide = window.requestAnimationFrame(step)
         }
 
-        // Keeps the end in view. A glide starts no further back than the
-        // first rendered row, so it never shows the space of unrendered ones.
+        // A glide starts no further back than the first rendered row, so it
+        // never shows the space of unrendered ones.
         const follow = () => {
           if (args.head !== null) {
             reduced ??= window.matchMedia?.("(prefers-reduced-motion: reduce)")
@@ -904,7 +904,8 @@ const TrackVirtualList = Mount.makeStream(
             capture()
             report(request.scrollTo)
           } else {
-            // A scroll mid-glide whose event is still to come ends the glide.
+            // A scroll whose event hasn't fired yet ends the glide, so
+            // following doesn't write over it.
             if (glide !== 0 && moved()) onScroll()
             if (pinned !== null) go(pinned, follow)
             else if (args.threshold !== null && atEnd) follow()
@@ -919,7 +920,7 @@ const TrackVirtualList = Mount.makeStream(
           measure()
         }
 
-        // A request re-applied after the first time follows the end with `end`.
+        // Re-applied requests pass `follow` as `end`, so a pinned end glides.
         const go = (
           { index, offset, scrollTo }: Virtualizer.ScrollRequest,
           end = () => scrollBy(toEnd())
