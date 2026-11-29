@@ -293,11 +293,27 @@ export const makeHost = (
   }
   const manualPopovers = new Set<HTMLElement>()
   const popoverModes = new WeakMap<globalThis.Node, string | null>()
+  // Without both popover methods, a popover is an ordinary element: its
+  // `popover` attribute is dropped and `hidden` follows `popoverOpen`. Each
+  // keeps the view's `hidden`, which comes back when it stops being one.
+  const inPlace = new WeakMap<globalThis.Node, string | null>()
+  const placePopover = (element: HTMLElement, want: unknown) => {
+    if (want === undefined) {
+      const hidden = inPlace.get(element)
+      if (hidden === undefined) return
+      inPlace.delete(element)
+      if (hidden == null) element.removeAttribute("hidden")
+      else element.setAttribute("hidden", hidden)
+      return
+    }
+    if (!inPlace.has(element)) {
+      inPlace.set(element, element.getAttribute("hidden"))
+    }
+    element.removeAttribute("popover")
+    element.toggleAttribute("hidden", want !== true)
+  }
   const applyPopover = (element: HTMLElement, want: unknown, now?: boolean) => {
-    // Without the Popover API, a popover shows in place and `hidden` hides it.
-    if (!element.showPopover || !element.hidePopover) {
-      element.hidden = want !== true
-    } else if (want !== true) {
+    if (want !== true) {
       popoversToShow.delete(element)
       if (matches(element, ":popover-open")) element.hidePopover()
     } else if (!now) popoversToShow.add(element)
@@ -797,6 +813,13 @@ export const makeHost = (
       const normalized = attributeOf(element, name)
       if (normalized === undefined) return
       if (
+        (normalized === "hidden" || normalized === "popover") &&
+        inPlace.has(node)
+      ) {
+        if (normalized === "hidden") inPlace.set(node, value ?? null)
+        return
+      }
+      if (
         value !== undefined &&
         url.blockedAttribute(element.localName, normalized, value)
       ) {
@@ -833,6 +856,10 @@ export const makeHost = (
     },
     setProp(node, name, value) {
       const element = node as any
+      if (
+        name === "popoverOpen" &&
+        (inPlace.has(node) || !element.showPopover || !element.hidePopover)
+      ) return placePopover(element, value)
       const control = controlled.has(name)
       if (control && name !== "popoverOpen" && isCustomTag(element.localName)) {
         let values = plain.get(node)

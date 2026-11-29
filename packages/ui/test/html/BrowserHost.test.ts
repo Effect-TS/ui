@@ -3940,6 +3940,8 @@ describe("BrowserHost", { concurrent: false }, () => {
           )
           yield* tick
           const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
+          // Drawn in place: a browser that knows the attribute would hide it.
+          expect(menu.hasAttribute("popover")).toBe(false)
           expect(menu.hidden).toBe(true)
           root.send(MenuMessage.Set({ open: true }))
           yield* tick
@@ -3947,7 +3949,38 @@ describe("BrowserHost", { concurrent: false }, () => {
           root.send(MenuMessage.Set({ open: false }))
           yield* tick
           expect(menu.hidden).toBe(true)
+          expect(menu.hasAttribute("popover")).toBe(false)
           expect(calls).toEqual([])
+        }).pipe(Effect.scoped)
+    )
+
+    it.effect.each([undefined, ""])(
+      "without the Popover API, an element that stops being a popover keeps the view's `hidden`: %j",
+      (hidden) =>
+        Effect.gen(function*() {
+          const Swap = Html.component({
+            name: "Swap",
+            model: Schema.Boolean,
+            message: Schema.Boolean
+          }).make({
+            init: () => true,
+            update: (_, popover) => popover,
+            view: (h, popover) =>
+              h.div(
+                popover
+                  ? h.div.attr("aria-label", "Menu").popover("manual", false)
+                  : h.div.attr("aria-label", "Menu").attr("hidden", hidden)
+              )
+          })
+          const app = yield* container
+          const root = yield* BrowserHost.mountEffect(Swap, {}, app)
+          yield* tick
+          const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
+          expect(menu.hidden).toBe(true)
+          root.send(false)
+          yield* tick
+          expect(app.querySelector("[aria-label=Menu]")).toBe(menu)
+          expect(menu.getAttribute("hidden")).toBe(hidden ?? null)
         }).pipe(Effect.scoped)
     )
 

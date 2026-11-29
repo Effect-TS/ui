@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-Show and hide popovers through `hidden` in browsers without the Popover API, instead of throwing.
+In browsers without the Popover API, draw popovers in place and hide them with `hidden` while closed, instead of throwing.

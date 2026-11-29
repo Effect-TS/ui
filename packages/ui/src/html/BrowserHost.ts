@@ -37,6 +37,10 @@
  * changes, and the browser's changes are left for the Model to follow.
  * Every `toggle` is sent, including a coalesced one whose states are equal,
  * since it may be the only report of a change.
+ * Without `showPopover()` or `hidePopover()`, a popover is drawn in place:
+ * the host drops its `popover` attribute and sets `hidden` while
+ * `popoverOpen` is false, so the Model alone controls it, with no top layer
+ * or light dismiss.
  *
  * Showing a modal dialog or a popover doesn't scroll the page. A browser
  * focuses something inside a `<dialog>` as it shows it and scrolls to it,

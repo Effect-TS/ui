@@ -1100,6 +1100,10 @@ export class VoidElement<
    * the first commit once the page is live. A popover removed while showing
    * closes without a `toggle`.
    *
+   * In a browser without the Popover API, the element is drawn in place
+   * instead, `hidden` while `open` is false, with no top layer or light
+   * dismiss.
+   *
    * @since 0.1.0
    */
   popover(mode: PopoverMode, open: boolean): this {
