@@ -904,6 +904,8 @@ const TrackVirtualList = Mount.makeStream(
             capture()
             report(request.scrollTo)
           } else {
+            // A scroll mid-glide whose event is still to come ends the glide.
+            if (glide !== 0 && moved()) onScroll()
             if (pinned !== null) go(pinned, follow)
             else if (args.threshold !== null && atEnd) follow()
             else {

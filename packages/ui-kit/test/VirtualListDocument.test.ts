@@ -531,13 +531,15 @@ describe("VirtualList in a document", { concurrent: false }, () => {
         { followEnd, count: 1008 },
         { followEnd, count: 1010 },
         { followEnd, count: 1012 },
+        { followEnd, count: 1014 },
+        { followEnd, count: 1016 },
         {
           followEnd,
-          count: 1012,
+          count: 1016,
           scrollTo: { target: VirtualListScrollTarget.Offset({ offset: 4000 }) }
         },
-        { followEnd, count: 1014 },
-        { count: 1014 }
+        { followEnd, count: 1018 },
+        { count: 1018 }
       ])
       const { settle } = yield* frames
       scrollTo(end(1000))
@@ -556,8 +558,20 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* settle
       assert.strictEqual(scrollTop(), 4000)
 
-      // A wheel stops the glide where it is, and the next growth doesn't follow.
+      // A scroll mid-glide that a layout sync sees before its scroll event.
       scrollTo(end(1006))
+      yield* tick
+      yield* next
+      document.querySelector(".list")!.append(document.createComment(""))
+      viewport().scrollTo({ top: 4000 })
+      yield* tick
+      assert.strictEqual(scrollTop(), 4000)
+      yield* next
+      yield* settle
+      assert.strictEqual(scrollTop(), 4000)
+
+      // A wheel stops the glide where it is, and the next growth doesn't follow.
+      scrollTo(end(1010))
       yield* tick
       yield* next
       const wheeled = scrollTop()
@@ -567,19 +581,19 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), wheeled)
 
       // Back at the end it follows again, until a request or the props take over.
-      scrollTo(end(1010))
+      scrollTo(end(1014))
       yield* tick
       yield* next
       yield* next
       yield* settle
       assert.strictEqual(scrollTop(), 4000)
-      scrollTo(end(1012))
+      scrollTo(end(1016))
       yield* tick
       yield* next
       const unfollowed = scrollTop()
       yield* next
       yield* settle
-      assert.isBelow(unfollowed, end(1014))
+      assert.isBelow(unfollowed, end(1018))
       assert.strictEqual(scrollTop(), unfollowed)
     }))
 
