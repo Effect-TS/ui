@@ -425,6 +425,39 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(root.model()).toBe(false)
       }).pipe(Effect.scoped))
 
+    it.effect("a details the browser toggled is reset when the Model stops controlling it", () =>
+      Effect.gen(function*() {
+        const Fold = Html.component({
+          name: "Fold",
+          model: Schema.Boolean,
+          message: UiSchema.TaggedEnum({ Released: {} })
+        }).make({
+          init: () => true,
+          update: { Released: () => false },
+          view: (h, controlled) =>
+            h.div.children(
+              (controlled ? h.details.open(false) : h.details).children(
+                h.summary("More"),
+                "Details"
+              ),
+              h.button.on("click", () => ({ _tag: "Released" as const }))
+                .children("Release")
+            )
+        })
+        const app = yield* container
+        yield* BrowserHost.mountEffect(Fold, {}, app)
+        const details = app.querySelector("details")!
+        document.addEventListener(
+          "toggle",
+          (event) => event.stopPropagation(),
+          { capture: true, once: true }
+        )
+        details.open = true
+        HtmlLocator.click(app.querySelector("button")!)
+        yield* tick
+        expect(details.open).toBe(false)
+      }).pipe(Effect.scoped))
+
     it.effect("a form reset is put back to what the Model says", () =>
       Effect.gen(function*() {
         const Resettable = Html.component({

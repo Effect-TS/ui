@@ -639,7 +639,9 @@ export const makeHost = (
         name === "pointercancel")
     ) endMove(name, event as PointerEvent)
     const target = path[0] ?? event.target as Node
-    if (name === "toggle") opens.set(target, (target as any).open)
+    if (name === "toggle" && opens.has(target)) {
+      opens.set(target, (target as any).open)
+    }
     const entry = name === "toggle" ? reported.get(target) : undefined
     if (entry !== undefined) {
       entry.state ??= (event as ToggleEvent).oldState
@@ -851,6 +853,8 @@ export const makeHost = (
         const popover = name === "popoverOpen"
         if (value === undefined && !dialog && !popover) {
           values?.delete(name)
+          // Letting go of `open` resets it, even past a queued `toggle`.
+          opens.delete(node)
           value = name === "value" ? "" : false
         } else {
           if (values === undefined) {
