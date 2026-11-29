@@ -430,48 +430,43 @@ const navigate = <V extends string>(
   )
 }
 
-const TrackPanel = Mount.makeStream(
-  "TrackPanel",
-  {
-    args: {
-      value: Schema.String,
-      status: Schema.Literals(["starting", "ending"])
-    }
-  },
-  (node: unknown, initial, changes) =>
-    Stream.callback<TabsMessage>((queue) =>
-      Effect.gen(function*() {
-        if (!isHTMLElement(node)) return
+const PanelArgs = { args: { value: Schema.String } }
+
+// Waits for the first frame, which shows the starting style.
+const EnterPanel = Mount.make(
+  "EnterPanel",
+  PanelArgs,
+  (node: unknown, { value }) =>
+    isHTMLElement(node)
+      ? Effect.callback<TabsMessage>((resume) => {
         const frame = frameOf(node.ownerDocument.defaultView)
-        const send = (message: TabsMessage) => Queue.offerUnsafe(queue, message)
-        let generation = 0
-        const follow = ({ status, value }: typeof initial) => {
-          const mine = ++generation
-          const live = () => mine === generation && node.isConnected
-          if (status === "starting") {
-            frame(() =>
-              frame(() =>
-                live() && send(TabsMessage.RenderedFirstFrame({ value }))
-              )
-            )
-          } else {
-            frame(() =>
-              whenFinished(() => [node], frame, live, () =>
-                send(TabsMessage.FinishedTransition({ value })))
-            )
-          }
-        }
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            generation++
-          })
+        frame(() =>
+          frame(() =>
+            resume(Effect.succeed(TabsMessage.RenderedFirstFrame({ value })))
+          )
         )
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() =>
-            follow(next)
-          )).pipe(Effect.forkScoped)
       })
-    )
+      : Effect.never
+)
+
+// Starts before the commit, so a panel with no exit animation leaves in the
+// same flush as the next panel enters. Its own name restarts the mount when an
+// entering panel starts leaving.
+const LeavePanel = Mount.make(
+  "LeavePanel",
+  { ...PanelArgs, beforeCommit: true },
+  (node: unknown, { value }) =>
+    isHTMLElement(node)
+      ? Effect.callback<TabsMessage>((resume) =>
+        whenFinished(
+          () => [node],
+          frameOf(node.ownerDocument.defaultView),
+          () => node.isConnected,
+          () =>
+            resume(Effect.succeed(TabsMessage.FinishedTransition({ value })))
+        )
+      )
+      : Effect.never
 )
 
 const tabOf = (event: Event, list: unknown): HTMLElement | null => {
@@ -1033,7 +1028,9 @@ export const makeTabs = <V extends string>(
         })
         return status === null
           ? decorated
-          : decorated.onMount(TrackPanel({ value, status }))
+          : decorated.onMount(
+            (status === "starting" ? EnterPanel : LeavePanel)({ value })
+          )
       }))
 
       const indicatorPart = p.part((b) =>
