@@ -39,10 +39,10 @@
  * accessible bounds are the popup's.
  * With `topLayer: false` it stays in place instead, as **In place** below
  * describes.
- * The kit resets its box inline to one at the viewport's corner, with
- * nothing visible of its own, that fits what is laid out in it: an unstyled
- * popup shows there, as wide as its content. Style the backdrop, viewport and
- * popup as fixed-position layers, which leave the portal empty:
+ * The kit resets its box inline to a strip along the viewport's top edge,
+ * with no height and nothing visible of its own, so it takes no presses: an
+ * unstyled popup shows there, as wide as the viewport. Style the backdrop,
+ * viewport and popup as fixed-position layers:
  * `.viewport { position: fixed; inset: 0; display: grid; place-items: center }`.
  * With `modal: true`, the kit draws a transparent layer over the whole
  * viewport as the portal's first child, before the consumer's children and
@@ -293,11 +293,11 @@ import {
   nextLayerOrder
 } from "./internal/modal.ts"
 import {
+  dialogBox,
   dialogPortal,
   inKept,
   inPlaceBox,
   layered,
-  portalBox,
   raiseAboveShown
 } from "./internal/topLayer.ts"
 import {
@@ -1357,7 +1357,7 @@ export const Dialog = Html.component({
         topLayer,
         shown
       )
-        .forward(ownStyle(topLayer ? portalBox : inPlaceBox))
+        .forward(ownStyle(topLayer ? dialogBox : inPlaceBox))
         .children(modal === true && (open ? blocker.open : blocker.closed))
       if (!shown) return dialog
       return dialog.onMount(

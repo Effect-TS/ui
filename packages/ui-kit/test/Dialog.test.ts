@@ -172,7 +172,7 @@ describe("Dialog", () => {
       )
       assert.match(
         dialog.attrs?.style ?? "",
-        /^z-index:2;position:fixed;inset:0 auto auto 0;width:auto;height:auto;/
+        /^z-index:2;position:fixed;inset:0;width:auto;height:0;/
       )
       const [layer] = (dialog as View.Element<unknown>)
         .children as ReadonlyArray<View.Element<unknown>>

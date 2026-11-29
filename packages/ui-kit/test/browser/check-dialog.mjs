@@ -15,6 +15,21 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     visible
   )
 
+  // An exiting dialog is inert, so its portal leaves the page pressable.
+  await page.goto(url + "dialog.html?holdExit")
+  await page.locator("[data-dialog-portal] input").waitFor()
+  await page.keyboard.press("Escape")
+  await page.waitForTimeout(100)
+  const hit = await page.evaluate(() => {
+    const input = document.querySelector("[data-dialog-portal] input")
+    const { x, y } = input.getBoundingClientRect()
+    return document.elementFromPoint(x + 1, y + 1).closest(
+      "[data-dialog-portal]"
+    )
+      === null
+  })
+  expect(hit, "A press passes through an exiting dialog to the page", hit)
+
   await page.goto(url + "dialog.html?shadow")
   await page.locator("[data-dialog-portal] input").waitFor()
   await page.mouse.click(400, 300)
