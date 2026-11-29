@@ -454,7 +454,7 @@ const makeInternal = (options: Options, auto: boolean): Layer.Layer<never> =>
           "style",
           "position:fixed;inset:auto;" + corners[position] +
             ";z-index:2147483000;border:0;margin:0;padding:0;width:0;height:0;overflow:hidden;" +
-            "background:transparent;color-scheme:light dark;max-width:none;max-height:none;" +
+            "background:transparent;color-scheme:light dark;min-width:0;min-height:0;max-width:none;max-height:none;" +
             "box-shadow:0 8px 28px light-dark(rgb(0 0 0 / .14), rgb(0 0 0 / .5))"
         )
         frame.srcdoc =
