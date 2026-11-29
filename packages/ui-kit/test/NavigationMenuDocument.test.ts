@@ -332,6 +332,40 @@ describe("NavigationMenu panels in a document", { concurrent: false }, () => {
       assert.deepStrictEqual(log(), [])
     }))
 
+  it.effect("tapping another trigger switches to its panel", () =>
+    Effect.gen(function*() {
+      const { log } = yield* mountPage()
+      click(byId("products"))
+      yield* tick
+      yield* tick
+      // A tap sends paired pointer events, then compatibility mouse events
+      // that move the mouse from the last tapped trigger to this one.
+      const solutions = byId("solutions")
+      const touch = (type: string) =>
+        solutions.dispatchEvent(
+          new PointerEvent(type, { pointerType: "touch" })
+        )
+      touch("pointerenter")
+      press(solutions, "touch")
+      touch("pointerleave")
+      mouse(byId("products"), "mouseleave")
+      mouse(solutions, "mouseenter")
+      solutions.dispatchEvent(
+        new PointerEvent("click", {
+          bubbles: true,
+          composed: true,
+          detail: 1,
+          pointerType: "touch"
+        })
+      )
+      yield* tick
+      yield* tick
+      assert.deepStrictEqual(log().slice(1), [
+        "RequestedOpen solutions trigger-press"
+      ])
+      assert.deepStrictEqual(expanded(), ["false", "true"])
+    }))
+
   it.effect("a link with closeOnClick closes the panel without returning focus to the trigger, and focus leaving the menu closes it", () =>
     Effect.gen(function*() {
       const { log } = yield* mountPage()

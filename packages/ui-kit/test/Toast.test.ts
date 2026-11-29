@@ -338,6 +338,24 @@ describe("ToastProvider", { concurrent: false }, () => {
       yield* tick
       assert.isNull(byId("t4"))
     }))
+
+  it.effect("a tap on the stack doesn't pause the timers", () =>
+    Effect.gen(function*() {
+      const { byId, region } = yield* mountPage(200)
+      byId("post")!.click()
+      byId("complete")!.click()
+      yield* tick
+      // A tap's pointer events pair up, but its compatibility mouseenter has
+      // no mouseleave until the next tap lands elsewhere.
+      for (const type of ["pointerenter", "pointerleave"]) {
+        region.dispatchEvent(new PointerEvent(type, { pointerType: "touch" }))
+      }
+      region.dispatchEvent(new MouseEvent("mouseenter"))
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNull(byId("t1"))
+    }))
 })
 
 const AboveMessage = UiSchema.TaggedEnum({
