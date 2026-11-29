@@ -147,8 +147,10 @@ export const defaultPort = 4774
 export const serverUrl = (port: number = defaultPort): string =>
   "http://127.0.0.1:" + port
 
+// Avoids `URL`, which bare JavaScriptCore lacks. `path` replaces the server's
+// path, query and hash.
 export const socketUrl = (server: string, path: string) => {
-  const url = new URL(path, server)
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-  return url.href
+  const match = /^(?:http|ws)(s?):\/\/([^/?#]+)/i.exec(server)
+  if (match === null) throw new TypeError("Invalid DevTools server: " + server)
+  return "ws" + match[1] + "://" + match[2] + path
 }
