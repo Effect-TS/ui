@@ -812,21 +812,30 @@ describe("BrowserRouter", { concurrent: false }, () => {
   for (const shadow of [undefined, "closed"] as const) {
     it.effect(`takes focus off the link that started a navigation, unless the page moved it (shadow root: ${shadow})`, () =>
       Effect.gen(function*() {
-        const { app } = yield* start("/", undefined, shadow)
+        const { app, router } = yield* start("/", undefined, shadow)
+        const root = app.getRootNode() as Document
+        const home = link(app, "Home") as HTMLElement
+        // A click on the current page starts no navigation, so a later one leaves focus alone.
+        home.focus()
+        clickReporting(home)
+        yield* tick
+        yield* router.navigate("/people/2")
+        yield* tick
+        expect(root.activeElement).toBe(home)
+
         const person = link(app, "Person 1") as HTMLElement
         person.focus()
         clickReporting(person)
         yield* tick
         expect(document.activeElement).toBe(document.body)
 
-        const home = link(app, "Home") as HTMLElement
         home.focus()
         clickReporting(home)
         // As the new page would while it renders.
         const field = app.querySelector("input")!
         field.focus()
         yield* tick
-        expect((app.getRootNode() as Document).activeElement).toBe(field)
+        expect(root.activeElement).toBe(field)
       }).pipe(Effect.scoped))
   }
 

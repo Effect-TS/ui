@@ -304,17 +304,16 @@ const make = (
       }
       focusOn(element)
     }
-    /** The link of the last followed click, until a navigation settles. */
-    let followed: Element | undefined
-    const resetFocus = () => {
+    /** The followed link and the navigation its click started, until a navigation settles. */
+    let followed: { readonly link: Element; readonly seq: number } | undefined
+    const resetFocus = (link: Element | undefined) => {
       const body = document.body
-      // Focus is deliberate anywhere but on the link whose click left it there. The link's own root
-      // is asked, as the document only sees the host of a shadow root.
+      // Focus is deliberate anywhere but on the link whose click started this navigation. The link's
+      // own root is asked, as the document only sees the host of a shadow root.
       if (
         document.activeElement !== null && document.activeElement !== body &&
-        (followed === undefined ||
-          (followed.getRootNode() as Document | ShadowRoot).activeElement !==
-            followed)
+        (link === undefined ||
+          (link.getRootNode() as Document | ShadowRoot).activeElement !== link)
       ) return
       const tabindex = body.getAttribute("tabindex")
       body.setAttribute("tabindex", "-1")
@@ -356,7 +355,11 @@ const make = (
       if (focus) {
         if (autofocus !== null) focusOn(autofocus)
         else if (hashTarget !== null) focusTarget(hashTarget)
-        else resetFocus()
+        else {
+          resetFocus(
+            followed?.seq === settled.location.seq ? followed.link : undefined
+          )
+        }
       }
       followed = undefined
       if (region !== undefined) {
@@ -490,8 +493,13 @@ const make = (
     const follow = (event: Event, href: string | undefined, link?: Element) => {
       if (href === undefined || Option.isNone(routes.parse(href))) return
       event.preventDefault()
-      followed = link
+      const seq = router.location().seq
       Effect.runSync(router.navigate(href))
+      // A click that stays on the page or is blocked starts no navigation to settle.
+      const next = router.location().seq
+      followed = link !== undefined && next !== seq
+        ? { link, seq: next }
+        : undefined
     }
     /** The nearest anchor with an `href` on the event's path. */
     const anchorOf = (event: Event): Element | undefined =>
