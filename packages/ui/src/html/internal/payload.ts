@@ -99,19 +99,20 @@ const selectionOf = (target: EventTarget | null) => {
 
 /**
  * The clipboard's plain text and files, copied during dispatch, since the
- * clipboard empties after it. A browser may refuse the read, which counts as
- * neither.
+ * clipboard empties after it. A browser may refuse a read, which counts as
+ * none, keeping what was read before it.
  */
 const pastePayload = (event: Event): Html.PastePayload => {
-  const clipboard = (event as ClipboardEvent).clipboardData
+  let text = ""
+  let files = noFiles
   try {
-    return {
-      text: clipboard?.getData("text/plain") ?? "",
-      files: clipboard?.files ? Array.from(clipboard.files) : noFiles
-    }
+    const clipboard = (event as ClipboardEvent).clipboardData
+    text = clipboard?.getData("text/plain") ?? ""
+    if (clipboard?.files) files = Array.from(clipboard.files)
   } catch {
-    return { text: "", files: noFiles }
+    // Keep what was read.
   }
+  return { text, files }
 }
 
 /**

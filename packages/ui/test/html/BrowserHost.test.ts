@@ -4279,7 +4279,11 @@ describe("BrowserHost", { concurrent: false }, () => {
           new Event("paste", { bubbles: true, cancelable: true }),
           {
             clipboardData: {
-              getData: (type: string) => (type === "text/plain" ? "12 34" : "")
+              getData: (type: string) => (type === "text/plain" ? "12 34" : ""),
+              // A failed read of the files keeps the text.
+              get files(): never {
+                throw new Error("denied")
+              }
             }
           }
         )
