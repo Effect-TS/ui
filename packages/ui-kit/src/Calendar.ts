@@ -626,7 +626,7 @@ export const Calendar = Html.component({
     const cellPart = p.part("td", (b, date: DateTime.Utc) =>
       b.attrs({
         role: "gridcell",
-        "aria-selected": String(isSelected(date))
+        "aria-selected": `${isSelected(date)}`
       }))
 
     const dayPart = p.part(

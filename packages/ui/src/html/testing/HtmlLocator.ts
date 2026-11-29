@@ -45,6 +45,7 @@
  * @since 0.1.0
  */
 import * as Locator from "../../testing/Locator.ts"
+import type { AriaRole } from "../Html.ts"
 
 // ---------------------------------------------------------------------------
 // trees
@@ -669,15 +670,15 @@ const select = <N>(
 export const queryAllByRole: {
   (
     root: globalThis.Node,
-    role: string,
+    role: AriaRole,
     options?: RoleOptions
   ): ReadonlyArray<HTMLElement>
   (
     root: Locator.Node,
-    role: string,
+    role: AriaRole,
     options?: RoleOptions
   ): ReadonlyArray<Locator.Node>
-} = (root: any, role: string, options?: RoleOptions): ReadonlyArray<any> =>
+} = (root: any, role: AriaRole, options?: RoleOptions): ReadonlyArray<any> =>
   select(buildIndex(root), role, options)
 
 /**
@@ -689,9 +690,9 @@ export const queryAllByRole: {
  * @since 0.1.0
  */
 export const getByRole: {
-  (root: globalThis.Node, role: string, options?: RoleOptions): HTMLElement
-  (root: Locator.Node, role: string, options?: RoleOptions): Locator.Node
-} = (root: any, role: string, options?: RoleOptions): any => {
+  (root: globalThis.Node, role: AriaRole, options?: RoleOptions): HTMLElement
+  (root: Locator.Node, role: AriaRole, options?: RoleOptions): Locator.Node
+} = (root: any, role: AriaRole, options?: RoleOptions): any => {
   const index = buildIndex(root)
   const found = select(index, role, options)
   if (found.length === 1) return found[0]
@@ -760,7 +761,10 @@ export const nameOf: {
  * @category locators
  * @since 0.1.0
  */
-export const role = (role: string, options?: RoleOptions): Locator.Locator => ({
+export const role = (
+  role: AriaRole,
+  options?: RoleOptions
+): Locator.Locator => ({
   description: describeOptions(role, options),
   all: (root) => select(buildIndex(root), role, options)
 })

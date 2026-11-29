@@ -3477,7 +3477,9 @@ export const Menu = Html.component({
       )
       const attrs = b.attrs({
         id: itemId(value),
-        role: checks ? "menuitem" + kind : "menuitem",
+        role: kind === "checkbox" || kind === "radio"
+          ? `menuitem${kind}`
+          : "menuitem",
         "aria-disabled": off ? "true" : undefined,
         tabindex: open && !filtering && (active || submenuOpen) ? "0" : "-1",
         "data-highlighted": flag(active),

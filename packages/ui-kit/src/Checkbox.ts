@@ -416,7 +416,7 @@ export const Checkbox = Html.component({
               role: "checkbox",
               "aria-checked": resolved.indeterminate
                 ? "mixed"
-                : String(resolved.checked),
+                : `${resolved.checked}`,
               "aria-readonly": resolved.readOnly ? "true" : undefined,
               "aria-required": resolved.required ? "true" : undefined,
               // Never set: the native `disabled` reports it. Removed, so the

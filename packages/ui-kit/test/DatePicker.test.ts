@@ -27,10 +27,12 @@ const standIn = {
           type: "submit",
           "aria-expanded": "x",
           "data-popup-open": "x"
-        })
+        } as Record<string, string>)
       ),
       datePicker.positioner(h.div.class("positioner")).children(
-        datePicker.popup(h.div.attrs({ class: "popup", role: "x" })).children(
+        datePicker.popup(
+          h.div.attrs({ class: "popup", role: "x" } as Record<string, string>)
+        ).children(
           datePicker.months[0].grid(h.table.class("grid")).children(
             h.tbody(
               ...datePicker.months[0].weeks.map((week) =>

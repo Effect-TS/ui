@@ -632,7 +632,7 @@ export const makeRadioGroup = <V extends string>(
           .attrs({
             type: "button",
             role: "radio",
-            "aria-checked": String(state.checked),
+            "aria-checked": `${state.checked}`,
             "aria-disabled": undefined,
             "aria-invalid": undefined,
             tabindex: value === tabStop ? "0" : "-1"

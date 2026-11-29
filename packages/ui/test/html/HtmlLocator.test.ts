@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { Html } from "@effect/ui/html"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator, Scene, TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
@@ -237,7 +238,7 @@ describe("HtmlLocator", () => {
           "Hidden"
         )
       )
-      const names = (role: string) =>
+      const names = (role: Html.AriaRole) =>
         HtmlLocator.queryAllByRole(tree, role).map((node) =>
           HtmlLocator.nameOf(tree, node)
         )

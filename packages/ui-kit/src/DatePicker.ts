@@ -506,7 +506,7 @@ export const DatePicker = Html.component({
         .attrs({
           type: "button",
           "aria-haspopup": "dialog",
-          "aria-expanded": String(open),
+          "aria-expanded": `${open}`,
           "aria-controls": open ? popupId : undefined,
           "aria-disabled": undefined,
           "data-popup-open": flag(open),

@@ -71,9 +71,10 @@ const Stay = Html.component({
                         ? DateTime.getPartUtc(date, "day")
                         : 0
                       return month.cell({
-                        element: h.td.attr("aria-selected", "mixed").class(
-                          "cell-" + day
-                        ),
+                        element: h.td.attr("aria-selected" as string, "mixed")
+                          .class(
+                            "cell-" + day
+                          ),
                         date
                       }).children(
                         month.day({

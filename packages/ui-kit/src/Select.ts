@@ -1685,7 +1685,7 @@ export const makeSelect = <V extends string>(
             type: "button",
             role: "combobox",
             "aria-haspopup": "listbox",
-            "aria-expanded": String(open),
+            "aria-expanded": `${open}`,
             "aria-readonly": readOnly ? "true" : undefined,
             "aria-required": required ? "true" : undefined,
             "aria-disabled": undefined,
@@ -1899,7 +1899,7 @@ export const makeSelect = <V extends string>(
           .attrs({
             id: itemId(value),
             role: "option",
-            "aria-selected": String(selected),
+            "aria-selected": `${selected}`,
             "aria-disabled": off ? "true" : undefined,
             tabindex: open && active ? "0" : "-1",
             "data-selected": flag(selected),

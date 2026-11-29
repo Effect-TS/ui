@@ -79,7 +79,7 @@ const NormalRow = Html.component({
     h.li.class("row").attr("data-done", h.props.row.done ? "" : undefined)
       .children(
         h.button.attrs({
-          "aria-expanded": String(open),
+          "aria-expanded": `${open}`,
           "aria-controls": h.id("panel")
         }).on("click", flip)
           .children(h.props.row.label),
@@ -112,7 +112,7 @@ const Disclosure = Html.component({
       "button",
       (b) =>
         b.attrs({
-          "aria-expanded": String(open),
+          "aria-expanded": `${open}`,
           "aria-controls": p.id("panel")
         }).on("click", flip)
     ),

@@ -402,7 +402,7 @@ const PickButton = (h: H, model: OverlayModel) => {
   if (h.props.feed.pick === undefined) return null
   const paused = pageAt(model) !== null
   return h.button.class("pick", model.picking && "on")
-    .attr("aria-pressed", String(model.picking))
+    .attr("aria-pressed", `${model.picking}`)
     .attr("aria-label", "Pick an element on the page")
     .attr(
       "title",
@@ -530,7 +530,7 @@ const CornerPicker = (h: H, model: OverlayModel) =>
   ).children(
     h.button.class("corner", model.pickingCorner && "on")
       .attr("aria-label", "Move inspector to another corner")
-      .attr("aria-expanded", String(model.pickingCorner))
+      .attr("aria-expanded", `${model.pickingCorner}`)
       .attr("title", "Move inspector to another corner")
       .on("click", OverlayMessage.ClickedCornerPicker())
       .children(
@@ -549,7 +549,7 @@ const CornerPicker = (h: H, model: OverlayModel) =>
           corners.map(([corner, label]) =>
             h.button.key(corner)
               .class("corner-option", model.position === corner && "on")
-              .attr("aria-pressed", String(model.position === corner))
+              .attr("aria-pressed", `${model.position === corner}`)
               .on("click", OverlayMessage.ChosePosition({ position: corner }))
               .children(label)
           )
@@ -585,7 +585,7 @@ const Header = (
     PickButton(h, model),
     h.button.class("follow", following && "on").attr(
       "aria-pressed",
-      String(following)
+      `${following}`
     )
       .on("click", OverlayMessage.ClickedFollowLatest()).children(
         h.span.class("dot").attr("aria-hidden", "true"),
@@ -738,14 +738,14 @@ const InstanceItem = (
   return [
     !tree ? null : summary.below.instances === 0
       ? h.span.class("chev").attr("aria-hidden", "true")
-      : h.button.class("chev").attr("aria-expanded", String(row.expanded))
+      : h.button.class("chev").attr("aria-expanded", `${row.expanded}`)
         .attr("aria-label", "Instances under " + name)
         .on(
           "click",
           OverlayMessage.ToggledBranch({ instance: summary.instance })
         ),
     h.button.class("irow", owner === summary.instance && "owner")
-      .attr("aria-pressed", String(scoped))
+      .attr("aria-pressed", `${scoped}`)
       .attr("aria-current", owner === summary.instance ? "true" : undefined)
       .attr("data-instance", name)
       .attr("title", "Show only " + name + " and the instances under it")
@@ -915,7 +915,7 @@ const Filters = (h: H, model: OverlayModel) =>
       h.button.key(filter).class("filter", model.filter === filter && "on")
         .attr(
           "aria-pressed",
-          String(model.filter === filter)
+          `${model.filter === filter}`
         )
         .on("click", OverlayMessage.ClickedFilter({ filter })).children(label)
     )
@@ -954,7 +954,7 @@ const FieldButtons = (
       return h.button.key(field.name).class("field", "code", on && "on")
         .attr("aria-label", text)
         .attr("title", text)
-        .attr("aria-pressed", String(on))
+        .attr("aria-pressed", `${on}`)
         .on("click", OverlayMessage.ClickedField({ field }))
         .children(named ? text : String(field.value))
     })
@@ -1465,7 +1465,7 @@ const treeRow = (h: H, row: Read.Row) => {
         ? h.span.class("k").children(key)
         : h.button.class("k", "toggle").attr(
           "aria-expanded",
-          String(branch.expanded)
+          `${branch.expanded}`
         ).attr(
           "aria-label",
           label === undefined ? key : key + ", " + label
@@ -1898,7 +1898,7 @@ const Crumbs = (
             index === chain.length - 1 && "here"
           ).attr(
             "aria-pressed",
-            String(scope === instance)
+            `${scope === instance}`
           )
             .attr(
               "title",
@@ -1946,7 +1946,7 @@ const Inspected = (
         ),
         h.button.class("show", shown && "on").attr(
           "aria-pressed",
-          String(shown)
+          `${shown}`
         ).disabled(!paintable)
           .attr(
             "title",

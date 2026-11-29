@@ -26,7 +26,7 @@ const partsFor = (value: string | null) =>
 describe("NavigationMenu", () => {
   it("the trigger keeps the consumer's attributes, but its own win, present or absent", () => {
     const consumer = h.button.class("trigger").attr("aria-label", "Products")
-      .attr("type", "submit").attr("aria-expanded", "mixed")
+      .attr("type", "submit").attr("aria-expanded" as string, "mixed")
       .attr("aria-controls", "elsewhere").attr("aria-disabled", "true")
       .attr("data-popup-open", "").attr("data-disabled", "")
       .attr("data-navigation-menu-trigger", "x")

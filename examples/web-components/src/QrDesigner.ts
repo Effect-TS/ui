@@ -37,7 +37,7 @@ const targetButton = (
   label: string
 ) =>
   h.button
-    .attr("aria-pressed", String(editing === target))
+    .attr("aria-pressed", `${editing === target}`)
     .class(
       editing === target
         ? "flex-1 bg-black text-white px-3 py-2"

@@ -265,7 +265,7 @@ export const Switch = <Msg, A extends View.Content<Msg, any>>(
             // Inside a form a button submits by default.
             type: "button",
             role: "switch",
-            "aria-checked": String(props.checked),
+            "aria-checked": `${props.checked}`,
             "aria-readonly": props.readOnly === true ? "true" : undefined,
             "aria-required": props.required === true ? "true" : undefined,
             // Never set: the native `disabled` reports it.

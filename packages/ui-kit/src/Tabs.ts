@@ -977,7 +977,7 @@ export const makeTabs = <V extends string>(
           .attrs({
             role: "tab",
             id: tabId(value),
-            "aria-selected": String(active),
+            "aria-selected": `${active}`,
             "aria-disabled": disabled ? "true" : undefined,
             tabindex: value === stop ? "0" : "-1",
             disabled: undefined,

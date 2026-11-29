@@ -82,7 +82,7 @@ export const SearchPageNoDeps = Html.component({
 
     const resultsView = (results: NoteResults, waiting: boolean) =>
       h.div(
-        h.ul.attr("aria-busy", String(waiting)).children(
+        h.ul.attr("aria-busy", `${waiting}`).children(
           results.notes.map((note) =>
             h.li.key(note.id).children(
               h.a.attr("href", noteUrl(note.id)).children(note.title)

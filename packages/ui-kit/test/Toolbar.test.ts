@@ -367,7 +367,7 @@ describe("Toolbar", () => {
       "data-orientation": "x",
       "data-disabled": "x",
       "data-focusable": "x"
-    }
+    } as const
     const button = h.button.class("tool").attrs({
       ...owned,
       title: "Bold",
@@ -429,7 +429,7 @@ describe("Toolbar", () => {
       "aria-orientation": "x",
       "data-orientation": "x",
       "data-disabled": "x"
-    })
+    } as Record<string, string>)
     assert.deepStrictEqual(View.build(parts().root(div), []).attrs, {
       class: "own",
       role: "toolbar",
@@ -452,7 +452,7 @@ describe("Toolbar", () => {
             role: "none",
             "aria-orientation": "x",
             "data-orientation": "x"
-          })
+          } as Record<string, string>)
         ),
         []
       ).attrs,
