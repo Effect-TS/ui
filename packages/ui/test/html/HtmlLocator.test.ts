@@ -55,6 +55,15 @@ describe("HtmlLocator", () => {
       ])
     })
 
+    it("inherited attributes don't count, as in Locator.attr", () => {
+      const link: Locator.Node = {
+        tag: "a",
+        attrs: Object.create({ href: "/" }),
+        children: [text("Home")]
+      }
+      expect(HtmlLocator.queryAllByRole(link, "link")).toEqual([])
+    })
+
     it("header and footer are landmarks outside sectioning elements only", () => {
       const tree = el(
         "div",
@@ -382,6 +391,16 @@ describe("HtmlLocator", () => {
       ).toBeDefined()
       expect(HtmlLocator.getByRole(tree, "heading", { name: /two$/ }))
         .toBeDefined()
+    })
+
+    it("a g or y RegExp name matches the same on every query", () => {
+      const tree = el("div", {}, el("button", {}, text("Save")))
+      for (const name of [/Save/g, /Save/y]) {
+        const save = HtmlLocator.role("button", { name })
+        expect(Locator.all(tree, Locator.and(save, save))).toHaveLength(1)
+        expect(Locator.all(tree, Locator.not(save))).toHaveLength(1)
+        expect(Locator.all(tree, Locator.not(save))).toHaveLength(1)
+      }
     })
 
     it("a label that both wraps and names a control counts once", () => {

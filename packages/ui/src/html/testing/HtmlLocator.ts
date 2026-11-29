@@ -44,6 +44,7 @@
  * @stability experimental
  * @since 0.1.0
  */
+import { matcher, own } from "../../internal/attrs.ts"
 import * as Locator from "../../testing/Locator.ts"
 import type { AriaRole } from "../Html.ts"
 
@@ -88,7 +89,7 @@ const domReader: Reader<globalThis.Node> = {
 const structuralReader: Reader<Locator.Node> = {
   isElement: (node) => node.tag !== undefined,
   tag: (node) => node.tag!,
-  attr: (node, name) => node.attrs?.[name],
+  attr: (node, name) => own(node.attrs, name),
   prop: (node, name) => node.props?.[name],
   flag: (node, name) => {
     const prop = node.props?.[name]
@@ -634,6 +635,10 @@ const select = <N>(
   options: RoleOptions | undefined
 ): Array<N> => {
   const out: Array<N> = []
+  const name = options?.name
+  const nameMatches = name === undefined
+    ? undefined
+    : matcher(typeof name === "string" ? normalize(name) : name)
   for (const entry of index.entries) {
     if (entry.role !== role) continue
     if (entry.hidden && options?.hidden !== true) continue
@@ -649,13 +654,8 @@ const select = <N>(
       options?.level !== undefined &&
       levelOf(index.reader, entry.node) !== options.level
     ) continue
-    if (options?.name !== undefined) {
-      const name = computeName(index, entry)
-      if (
-        typeof options.name === "string"
-          ? name !== normalize(options.name)
-          : !options.name.test(name)
-      ) continue
+    if (nameMatches !== undefined && !nameMatches(computeName(index, entry))) {
+      continue
     }
     out.push(entry.node)
   }
@@ -814,14 +814,15 @@ export const label = (
     all: <N extends Locator.Node>(root: N): ReadonlyArray<N> => {
       const all = Locator.elements(root)
       const byId = new Map(
-        all.flatMap((node) =>
-          node.attrs?.id === undefined ? [] : [[node.attrs.id, node] as const]
-        )
+        all.flatMap((node) => {
+          const id = own(node.attrs, "id")
+          return id === undefined ? [] : [[id, node] as const]
+        })
       )
       const found = new Set<Locator.Node>()
       for (const node of all) {
         if (node.tag === "label" && matches(Locator.textOf(node))) {
-          const target = node.attrs?.for
+          const target = own(node.attrs, "for")
           if (target !== undefined) {
             const field = byId.get(target)
             if (field !== undefined) found.add(field)
@@ -832,9 +833,9 @@ export const label = (
             if (field !== undefined) found.add(field)
           }
         }
-        const label = node.attrs?.["aria-label"]
+        const label = own(node.attrs, "aria-label")
         if (label !== undefined && matches(label)) found.add(node)
-        const by = node.attrs?.["aria-labelledby"]
+        const by = own(node.attrs, "aria-labelledby")
         if (by !== undefined) {
           const named = by.split(/\s+/).flatMap((id) => {
             const other = byId.get(id)
