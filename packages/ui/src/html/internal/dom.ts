@@ -854,8 +854,13 @@ export const makeHost = (
         const popover = name === "popoverOpen"
         if (value === undefined && !dialog && !popover) {
           values?.delete(name)
-          // Letting go of `open` resets it, even past a queued `toggle`.
-          if (name === "open") opens.delete(node)
+          // Letting go of `open` resets it, even past a queued `toggle`, and
+          // stops tracking it, so taking it back writes like a first time.
+          if (name === "open") {
+            opens.delete(node)
+            element.open = false
+            return
+          }
           value = name === "value" ? "" : false
         } else {
           if (values === undefined) {

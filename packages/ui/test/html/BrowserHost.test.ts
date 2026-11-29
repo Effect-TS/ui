@@ -427,15 +427,18 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(root.model()).toBe(false)
       }).pipe(Effect.scoped))
 
-    it.effect("a details the browser toggled is reset when the Model stops controlling it", () =>
+    it.effect("a details the browser toggled is reset when the Model stops controlling it, and set when it takes it back", () =>
       Effect.gen(function*() {
+        const Controlled = UiSchema.TaggedEnum({
+          Controlled: { controlled: Schema.Boolean }
+        })
         const Fold = Html.component({
           name: "Fold",
           model: Schema.Boolean,
-          message: UiSchema.TaggedEnum({ Released: {} })
+          message: Controlled
         }).make({
           init: () => true,
-          update: { Released: () => false },
+          update: { Controlled: (_, { controlled }) => controlled },
           view: (h, controlled) =>
             (controlled ? h.details.open(false) : h.details)
               .children(h.summary("More"), "Details")
@@ -445,7 +448,12 @@ describe("BrowserHost", { concurrent: false }, () => {
         const details = app.querySelector("details")!
         holdToggle()
         details.open = true
-        root.send({ _tag: "Released" })
+        root.send(Controlled.Controlled({ controlled: false }))
+        yield* tick
+        expect(details.open).toBe(false)
+        holdToggle()
+        details.open = true
+        root.send(Controlled.Controlled({ controlled: true }))
         yield* tick
         expect(details.open).toBe(false)
       }).pipe(Effect.scoped))
