@@ -1191,16 +1191,9 @@ export const groupKeyOf = (
 ): string | undefined =>
   group === undefined ? undefined : definition["~group"](group)?.key
 
-/**
- * Names the services in `R` that a `make` body can't use, or is `never`
- * when there are none.
- *
- * @stability experimental
- * @category utility types
- * @since 0.1.0
- */
-export type UnsupportedServices<R> = [Exclude<R, FrameworkService>] extends
-  [never] ? never
+/** Names the services in `R` that a `make` body can't use, or is `never` when there are none. */
+type UnsupportedServices<R> = [Exclude<R, FrameworkService>] extends [never] ?
+  never
   : {
     readonly "Command.make only provides framework services. Use Command.Service for":
       Exclude<R, FrameworkService>
@@ -1277,7 +1270,7 @@ export const make: {
   ): Factory<ArgsOf<In>, Msg, true, G>
   <const In extends ArgsInput = {}, R = never>(
     name: string,
-    options: Options<In, string>,
+    options: Options<In, GroupField<In>>,
     run:
       & ((args: ArgsOf<In>) =>
         | Effect.Effect<unknown, unknown, R>
