@@ -9,11 +9,10 @@
  * `Native.Device`, which the kit's device APIs read, and `TestDevice`, the
  * controls. It acts as that platform wherever the kit tells them apart:
  * native modules, event payloads, and iOS modules that emit only while
- * observed. It also provides a `Native.Host` for Commands that measure,
- * scroll or focus a view: `log` records what they ask native, and
- * `setMeasure` answers `measure`. It fires no `focus` or `blur` events
- * and shows no keyboard: a test that needs them fires them, or calls
- * `showKeyboard`.
+ * observed. The layer also provides `Native.Host`. Use `setMeasure` to
+ * stub measurements and `log()` to inspect view commands and accessibility
+ * events. Focus and blur commands do not fire events or show the keyboard;
+ * fire those events explicitly and use `showKeyboard` when needed.
  *
  * A control sends its event at once. Run `TestHost.settle`, or a Play step,
  * to see the app's update. An alert, prompt or iOS share sheet the app
@@ -148,9 +147,8 @@ export interface Choice<
  *
  * An `Alert`, `Prompt` or `Share` holds what native was given, so an
  * Android alert lists only its last three buttons, and an Android share
- * joins the message and the URL. A `Command` is a view command, such as
- * `scrollTo` with `[x, y, animated]`, and `focus` and `blur` are
- * commands too.
+ * joins the message and the URL. View operations appear as `Command`
+ * entries. For example, `scrollTo` records `[x, y, animated]` as its args.
  *
  * @stability experimental
  * @category models
@@ -224,8 +222,8 @@ export type Entry =
  *
  * It starts active, light, with the keyboard hidden, a 390 × 844 window at
  * scale 3, no initial URL, every URL openable, every permission denied and
- * every accessibility setting off. No view is laid out: `measure` answers
- * `undefined`.
+ * every accessibility setting off. Measurements return `undefined` until
+ * configured with `setMeasure`.
  *
  * @stability experimental
  * @category services
@@ -295,8 +293,9 @@ export interface TestDevice {
     enabled: boolean
   ) => void
   /**
-   * Sets what `Native.Host`'s `measure` answers for a view: `undefined`
-   * means it isn't laid out. Compare with `play.root.get` to pick a view.
+   * Sets the callback used by `Native.Host.measure`. Return a rect for
+   * the node, or `undefined` if it has no layout. Match the node against
+   * a node returned by `play.root.get` to stub a specific view.
    */
   readonly setMeasure: (
     measure: (node: TestHost.TestNode) => Native.Rect | undefined
@@ -859,7 +858,8 @@ const build = (
 
 /**
  * Provides a fake device for `platform` as `Native.Device`, with its
- * controls, `TestDevice`, and a `Native.Host` that logs to it.
+ * controls, `TestDevice`, and a fake `Native.Host`. Use the controls to
+ * stub measurements and inspect host calls.
  *
  * @stability experimental
  * @category layers
