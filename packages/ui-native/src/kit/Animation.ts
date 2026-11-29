@@ -1155,8 +1155,7 @@ const evaluate = (v: Value): number => {
       let k = 1
       while (k < last && x > at[k]!) k++
       const a = at[k - 1]!
-      // As React Native, a repeated knot steps: the lower output at or
-      // below it, the upper above.
+      // Match React Native's step behavior for zero-width segments.
       if (a === at[k]) return x <= a ? to[k - 1]! : to[k]!
       let t = (x - a) / (at[k]! - a)
       if (v.extrapolate === "clamp") t = Math.min(Math.max(t, 0), 1)
