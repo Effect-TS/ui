@@ -5253,7 +5253,7 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(received[0]!.detail).toEqual(Events.TourBooked({ unitId: "u9" }))
       }).pipe(Effect.scoped))
 
-    it.effect("a click in an element nested in another root reaches only the nested root", () =>
+    it.effect("a click in an element nested in another root reaches its handler once", () =>
       Effect.gen(function*() {
         const Counter = Html.component({
           name: "CeNestedCounter",
