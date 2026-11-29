@@ -139,7 +139,7 @@ describe("Dialog", () => {
       assert.isNull(partsOf(scene).openMethod)
     }))
 
-  it.effect("labels the portal with the drawn title and description, and draws a layer for a modal", () =>
+  it.effect("labels the portal with the drawn title and description, and draws a layer for an aria-modal modal", () =>
     Effect.gen(function*() {
       const scene = yield* Scene.make(
         Dialog,
@@ -156,7 +156,7 @@ describe("Dialog", () => {
       const dialog = scene.get(portal)
       assert.deepInclude(dialog.props, { open: false, popoverOpen: true })
       assert.strictEqual(dialog.attrs?.popover, "manual")
-      assert.isUndefined(dialog.attrs?.["aria-modal"])
+      assert.strictEqual(dialog.attrs?.["aria-modal"], "true")
       assert.strictEqual(dialog.attrs?.["aria-labelledby"], "heading")
       assert.strictEqual(scene.get(Locator.tag("h2")).attrs?.id, "heading")
       // A token list keeps the consumer's tokens.
@@ -364,7 +364,7 @@ describe("Dialog", () => {
       assert.strictEqual(child!.attrs.class, "backdrop")
     }))
 
-  it.effect("the other modes draw no layer, and only a non-modal dialog sets aria-modal, to false", () =>
+  it.effect("the other modes draw no layer, and trap-focus is aria-modal while a non-modal dialog isn't", () =>
     Effect.gen(function*() {
       const scene = yield* Scene.make(
         Dialog,
@@ -375,8 +375,10 @@ describe("Dialog", () => {
         tracked(scene),
         sent("ShowedPortal")
       )
-      assert.deepInclude(scene.get(portal).attrs, { popover: "manual" })
-      assert.isUndefined(scene.get(portal).attrs?.["aria-modal"])
+      assert.deepInclude(scene.get(portal).attrs, {
+        popover: "manual",
+        "aria-modal": "true"
+      })
       assert.deepInclude(scene.get(portal).props, {
         open: false,
         popoverOpen: true
