@@ -2470,7 +2470,6 @@ export const socket = (url: string, options?: {
           ])
         ),
         Effect.forever,
-        // A defect, such as a throwing WebSocket constructor, isn't retried.
         Effect.catchDefect((defect) =>
           Effect.logWarning(
             `MessageLog: the connection to ${url} failed, not retrying`,
