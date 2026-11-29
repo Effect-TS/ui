@@ -93,6 +93,46 @@ describe("NativeHost", () => {
     assert.include(printed(), "<RCTText>Count 1</>")
   })
 
+  it("presses a kept-alive child after it returns", async () => {
+    const Other = Native.component({ name: "Other", message: Schema.Never })
+      .make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.text.children("Other")
+      })
+    const Tabs = Native.component({
+      name: "Tabs",
+      model: Schema.Boolean,
+      message: Message
+    }).make({
+      init: () => true,
+      update: { Toggled: ($) => !$.model },
+      view: (h, counter) =>
+        h.view.children(
+          h.view.on("press", Message.Toggled()).children(
+            h.text.children("Tab")
+          ),
+          h.keepAlive((s) =>
+            counter
+              ? Counter(s, { key: "counter" })
+              : Other(s, { key: "other" })
+          )
+        )
+    })
+    const { find, fabric, printed, settle } = await FakeFabric.mount((root) =>
+      Renderer.mount(Tabs, {}, root)
+    )
+    touch(fabric, find(FakeFabric.byText("Count 0")))
+    await settle()
+    touch(fabric, find(FakeFabric.byText("Tab")))
+    await settle()
+    touch(fabric, find(FakeFabric.byText("Tab")))
+    await settle()
+    touch(fabric, find(FakeFabric.byText("Count 1")))
+    await settle()
+    assert.include(printed(), "<RCTText>Count 2</>")
+  })
+
   it("leaves a press to a scroll view that drags under it or is coasting", async () => {
     const { fabric, find, printed, settle } = await setup()
     const row = find(FakeFabric.byText("Row"))
