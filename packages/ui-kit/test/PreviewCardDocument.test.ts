@@ -10,6 +10,7 @@ import {
   container,
   focusVisibility,
   holdExits,
+  mouse,
   popovers,
   press,
   tick
@@ -119,16 +120,6 @@ const mountPage = Effect.fnUntraced(function*() {
   yield* tick
   return { log: () => root.model()!.log }
 })
-
-const mouse = (
-  target: Element,
-  type: "mouseenter" | "mouseleave" | "mousemove",
-  clientX: number,
-  clientY: number
-) =>
-  target.dispatchEvent(
-    new MouseEvent(type, { clientX, clientY, bubbles: type === "mousemove" })
-  )
 
 const part = (name: "positioner" | "popup") =>
   document.querySelector(`[data-${name}]`)!

@@ -4,7 +4,7 @@ import { DirectionProvider, Menu, Menubar, type MenuItem } from "@effect/ui-kit"
 import { BrowserHost, Html, HtmlHydrate, HtmlServer } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { byId, container, popovers, tick } from "./utils/document.ts"
+import { byId, container, mouse, popovers, tick } from "./utils/document.ts"
 
 const geometry = Effect.acquireRelease(
   Effect.sync(() => {
@@ -365,7 +365,7 @@ describe("Menubar in a document", { concurrent: false }, () => {
   it.effect("hovering a trigger opens its menu only while another menu is open", () =>
     Effect.gen(function*() {
       const { log } = yield* mountPage({ independent: true })
-      byId("edit").dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(byId("edit"), "mouseenter")
       yield* tick
       assert.isFalse(shown("edit-positioner"))
       mousedown(byId("file"))
@@ -374,12 +374,12 @@ describe("Menubar in a document", { concurrent: false }, () => {
       byId("file").addEventListener("focus", () => {
         refocused = true
       })
-      byId("edit").dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(byId("edit"), "mouseenter")
       yield* tick
       assert.isTrue(shown("edit-positioner"))
       assert.isFalse(shown("file-positioner"))
       assert.isFalse(refocused)
-      byId("edit").dispatchEvent(new MouseEvent("mouseleave"))
+      mouse(byId("edit"), "mouseleave")
       yield* tick
       assert.isTrue(shown("edit-positioner"))
       mousedown(byId("edit"))
@@ -496,7 +496,7 @@ describe("Menubar in a document", { concurrent: false }, () => {
       byId("file").addEventListener("focus", () => {
         refocused = true
       })
-      byId("edit").dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(byId("edit"), "mouseenter")
       yield* tick
       assert.isTrue(shown("edit-positioner"))
       assert.isFalse(shown("file-positioner"))
@@ -555,7 +555,7 @@ describe("Menubar in a document", { concurrent: false }, () => {
         assert.strictEqual(byId("view").getAttribute("aria-expanded"), "false")
         assert.isTrue(shown("view-positioner"))
         assert.strictEqual(document.activeElement, item("zoom"))
-        byId("view").dispatchEvent(new MouseEvent("mouseenter"))
+        mouse(byId("view"), "mouseenter")
         yield* tick
         assert.strictEqual(byId("view").getAttribute("aria-expanded"), "true")
         assert.strictEqual(byId("view2").getAttribute("aria-expanded"), "false")

@@ -184,7 +184,7 @@ import {
   withStyle
 } from "./internal/attributes.ts"
 import { watchHoverArea } from "./internal/hoverArea.ts"
-import { onEscape } from "./internal/interaction.ts"
+import { onEscape, onHover } from "./internal/interaction.ts"
 import { layered } from "./internal/topLayer.ts"
 import * as Positioning from "./Positioning.ts"
 
@@ -875,8 +875,8 @@ export const Tooltip = Html.component({
           "data-trigger-disabled": flag(p.props.disabled),
           "aria-describedby": popupId ?? undefined
         })
-          .on("mouseenter", TooltipMessage.EnteredTrigger())
-          .on("mouseleave", TooltipMessage.LeftTrigger())
+          .on("pointerenter", onHover(() => TooltipMessage.EnteredTrigger()))
+          .on("pointerleave", onHover(() => TooltipMessage.LeftTrigger()))
           .on("mousedown", TooltipMessage.PressedTrigger())
           .on("click", TooltipMessage.ClickedTrigger())
           .on("focus", ({ focusVisible }: Html.FocusPayload) =>
@@ -898,8 +898,8 @@ export const Tooltip = Html.component({
       const layer = layered(decorated, tracked.topLayer !== false, shown)
       return shown
         ? layer
-          .on("mouseenter", TooltipMessage.EnteredPositioner())
-          .on("mouseleave", TooltipMessage.LeftPositioner())
+          .on("pointerenter", onHover(() => TooltipMessage.EnteredPositioner()))
+          .on("pointerleave", onHover(() => TooltipMessage.LeftPositioner()))
           .onMount(
             TrackTooltip({ position: tracked, trigger: triggerSelector })
           )

@@ -53,7 +53,7 @@ import {
   toggled,
   valuesOf
 } from "./formInputs.ts"
-import { methodOf } from "./interaction.ts"
+import { methodOf, onHover } from "./interaction.ts"
 import { grouped, valued } from "./list.ts"
 import { holdLayer, nextLayerOrder } from "./modal.ts"
 import { listenOutside, releasedOutside } from "./outside.ts"
@@ -2059,10 +2059,13 @@ export const make = <P, E, V extends string = string>(
           "data-disabled": flag(off)
         })
         .on(
-          "mouseenter",
-          () => hovers ? Message.EnteredItem({ value }) : undefined
+          "pointerenter",
+          onHover(() => hovers ? Message.EnteredItem({ value }) : undefined)
         )
-        .on("mouseleave", () => hovers ? Message.LeftItem() : undefined)
+        .on(
+          "pointerleave",
+          onHover(() => hovers ? Message.LeftItem() : undefined)
+        )
         .on("mousedown", Message.PressedItem({ value }), {
           preventDefault: "always"
         })

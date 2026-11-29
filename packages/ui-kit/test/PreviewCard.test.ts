@@ -108,7 +108,7 @@ const makeScene = Effect.fnUntraced(function*(props: PreviewCardProps) {
 const hovered = Effect.fnUntraced(
   function*(props: Partial<PreviewCardProps> = {}) {
     const scene = yield* makeScene({ open: false, ...props })
-    scene.fire(typography, "mouseenter", { x: 10, y: 5 })
+    scene.fire(typography, "pointerenter", { x: 10, y: 5 })
     scene.resolve(
       scene.current.pending[0]!.command,
       sent("CompletedWaitBeforeOpening")
@@ -139,7 +139,7 @@ describe("PreviewCard", () => {
       }
       assert.isString(scene.get(kerning).attrs?.id)
 
-      scene.fire(typography, "mouseenter", { x: 10, y: 5 })
+      scene.fire(typography, "pointerenter", { x: 10, y: 5 })
       const [opening] = scene.current.pending
       assert.deepStrictEqual(opening?.command.args, { delay: 600 })
       scene.resolve(opening!.command, sent("CompletedWaitBeforeOpening"))
@@ -205,7 +205,7 @@ describe("PreviewCard", () => {
   it.effect("waits out the close delay once the pointer has left the link and the card, and coming back holds it", () =>
     Effect.gen(function*() {
       const scene = yield* hovered()
-      scene.fire(typography, "mouseleave", { x: 10, y: 15 })
+      scene.fire(typography, "pointerleave", { x: 10, y: 15 })
       assert.deepStrictEqual(scene.current.pending, [])
       scene.mounted(mountOn(scene, positioner), sent("LeftHoverArea"))
       const [closing] = scene.current.pending
@@ -249,35 +249,23 @@ describe("PreviewCard", () => {
         .emitted(dismissed("trigger-focus"))
     }))
 
-  it.effect("a touch during the hover delay cancels opening", () =>
+  it.effect("a touch on the link is no hover", () =>
     Effect.gen(function*() {
       const scene = yield* makeScene({ open: false })
-      const touch = {
-        button: 0,
-        x: 0,
-        y: 0,
-        shift: false,
-        ctrl: false,
-        alt: false,
-        meta: false,
-        pointerType: "touch"
-      }
-      scene.fire(typography, "mouseenter", { x: 1, y: 1 })
-        .fire(typography, "mousedown", touch)
-      assert.deepStrictEqual(scene.current.pending, [])
-      assert.deepStrictEqual(scene.current.emitted, [])
+      scene.fire(typography, "pointerenter", { pointerType: "touch" })
+        .expectIgnored()
     }))
 
   it.effect("a pointer given back by a layer that covered the link is no new hover", () =>
     Effect.gen(function*() {
       const scene = yield* makeScene({ open: false })
-      scene.fire(typography, "mouseenter", { x: 3, y: 4 })
-        .fire(typography, "mouseleave", { x: 3, y: 4 })
-        .fire(typography, "mouseenter", { x: 3, y: 4 })
+      scene.fire(typography, "pointerenter", { x: 3, y: 4 })
+        .fire(typography, "pointerleave", { x: 3, y: 4 })
+        .fire(typography, "pointerenter", { x: 3, y: 4 })
       assert.deepStrictEqual(scene.current.pending, [])
-      scene.fire(typography, "mouseleave", { x: 3, y: 4 }).fire(
+      scene.fire(typography, "pointerleave", { x: 3, y: 4 }).fire(
         typography,
-        "mouseenter",
+        "pointerenter",
         { x: 5, y: 4 }
       )
       scene.resolve(
@@ -310,16 +298,16 @@ describe("PreviewCard", () => {
     Effect.gen(function*() {
       const scene = yield* hovered()
       const other = scene.get(kerning).attrs?.id ?? ""
-      scene.fire(typography, "mouseleave", { x: 10, y: 15 }).fire(
+      scene.fire(typography, "pointerleave", { x: 10, y: 15 }).fire(
         kerning,
-        "mouseenter",
+        "pointerenter",
         { x: 50, y: 5 }
       )
         .emitted(opened(other, "trigger-hover"))
       scene.props({ open: true, triggerId: other })
       assert.strictEqual(scene.get(kerning).attrs?.["data-popup-open"], "")
       assert.isUndefined(scene.get(typography).attrs?.["data-popup-open"])
-      scene.fire(kerning, "mouseleave", { x: 50, y: 15 }).mounted(
+      scene.fire(kerning, "pointerleave", { x: 50, y: 15 }).mounted(
         mountOn(scene, positioner),
         sent("LeftHoverArea")
       )

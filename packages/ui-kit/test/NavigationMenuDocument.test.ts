@@ -9,6 +9,7 @@ import {
   byId,
   click,
   container,
+  mouse as moveMouse,
   popovers,
   press,
   tick
@@ -130,14 +131,7 @@ const key = (key: string, init: KeyboardEventInit = {}) => {
 const mouse = (
   target: Element,
   type: "mouseenter" | "mouseleave" | "mousemove"
-) =>
-  target.dispatchEvent(
-    new MouseEvent(type, {
-      clientX: 500,
-      clientY: 500,
-      bubbles: type === "mousemove"
-    })
-  )
+) => moveMouse(target, type, 500, 500)
 
 const focused = () => document.activeElement?.id
 
@@ -314,11 +308,13 @@ describe("NavigationMenu panels in a document", { concurrent: false }, () => {
     Effect.gen(function*() {
       const { log, send } = yield* mountPage()
       const products = byId("products")
-      press(products, "touch")
-      mouse(products, "mouseenter")
+      // A touch's compatibility mouseenter has no mouseleave after it.
+      products.dispatchEvent(
+        new PointerEvent("pointerenter", { pointerType: "touch" })
+      )
+      products.dispatchEvent(new MouseEvent("mouseenter"))
       yield* TestClock.adjust("50 millis")
       yield* tick
-      mouse(products, "mouseleave")
       mouse(products, "mouseenter")
       send(Message.DisabledProducts())
       yield* tick
@@ -348,8 +344,8 @@ describe("NavigationMenu panels in a document", { concurrent: false }, () => {
       touch("pointerenter")
       press(solutions, "touch")
       touch("pointerleave")
-      mouse(byId("products"), "mouseleave")
-      mouse(solutions, "mouseenter")
+      byId("products").dispatchEvent(new MouseEvent("mouseleave"))
+      solutions.dispatchEvent(new MouseEvent("mouseenter"))
       solutions.dispatchEvent(
         new PointerEvent("click", {
           bubbles: true,

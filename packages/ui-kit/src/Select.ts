@@ -249,7 +249,7 @@ import {
   valueSchema,
   valuesOf
 } from "./internal/formInputs.ts"
-import { methodOf } from "./internal/interaction.ts"
+import { methodOf, onHover } from "./internal/interaction.ts"
 import { grouped, valued } from "./internal/list.ts"
 import { holdLayer, nextLayerOrder } from "./internal/modal.ts"
 import { listenOutside, releasedOutside } from "./internal/outside.ts"
@@ -1907,10 +1907,15 @@ export const makeSelect = <V extends string>(
             "data-disabled": flag(off)
           })
           .on(
-            "mouseenter",
-            () => hovers ? SelectMessage.EnteredItem({ value }) : undefined
+            "pointerenter",
+            onHover(() =>
+              hovers ? SelectMessage.EnteredItem({ value }) : undefined
+            )
           )
-          .on("mouseleave", () => hovers ? SelectMessage.LeftItem() : undefined)
+          .on(
+            "pointerleave",
+            onHover(() => hovers ? SelectMessage.LeftItem() : undefined)
+          )
           .on("mousedown", SelectMessage.PressedItem())
           .on(
             "mouseup",
@@ -2086,7 +2091,7 @@ export const makeSelect = <V extends string>(
  * - `trigger`: `mousedown`, `mouseup`, `click` and `keydown`
  * - `label`: `click`
  * - `popup`: `keydown` and `keyup`
- * - `item`: `mouseenter`, `mouseleave`, `mousedown`, `mouseup` and
+ * - `item`: `pointerenter`, `pointerleave`, `mousedown`, `mouseup` and
  *   `click`
  *
  * The trigger and the popup cancel the keys they handle. The positioner's

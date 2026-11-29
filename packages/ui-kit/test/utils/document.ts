@@ -94,6 +94,23 @@ export const press = (target: Element, pointerType = "mouse") =>
     })
   )
 
+/** Moves the mouse as a browser does: the pointer event, then the mouse event. */
+export const mouse = (
+  target: Element,
+  type: "mouseenter" | "mouseleave" | "mousemove",
+  clientX = 0,
+  clientY = 0
+) => {
+  const init = { clientX, clientY, bubbles: type === "mousemove" }
+  target.dispatchEvent(
+    new PointerEvent(type.replace("mouse", "pointer"), {
+      ...init,
+      pointerType: "mouse"
+    })
+  )
+  target.dispatchEvent(new MouseEvent(type, init))
+}
+
 export const click = (target: Element, pointerType = "mouse") => {
   press(target, pointerType)
   target.dispatchEvent(

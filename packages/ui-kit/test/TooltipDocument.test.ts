@@ -4,7 +4,7 @@ import { Tooltip } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { byId, container, popovers, tick } from "./utils/document.ts"
+import { byId, container, mouse, popovers, tick } from "./utils/document.ts"
 
 const rects = new Map<
   string,
@@ -238,16 +238,6 @@ const mountPage = Effect.fnUntraced(
 )
 
 const style = (name: string) => byId("positioner").style.getPropertyValue(name)
-
-const mouse = (
-  target: Element,
-  type: "mouseenter" | "mouseleave" | "mousemove",
-  clientX: number,
-  clientY: number
-) =>
-  target.dispatchEvent(
-    new MouseEvent(type, { clientX, clientY, bubbles: type === "mousemove" })
-  )
 
 describe("Tooltip in a document", { concurrent: false }, () => {
   it.effect("a diagonal move from a narrow trigger to a wider popup keeps it open, while leaving away closes it", () =>

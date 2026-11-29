@@ -828,7 +828,7 @@ export const makeCombobox = <V extends string>(
  *   the mount on `chips`
  * - `clear`, `chipRemove`: `mousedown` and `click`
  * - `label`: `click`
- * - `item`: `mouseenter`, `mouseleave`, `mousedown`, `mouseup` and
+ * - `item`: `pointerenter`, `pointerleave`, `mousedown`, `mouseup` and
  *   `click`
  *
  * They cancel the keys they handle, and the `mousedown` on the input

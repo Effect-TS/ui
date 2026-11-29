@@ -10,6 +10,7 @@ import {
   container,
   holdExits,
   inIframe,
+  mouse,
   popovers,
   tick
 } from "./utils/document.ts"
@@ -462,7 +463,7 @@ describe("Menu in a document", { concurrent: false }, () => {
   it.effect("Escape on the page closes a menu that hovering opened, unless something already handled it", () =>
     Effect.gen(function*() {
       const { log } = yield* mountPage({ viewport: true })
-      byId("trigger-2").dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(byId("trigger-2"), "mouseenter")
       yield* TestClock.adjust("1 millis")
       yield* tick
       assert.isTrue(shown("positioner"))
@@ -516,7 +517,7 @@ describe("Menu in a document", { concurrent: false }, () => {
       assert.strictEqual(document.activeElement, share)
       keydown(share, "ArrowRight")
       yield* tick
-      item("paste").dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(item("paste"), "mouseenter")
       yield* tick
       assert.isFalse(shown("share-positioner"))
       keydown(share, "Enter")
@@ -559,7 +560,7 @@ describe("Menu in a document", { concurrent: false }, () => {
       for (const key of ["ArrowRight", "Enter", " "]) keydown(share, key)
       mousedown(share)
       share.click()
-      share.dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(share, "mouseenter")
       yield* Effect.promise(() =>
         new Promise((resolve) => setTimeout(resolve, 150))
       )
@@ -842,7 +843,7 @@ describe("Menu in a document", { concurrent: false }, () => {
   it.effect("each trigger has its own hover settings, and hovering another trigger moves an open menu to it", () =>
     Effect.gen(function*() {
       const { log } = yield* mountPage({ viewport: true })
-      byId("trigger").dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(byId("trigger"), "mouseenter")
       yield* TestClock.adjust("200 millis")
       yield* tick
       mousedown(byId("trigger-3"))
@@ -851,7 +852,7 @@ describe("Menu in a document", { concurrent: false }, () => {
       assert.isTrue(byId("trigger-3").hasAttribute("disabled"))
       mousedown(byId("trigger"))
       yield* tick
-      byId("trigger-2").dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(byId("trigger-2"), "mouseenter")
       yield* tick
       assert.strictEqual(
         byId("trigger-2").getAttribute("aria-expanded"),
@@ -885,7 +886,7 @@ describe("Menu in a document", { concurrent: false }, () => {
       mousedown(byId("trigger"))
       yield* tick
       const share = item("share")
-      share.dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(share, "mouseenter")
       yield* TestClock.adjust("100 millis")
       yield* tick
       assert.isTrue(shown("share-positioner"))
@@ -908,9 +909,7 @@ describe("Menu in a document", { concurrent: false }, () => {
       yield* tick
       assert.isTrue(shown("share-positioner"))
       assert.strictEqual(popupOf("positioner").style.pointerEvents, "none")
-      item("paste").dispatchEvent(
-        new MouseEvent("mouseenter", { clientX: 250, clientY: 120 })
-      )
+      mouse(item("paste"), "mouseenter", 250, 120)
       yield* tick
       assert.isFalse(item("paste").hasAttribute("data-highlighted"))
       assert.isTrue(shown("share-positioner"))

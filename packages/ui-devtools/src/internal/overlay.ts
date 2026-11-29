@@ -751,10 +751,10 @@ const InstanceItem = (
       .attr("title", "Show only " + name + " and the instances under it")
       .on("click", OverlayMessage.ClickedScope({ instance: summary.instance }))
       .on(
-        "mouseenter",
+        "pointerenter",
         OverlayMessage.HoveredInstance({ instance: summary.instance })
       )
-      .on("mouseleave", unhovered)
+      .on("pointerleave", unhovered)
       .children(
         tree
           ? null

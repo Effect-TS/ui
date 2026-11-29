@@ -214,7 +214,9 @@ export const payloadOf = (
     case "pointerdown":
     case "pointermove":
     case "pointerup":
-    case "pointercancel": {
+    case "pointercancel":
+    case "pointerenter":
+    case "pointerleave": {
       const e = event as PointerEvent
       return {
         button: e.button ?? 0,
@@ -224,11 +226,6 @@ export const payloadOf = (
         pointerId: e.pointerId ?? -1,
         pointerType: pressedWith(name, event, pointer)
       }
-    }
-    case "mouseenter":
-    case "mouseleave": {
-      const e = event as MouseEvent
-      return { x: e.clientX ?? 0, y: e.clientY ?? 0 }
     }
     case "keydown":
     case "keyup": {

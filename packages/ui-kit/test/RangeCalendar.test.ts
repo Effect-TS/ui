@@ -150,7 +150,7 @@ describe("RangeCalendar", () => {
       )
 
       yield* play.click(day(12))
-      yield* play.fire(day(15), "mouseenter")
+      yield* play.fire(day(15), "pointerenter")
       yield* play.click(day(15))
 
       yield* play.click(day(20))
@@ -267,7 +267,7 @@ describe("RangeCalendar", () => {
       const play = yield* HtmlPlay.make(MultiMonthStay, {})
 
       yield* play.click(dayIn(0, "2026-11-28"))
-      yield* play.fire(dayIn(1, "2026-12-03"), "mouseenter")
+      yield* play.fire(dayIn(1, "2026-12-03"), "pointerenter")
 
       assert.strictEqual(
         play.root.get(dayIn(0, "2026-11-30")).attrs?.["data-in-range"],
@@ -283,7 +283,7 @@ describe("RangeCalendar", () => {
       )
 
       // Hovering the disabled duplicate Dec 1 in November's grid does not alter the preview
-      yield* play.fire(dayIn(0, "2026-12-01"), "mouseenter")
+      yield* play.fire(dayIn(0, "2026-12-01"), "pointerenter")
       yield* play.expectIgnored()
 
       yield* play.click(dayIn(1, "2026-12-03"))

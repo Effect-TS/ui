@@ -196,6 +196,7 @@ import {
   withStyle
 } from "./internal/attributes.ts"
 import { activeOf, focusVisible } from "./internal/dom.ts"
+import { onHover } from "./internal/interaction.ts"
 import { keepOnTop, layered } from "./internal/topLayer.ts"
 
 /**
@@ -563,7 +564,7 @@ const TrackViewport = Mount.makeStream(
           focused = false
           Queue.offerUnsafe(queue, "BlurredViewport")
         }
-        // A toast removed under the pointer sends no mouseleave.
+        // A toast removed under the pointer sends no pointerleave.
         const onMouseOver = (event: MouseEvent) => {
           if (hovering && !event.composedPath().includes(node)) {
             hovering = false
@@ -717,7 +718,7 @@ const settle = ($: ProviderUpdate, next: ToastProviderModel) => {
 }
 
 // A toast that shows starts closing. Once none shows, the pointer is taken
-// to have left, since a viewport that empties sends no mouseleave.
+// to have left, since a viewport that empties sends no pointerleave.
 const close = ($: ProviderUpdate, id: string, user: boolean) => {
   const entry = shown($.model, id)
   if (entry === undefined) return $.model
@@ -915,8 +916,14 @@ export const ToastProvider = Html.component({
           "aria-relevant": "additions text",
           "data-expanded": flag(expanded)
         })
-          .on("mouseenter", ToastProviderMessage.EnteredViewport())
-          .on("mouseleave", ToastProviderMessage.LeftViewport()),
+          .on(
+            "pointerenter",
+            onHover(() => ToastProviderMessage.EnteredViewport())
+          )
+          .on(
+            "pointerleave",
+            onHover(() => ToastProviderMessage.LeftViewport())
+          ),
         topLayer,
         true
       )

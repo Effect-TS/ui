@@ -110,7 +110,7 @@ const Toolbar = Html.component({
 
 // Two tooltips under a provider, and one Model field for which one shows.
 // TestHost runs no mounts, so these tooltips' popups aren't hoverable and
-// the trigger's `mouseleave` closes them.
+// the trigger's `pointerleave` closes them.
 const Tip = Schema.Literals(["bold", "italic"])
 const GroupedMessage = UiSchema.TaggedEnum({
   RequestedOpenTip: { tip: Tip },
@@ -363,7 +363,7 @@ describe("Tooltip", () => {
   it.effect("hover opens after the delay and stays open until the pointer leaves the hover area", () =>
     Effect.gen(function*() {
       const scene = yield* HtmlScene.make(Tooltip, { open: false }, standIn)
-      scene.fire(trigger, "mouseenter")
+      scene.fire(trigger, "pointerenter")
       const [opening] = scene.current.pending
       assert.deepStrictEqual(opening?.command.args, { delay: 600 })
       scene.resolve(opening!.command, completed("CompletedWaitBeforeOpening"))
@@ -378,7 +378,7 @@ describe("Tooltip", () => {
 
       // Leaving the trigger toward the popup doesn't close it: the
       // positioner's mount says when the pointer has left the hover area.
-      scene.fire(trigger, "mouseleave")
+      scene.fire(trigger, "pointerleave")
       assert.deepStrictEqual(scene.current.pending, [])
       scene.mounted(tracking(scene), sent("LeftHoverArea"))
       scene.mounted(tracking(scene), sent("ReturnedToHoverArea"))
@@ -399,10 +399,10 @@ describe("Tooltip", () => {
   it.effect("the pointer the hover area last saw doesn't hold it open once disableHoverablePopup is set", () =>
     Effect.gen(function*() {
       const scene = yield* opened({ open: true })
-      scene.fire(trigger, "mouseenter")
+      scene.fire(trigger, "pointerenter")
         .mounted(tracking(scene), sent("ReturnedToHoverArea"))
         .props({ open: true, disableHoverablePopup: true })
-        .fire(trigger, "mouseleave")
+        .fire(trigger, "pointerleave")
       scene.resolve(
         scene.current.pending[0]!.command,
         completed("CompletedWaitBeforeClosing")
@@ -447,8 +447,8 @@ describe("Tooltip", () => {
       assert.deepStrictEqual(scene.current.emitted, [])
       scene.props({ open: true })
       scene.mounted(tracking(scene), placed())
-        .fire(trigger, "mouseenter")
-        .fire(trigger, "mouseleave")
+        .fire(trigger, "pointerenter")
+        .fire(trigger, "pointerleave")
         .mounted(tracking(scene), sent("LeftHoverArea"))
       scene.resolve(
         scene.current.pending[0]!.command,
@@ -481,22 +481,22 @@ describe("Tooltip", () => {
         .props({ open: true, closeDelay: 300 })
       scene.mounted(tracking(scene), placed())
       // A press on the positioner is inside.
-      scene.fire(positioner, "mouseenter")
+      scene.fire(positioner, "pointerenter")
         .fireDocument("mousedown")
         .expectDefaultPrevented(false)
       assert.deepStrictEqual(scene.current.emitted, [])
       // Keyboard focus holds the tooltip open after the pointer leaves, and
       // a press elsewhere that leaves focus on the trigger still closes it.
-      scene.fire(positioner, "mouseleave")
+      scene.fire(positioner, "pointerleave")
         .mounted(tracking(scene), sent("LeftHoverArea"))
       assert.deepStrictEqual(scene.current.pending, [])
       scene.fireDocument("mousedown")
         .emitted({ _tag: "RequestedClose" })
 
       // Without focus, the close delay holds it open, and a press ends the wait.
-      scene.fire(trigger, "mouseenter")
+      scene.fire(trigger, "pointerenter")
         .blur(trigger)
-        .fire(trigger, "mouseleave")
+        .fire(trigger, "pointerleave")
         .mounted(tracking(scene), sent("LeftHoverArea"))
       assert.deepStrictEqual(
         scene.current.pending.map((run) => run.command.args),
@@ -518,7 +518,7 @@ describe("Tooltip", () => {
       )
       assert.isFalse(scene.get(positioner).props?.popoverOpen)
       assert.isUndefined(scene.get(trigger).attrs?.disabled)
-      scene.fire(trigger, "mouseenter")
+      scene.fire(trigger, "pointerenter")
         .fire(trigger, "focus")
         .fire(trigger, "mousedown")
         .fire(trigger, "click")
@@ -675,9 +675,9 @@ describe("Tooltip", () => {
     Effect.gen(function*() {
       const root = yield* TestHost.mount(Grouped, {})
       const hover = (tip: string) =>
-        Locator.fire(root.get(Locator.attr("aria-label", tip)), "mouseenter")
+        Locator.fire(root.get(Locator.attr("aria-label", tip)), "pointerenter")
       const leave = (tip: string) =>
-        Locator.fire(root.get(Locator.attr("aria-label", tip)), "mouseleave")
+        Locator.fire(root.get(Locator.attr("aria-label", tip)), "pointerleave")
       const instant = (tip: string) =>
         root.get(Locator.attr("class", `${tip}-popup`)).attrs?.["data-instant"]
       const open = () => root.query(Locator.attr("data-popup-open", ""))
@@ -722,7 +722,7 @@ describe("Tooltip", () => {
       const root = yield* TestHost.mount(Pages, Router.props(PageRoute))
       const open = () => root.query(Locator.attr("data-popup-open", ""))
       yield* TestHost.settle
-      Locator.fire(root.get(Locator.attr("aria-label", "bold")), "mouseenter")
+      Locator.fire(root.get(Locator.attr("aria-label", "bold")), "pointerenter")
       yield* TestHost.settle
       yield* TestClock.adjust("600 millis")
       yield* TestHost.settle
@@ -772,7 +772,7 @@ describe("Tooltip", () => {
       )
       held.fire("bold", "focus", { focusVisible: true })
       yield* wait(0)
-      held.fire("italic", "mouseenter")
+      held.fire("italic", "pointerenter")
       yield* wait(0)
       assert.isTrue(held.shows("italic"))
       assert.strictEqual(held.requests(), "1")
@@ -786,10 +786,10 @@ describe("Tooltip", () => {
       const delayed = scene(
         yield* TestHost.mount(Independent, { keep: false, closeDelay: 1000 })
       )
-      delayed.fire("bold", "mouseenter")
+      delayed.fire("bold", "pointerenter")
       yield* wait(600)
-      delayed.fire("bold", "mouseleave")
-      delayed.fire("italic", "mouseenter")
+      delayed.fire("bold", "pointerleave")
+      delayed.fire("italic", "pointerenter")
       yield* wait(0)
       assert.isTrue(delayed.shows("italic"))
       assert.strictEqual(delayed.requests(), "1")
@@ -812,7 +812,7 @@ describe("Tooltip", () => {
           ""
 
       fire("bold", "focus", { focusVisible: true })
-      fire("italic", "mouseenter")
+      fire("italic", "pointerenter")
       yield* wait(600)
       root.send(DeferredMessage.AcceptedOpen({ tip: "bold" }))
       yield* wait(0)
