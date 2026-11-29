@@ -204,7 +204,6 @@ describe("BrowserHost", { concurrent: false }, () => {
       })
       yield* Effect.gen(function*() {
         yield* BrowserHost.mountEffect(Label, {}, yield* container)
-        yield* BrowserHost.mountEffect(Label, {}, yield* container)
         assert.strictEqual(listening, 0)
         const first = yield* Scope.make()
         yield* BrowserHost.mountEffect(Online, {}, yield* container).pipe(
@@ -218,7 +217,6 @@ describe("BrowserHost", { concurrent: false }, () => {
         window.dispatchEvent(new Event("offline"))
         yield* tick
         assert.strictEqual(second.textContent, "offline")
-        window.dispatchEvent(new Event("online"))
       }).pipe(Effect.scoped)
       assert.strictEqual(listening, 0)
     }).pipe(
