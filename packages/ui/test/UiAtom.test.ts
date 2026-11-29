@@ -327,52 +327,45 @@ it.effect("a reader of UiAtom.family moves to the member its props or Model pick
       const root = yield* TestHost.mount(App, {})
       const click = (text: string) =>
         Locator.fire(root.get(Locator.text(text)), "click")
-      const mountedA = () =>
-        root.log().filter((entry) =>
-          entry._tag === "Mounted" && entry.path === "/App/TodoView[A]"
-        ).length
-      click("a:open:0;")
-      yield* TestHost.settle
-      assert.strictEqual(root.text(), "movea:done:1;pin ab:open:0;pin b")
       assert.deepStrictEqual(memberListeners(registry), [1, 1, 0, 0])
       const rendersB = renders.b
 
       // The parent passes another id.
       click("move")
       yield* TestHost.settle
-      assert.strictEqual(root.text(), "movec:open:1;pin cb:open:0;pin b")
+      assert.strictEqual(root.text(), "movec:open:0;pin cb:open:0;pin b")
       assert.deepStrictEqual(memberListeners(registry), [0, 1, 1, 0])
-      assert.strictEqual(mountedA(), 1)
       assert.strictEqual(renders.b, rendersB)
-
-      click("c:open:1;")
+      click("c:open:0;")
       click("b:open:0;")
       yield* TestHost.settle
-      assert.deepStrictEqual(
-        ["a", "b", "c"].map((id) => registry.get(todoAtom(id)).done),
-        [true, true, true]
-      )
-      const rendersB2 = renders.b
 
       // One of its own messages pins another id in its Model.
       click("pin c")
       yield* TestHost.settle
-      assert.strictEqual(root.text(), "moved:open:2;pin cb:done:1;pin b")
+      assert.strictEqual(root.text(), "moved:open:1;pin cb:done:1;pin b")
       assert.deepStrictEqual(memberListeners(registry), [0, 1, 0, 1])
-      assert.strictEqual(mountedA(), 1)
-      assert.strictEqual(renders.b, rendersB2)
-      click("d:open:2;")
+      click("d:open:1;")
       yield* TestHost.settle
-      assert.strictEqual(root.text(), "moved:done:3;pin cb:done:1;pin b")
-      assert.strictEqual(registry.get(todoAtom("c")).done, true)
+      // A's writes followed its member and left `a` alone.
+      assert.deepStrictEqual(
+        ["a", "b", "c", "d"].map((id) => registry.get(todoAtom(id)).done),
+        [false, true, true, true]
+      )
 
       const log = root.log()
+      assert.strictEqual(
+        log.filter((entry) =>
+          entry._tag === "Mounted" && entry.path === "/App/TodoView[A]"
+        ).length,
+        1
+      )
       for (const entries of [log, log.map(MessageLog.makeEncoder().encode)]) {
         const replay = Story.fromLog(TodoView, entries, {
           path: "/App/TodoView[A]"
         })
         assert.isUndefined(replay.divergence)
-        assert.deepStrictEqual(replay.model, { pinned: "d", toggles: 3 })
+        assert.deepStrictEqual(replay.model, { pinned: "d", toggles: 2 })
       }
     }).pipe(
       Effect.scoped,

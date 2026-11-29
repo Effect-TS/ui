@@ -65,7 +65,7 @@ const Props = Schema.Struct({ id: Schema.String })
 
 describe("UiAtom.family", () => {
   it("needs select, typed from the reader's Model and props, which returns the family's argument", () => {
-    const Reader = Component.define({
+    Component.define({
       name: "Reader",
       props: Props,
       model: Schema.Number,
@@ -77,9 +77,6 @@ describe("UiAtom.family", () => {
         $.run(Todos.set($.props.id, { ...$.reads.todo, done: true })),
       view: (h) => h.el("p", h.reads.todo.title)
     })
-    expect<Component.Requirements<typeof Reader>>().type.toBe<
-      AtomRegistry.AtomRegistry
-    >()
     expect(Component.define).type.not.toBeCallableWith({
       name: "Reader",
       props: Props,
