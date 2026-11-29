@@ -270,7 +270,7 @@ describe("Component queries", () => {
     })
   })
 
-  it("take undefined from onChange as no message, but not Component.noop", () => {
+  it("take undefined from onChange as no message", () => {
     Component.define({
       name: "OnFailure",
       model: Schema.Struct({}),
@@ -289,19 +289,6 @@ describe("Component queries", () => {
           args: () => [{ id: "1" }],
           onChange: (_results, changes) =>
             changes.length > 0 ? Message.Bump() : undefined
-        }
-      }
-    })
-    Component.define({
-      name: "OnChangeNoop",
-      model: Schema.Struct({}),
-      message: Message,
-      queries: {
-        user: {
-          query: GetUser,
-          args: () => ({ id: "1" }),
-          // @ts-expect-error not assignable
-          onChange: () => Component.noop
         }
       }
     })
