@@ -157,8 +157,7 @@ export interface Options {
 }
 
 /**
- * The path a URL opens, or `None` when it doesn't start with one of
- * `prefixes`.
+ * The path a URL opens, if it starts with one of `prefixes`.
  *
  * @stability experimental
  * @category utils
