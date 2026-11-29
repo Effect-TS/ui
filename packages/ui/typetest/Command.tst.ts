@@ -335,7 +335,6 @@ describe("Command", () => {
       Command.make("Bad", { args: {} }, () => save)
       // @ts-expect-error Use Command.Service for": Db
       Command.make("Bad", { stream: true }, () => Stream.fromEffect(save))
-      // Copying the diagnostic's property onto a body doesn't satisfy it.
       expect(Command.make).type.not.toBeCallableWith(
         "Bad",
         {},
@@ -344,7 +343,7 @@ describe("Command", () => {
             "app/Db"
         })
       )
-      // A body returning `never` still gets the other options checked.
+      // Returning `never` must not bypass option validation.
       expect(Command.make).type.not.toBeCallableWith(
         "Bad",
         { group: ["typo"] },

@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-When a `Command.make` body requires an app service, the type error now names that service and points to `Command.Service`.
+Make `Command.make` type errors name unsupported application services and point to `Command.Service`.
