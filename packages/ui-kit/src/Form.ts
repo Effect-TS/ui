@@ -34,11 +34,12 @@
  * and a control drawn without a field takes the attribute directly. The root
  * writes `novalidate`, so the browser's own checks stay out of the way.
  *
- * `Validation.make(fields, { mode })` decides when each field starts showing
- * its error: `"onSubmit"`, the default, `"onChange"` or `"onBlur"`. Every
- * field shows after a tried submit, and an error clears as soon as the
- * value is corrected. For `"onBlur"`, record the blur with
- * `Validation.blur` from the control's `blur` handler.
+ * The `mode` passed to `Validation.make` decides when each field starts
+ * showing its error: `"onSubmit"`, the default, `"onChange"` or
+ * `"onBlur"`. Every field shows after a tried submit, and an error clears
+ * as soon as the value is corrected. For `"onBlur"`, with
+ * `const Signup = Validation.make(fields, { mode: "onBlur" })`, record the
+ * blur with `Signup.blur(state, name)` from the control's `blur` handler.
  *
  * Every submit emits `Submitted` with the form's named controls, and the
  * browser's own submission is prevented. A consumer that keeps the values in
