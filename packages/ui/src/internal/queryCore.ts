@@ -191,11 +191,10 @@ interface Source {
 }
 
 /**
- * A signal that listens to `names` on `source` only while subscribed, reading
- * each event with `read`; unsubscribed, `get` calls `read()`. A change made
- * while one is delivered waits its turn, so every listener hears each in order.
- * A listener's throw goes to `report`: the default reports it in a microtask,
- * as a DOM listener's is, so the rest still hear.
+ * A signal that listens to `names` on `source` only while subscribed;
+ * unsubscribed, `get` calls `read()`. Nested changes are delivered in order.
+ * A listener's throw goes to `report`, which by default rethrows it in a
+ * microtask so the other listeners still run.
  *
  * @internal
  */
@@ -252,7 +251,7 @@ export const makeSourceSignal = (
 }
 
 /**
- * A settable signal, for tests. A listener's throw propagates out of `set`.
+ * A settable signal, for tests. `set` rethrows a listener's error.
  *
  * @internal
  */

@@ -367,9 +367,9 @@ export const htmlHost: Context.Service.Shape<typeof Html.Host> = {
  * `document` defaults to the global `document`. Closing the Layer removes the
  * host's listeners. `Query.Visibility` reads `document.visibilityState` and
  * `Query.Connectivity` reads `defaultView.navigator.onLine`. Every root and
- * Layer on a document shares the same two signals, which listen to it only
- * while something subscribes, so whoever subscribes to them directly must
- * unsubscribe. The signals,
+ * Layer on a document shares these two signals, which listen only while
+ * subscribed. Closing a Layer doesn't release another subscriber's listeners,
+ * so a direct subscriber must unsubscribe. The signals,
  * `HtmlSubscription.GlobalEvents`, `HtmlSubscription.AnimationFrames`,
  * `HtmlSubscription.MediaQueries`, `HtmlImages.Images` and `HtmlFiles.Files`
  * use the document and its `defaultView`, never globals.
