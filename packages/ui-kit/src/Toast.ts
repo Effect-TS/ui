@@ -349,8 +349,8 @@ type Entry = typeof Entry.Type
 
 // Newest first. `hovering`: the pointer is on the viewport. `focused`:
 // keyboard focus is in it. `windowFocused`: the window has focus.
-// `visible`: the page is visible. The timers run only while all four allow
-// it.
+// `visible`: the page isn't hidden. The timers run only while all four
+// allow it.
 const ToastProviderModel = Schema.Struct({
   toasts: Schema.Array(Entry),
   hovering: Schema.Boolean,
@@ -426,10 +426,9 @@ const heights = (node: HTMLElement) =>
     )
   )
 
-// Once the finite transitions and animations the ending style starts have
-// run. Without any, at once. The wait lasts until it's interrupted, not
-// while the node is connected, so a host detached for a moment doesn't
-// strand the toast.
+// Once the finite animations the ending style starts have run, or at once
+// without any. It waits until interrupted, not while connected, so a host
+// detached for a moment doesn't strand the toast.
 const exited = (node: HTMLElement) =>
   Stream.fromEffect(Effect.callback<Tracked>((resume, signal) => {
     const frame = frameOf(node.ownerDocument.defaultView)
@@ -637,8 +636,7 @@ const TrackViewport = Mount.makeStream(
     )
 )
 
-// The window's focus and the page's visibility, since the timers pause
-// while the toasts can't be seen.
+// The timers pause while the window is blurred or the page is hidden.
 const attention = [
   HtmlSubscription.onWindow("focus", ToastProviderMessage.FocusedWindow()),
   HtmlSubscription.onWindow("blur", ToastProviderMessage.BlurredWindow()),
@@ -651,8 +649,6 @@ const attention = [
 const expandedBy = (model: ToastProviderModel): boolean =>
   model.hovering || model.focused
 
-// The timers run while the stack is collapsed, the window has focus and the
-// page is visible.
 const pausedBy = (model: ToastProviderModel): boolean =>
   expandedBy(model) || !model.windowFocused || !model.visible
 
@@ -912,11 +908,10 @@ export const ToastProvider = Html.component({
     const empty = !model.toasts.some((toast) => toast.transition !== "ending")
     const frontmost = model.toasts[0]?.height ?? 0
     const owner = p.id("viewport")
-    // The assertive region is always there, so a high-priority toast's text
-    // is added to a live region that already exists and is announced. Its
-    // toast root uses aria-live="off" to avoid a second announcement from the
-    // polite viewport. Each copy is atomic on its own, so a second one
-    // doesn't read the first again.
+    // The assertive region always exists, so screen readers announce text
+    // added to it. Each copy is atomic, so a new one doesn't reread the
+    // others, and its root has aria-live="off" so the polite viewport doesn't
+    // announce it twice.
     const urgent = model.toasts.filter((toast) =>
       toast.priority === "high" && toast.transition !== "ending"
     )

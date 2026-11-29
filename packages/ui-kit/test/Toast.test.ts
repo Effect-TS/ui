@@ -307,8 +307,6 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(shadow.activeElement, post)
     }))
 
-  // Only finite animations hold the exit, and a cancelled one is looked
-  // up again even if the host was detached meanwhile.
   it.effect("a closing toast leaves despite an infinite animation on its root, or a cancelled one while its host is detached", () =>
     Effect.gen(function*() {
       const animation = (endTime: number, finished: Promise<void>) =>
