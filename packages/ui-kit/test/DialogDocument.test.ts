@@ -403,6 +403,23 @@ const tab = (shiftKey = false) => {
 }
 const layerOf = (dialog: Element) => dialog.firstElementChild!
 
+// Frames held back, as on a busy page, until `release` runs them.
+const holdFrames = Effect.acquireRelease(
+  Effect.sync(() => {
+    const original = window.requestAnimationFrame
+    const held: Array<FrameRequestCallback> = []
+    window.requestAnimationFrame = (callback) => held.push(callback)
+    return {
+      original,
+      release: () => {
+        window.requestAnimationFrame = original
+        for (const callback of held.splice(0)) callback(performance.now())
+      }
+    }
+  }),
+  ({ original }) => Effect.sync(() => (window.requestAnimationFrame = original))
+)
+
 const elsewhere = Effect.acquireRelease(
   Effect.sync(() => {
     const other = document.implementation.createHTMLDocument()
@@ -1126,6 +1143,16 @@ describe("Dialog in a document", { concurrent: false }, () => {
       yield* tick
       yield* tick
       assert.strictEqual(document.activeElement?.id, "first")
+    }))
+
+  it.effect("focus moved inside the dialog before its opening frame stays where it went", () =>
+    Effect.gen(function*() {
+      const { release } = yield* holdFrames
+      yield* mountPage({})
+      byId("second").focus()
+      release()
+      yield* tick
+      assert.strictEqual(document.activeElement?.id, "second")
     }))
 
   it.effect("a press that ends inside the popup isn't outside, though its click lands around it", () =>
