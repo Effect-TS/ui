@@ -373,9 +373,15 @@ describe("HtmlHydrate", () => {
     }).pipe(Effect.scoped))
 
   describe("a served lazy child", () => {
+    let decodeGate: Effect.Effect<void> = Effect.void
     const Page = Html.component({
       name: "Page",
-      model: Schema.Date,
+      model: Schema.Date.pipe(Schema.decode({
+        decode: SchemaGetter.transformEffect((at: Date) =>
+          Effect.andThen(Effect.suspend(() => decodeGate), Effect.succeed(at))
+        ),
+        encode: SchemaGetter.passthrough()
+      })),
       message: Schema.Never
     }).make({
       init: () => new Date(0),
@@ -386,17 +392,20 @@ describe("HtmlHydrate", () => {
       const LazyPage = Component.lazy("LazyPage", load)
       return Html.component({
         name: "App",
-        model: Schema.Null,
-        message: Schema.Never
+        model: Schema.Number,
+        message: Bumped
       }).make({
-        init: () => null,
-        update: ($) => $.model,
-        view: (h) =>
-          h.div(LazyPage(h, {
-            key: "p",
-            fallback: (result) =>
-              h.p(result._tag === "Failure" ? "Failed" : "Loading…")
-          }))
+        init: () => 0,
+        update: ($) => $.model + 1,
+        view: (h, count) =>
+          h.div(
+            h.button.on("click", Bumped.Bumped()).children(String(count)),
+            LazyPage(h, {
+              key: "p",
+              fallback: (result) =>
+                h.p(result._tag === "Failure" ? "Failed" : "Loading…")
+            })
+          )
       })
     }
     const served = HtmlServer.renderToHtml(
@@ -404,25 +413,43 @@ describe("HtmlHydrate", () => {
       {}
     )
 
-    it.effect("keeps its nodes while its module loads, then adopts them", () =>
+    it.effect("keeps its nodes while its module loads and its state decodes, then adopts them", () =>
       Effect.gen(function*() {
         const rendered = yield* served
         let release!: () => void
         const loaded = new Promise<void>((resolve) => release = resolve)
+        const decoding = yield* Deferred.make<void>()
+        decodeGate = Deferred.await(decoding)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            decodeGate = Effect.void
+          })
+        )
         const App = app(() => loaded.then(() => Page))
         const root = yield* container(rendered.html)
         const server = [...root.querySelectorAll("*")]
-        yield* HtmlHydrate.hydrateEffect(App, {}, root, {
+        const hydrated = yield* HtmlHydrate.hydrateEffect(App, {}, root, {
           ...rendered.state,
           "/App/LazyPage[p]": "1970-01-01T00:00:01.000Z"
         })
+        let adopted = false
+        yield* hydrated.adopted.pipe(
+          Effect.tap(() => Effect.sync(() => adopted = true)),
+          Effect.forkScoped
+        )
+        yield* tick
+        root.querySelector("button")!.click()
         yield* tick
         sameElements(root, server)
-        assert.strictEqual(root.textContent, "Settings0")
+        assert.strictEqual(root.textContent, "1Settings0")
         release()
         yield* tick
         sameElements(root, server)
-        assert.strictEqual(root.textContent, "Settings1000")
+        assert.isFalse(adopted)
+        yield* Deferred.succeed(decoding, undefined)
+        yield* hydrated.adopted
+        sameElements(root, server)
+        assert.strictEqual(root.textContent, "1Settings1000")
       }).pipe(Effect.scoped))
 
     it.effect("shows the Failure fallback without loading again when its module fails", () =>
@@ -436,10 +463,7 @@ describe("HtmlHydrate", () => {
         const root = yield* container(rendered.html)
         yield* HtmlHydrate.hydrateEffect(App, {}, root, rendered.state)
         yield* tick
-        assert.strictEqual(
-          root.innerHTML.replace(/<!--.*?-->/g, ""),
-          "<div><p>Failed</p></div>"
-        )
+        assert.strictEqual(root.textContent, "0Failed")
         assert.strictEqual(loads, 1)
       }).pipe(Effect.scoped))
   })

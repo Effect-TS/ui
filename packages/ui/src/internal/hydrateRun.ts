@@ -300,7 +300,8 @@ export const make = (
         }
         range?.done()
         Kernel.flush(tree)
-        held.delete(rec)
+        // A loaded lazy child is held again while its state decodes.
+        if (!drops.has(rec)) held.delete(rec)
         finish()
       })
     }

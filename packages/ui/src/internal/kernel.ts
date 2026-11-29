@@ -413,6 +413,9 @@ export const rendered = { _tag: "Rendered" } as const
 
 const emptyText: View.Text = { _tag: "Text", text: "" }
 
+// The placeholders of children the host holds.
+const placeholders = new WeakSet<Rec>()
+
 const fallbackOf = (
   owner: Instance,
   view: View.Child<any, any>,
@@ -1079,7 +1082,7 @@ export const mountChild = (
   const loaded = component["~load"] === undefined
     ? component
     : component["~load"](owner, rec, at)
-  if (loaded === null) held = create(owner, emptyText)
+  if (loaded === null) placeholders.add(held = create(owner, emptyText))
   else if (loaded === undefined) {
     held = loadingIn(
       owner,
@@ -1111,7 +1114,7 @@ export const mountChild = (
       }
     }
   } else if (owner.tree.host.hold?.(owner, rec, at, component)) {
-    held = create(owner, emptyText)
+    placeholders.add(held = create(owner, emptyText))
   }
   const child = rec.inst = held === undefined
     ? new Instance(owner.tree, component, owner, rec, view.props, env)
@@ -1406,6 +1409,8 @@ export const patchChild = (
   }
   old.v = view
   if (shown !== undefined) {
+    // A held child keeps its placeholder: the host settles it with the latest view.
+    if (placeholders.has(shown[0]!)) return old
     shown[0] = child === inst
       ? (view.component as Runnable)["~load"] === undefined
         ? inFallback(
