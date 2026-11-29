@@ -339,7 +339,7 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.isNull(byId("t4"))
     }))
 
-  it.effect("a tap on the stack doesn't pause the timers", () =>
+  it.effect("a tap neither pauses the timers nor resumes them under the mouse", () =>
     Effect.gen(function*() {
       const { byId, region } = yield* mountPage(200)
       byId("post")!.click()
@@ -355,6 +355,31 @@ describe("ToastProvider", { concurrent: false }, () => {
       yield* TestClock.adjust("200 millis")
       yield* tick
       assert.isNull(byId("t1"))
+
+      // A tap beside the stack the mouse rests on isn't the mouse leaving,
+      // while the mouse moving over the page is, with no pointerleave.
+      byId("post")!.click()
+      region.dispatchEvent(
+        new PointerEvent("pointerenter", { pointerType: "mouse" })
+      )
+      yield* tick
+      document.body.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, pointerType: "touch" })
+      )
+      document.body.dispatchEvent(
+        new MouseEvent("mouseover", { bubbles: true })
+      )
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNotNull(byId("t2"))
+      document.body.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
+      )
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNull(byId("t2"))
     }))
 })
 

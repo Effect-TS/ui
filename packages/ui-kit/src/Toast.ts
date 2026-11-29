@@ -196,7 +196,7 @@ import {
   withStyle
 } from "./internal/attributes.ts"
 import { activeOf, focusVisible } from "./internal/dom.ts"
-import { onHover } from "./internal/interaction.ts"
+import { isHover, onHover } from "./internal/interaction.ts"
 import { keepOnTop, layered } from "./internal/topLayer.ts"
 
 /**
@@ -564,9 +564,12 @@ const TrackViewport = Mount.makeStream(
           focused = false
           Queue.offerUnsafe(queue, "BlurredViewport")
         }
-        // A toast removed under the pointer sends no pointerleave.
-        const onMouseOver = (event: MouseEvent) => {
-          if (hovering && !event.composedPath().includes(node)) {
+        // A toast removed under the pointer sends no pointerleave. A tap's
+        // pointerover isn't the hovering pointer moving.
+        const onPointerOver = (event: PointerEvent) => {
+          if (
+            hovering && isHover(event) && !event.composedPath().includes(node)
+          ) {
             hovering = false
             Queue.offerUnsafe(queue, "LeftViewport")
           }
@@ -592,7 +595,7 @@ const TrackViewport = Mount.makeStream(
             const controller = new AbortController()
             const { signal } = controller
             document.addEventListener("keydown", onKeyDown, { signal })
-            document.addEventListener("mouseover", onMouseOver, {
+            document.addEventListener("pointerover", onPointerOver, {
               capture: true,
               signal
             })

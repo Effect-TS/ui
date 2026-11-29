@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { UiSchema } from "@effect/ui"
-import { DirectionProvider, Menu, type MenuItem } from "@effect/ui-kit"
+import {
+  DirectionProvider,
+  Menu,
+  type MenuItem,
+  MenuTrigger
+} from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
@@ -939,4 +944,36 @@ describe("Menu in a document", { concurrent: false }, () => {
         "share RequestedClose trigger-hover"
       ])
     }))
+
+  it.effect("a tap on a MenuTrigger leaves the resting mouse's hover to finish", () =>
+    Effect.gen(function*() {
+      const Rested = UiSchema.TaggedEnum({ Rested: {} })
+      const Detached = Html.component({
+        name: "Detached",
+        model: Schema.Number,
+        message: Rested
+      }).make({
+        init: () => 0,
+        update: { Rested: ($) => $.model + 1 },
+        view: (h) =>
+          MenuTrigger(h, {
+            element: h.button.attr("id", "detached"),
+            props: { open: false, popupId: "menu", delay: 0 },
+            onHover: Rested.Rested()
+          })
+      })
+      const root = yield* BrowserHost.mountEffect(
+        Detached,
+        {},
+        yield* container
+      )
+      yield* tick
+      const trigger = byId("detached")
+      mouse(trigger, "mouseenter")
+      for (const type of ["pointerenter", "pointerleave"]) {
+        trigger.dispatchEvent(new PointerEvent(type, { pointerType: "touch" }))
+      }
+      yield* tick
+      assert.strictEqual(root.model(), 1)
+    }).pipe(Effect.scoped))
 })

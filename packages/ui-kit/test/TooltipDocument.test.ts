@@ -4,7 +4,14 @@ import { Tooltip } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { byId, container, mouse, popovers, tick } from "./utils/document.ts"
+import {
+  byId,
+  container,
+  mouse,
+  popovers,
+  press,
+  tick
+} from "./utils/document.ts"
 
 const rects = new Map<
   string,
@@ -322,6 +329,25 @@ describe("Tooltip in a document", { concurrent: false }, () => {
       )
       yield* tick
       assert.isFalse(root.model()!.open)
+    }).pipe(Effect.scoped))
+
+  it.effect("a tap closes it outside the trigger and popup, whatever the mouse hovers", () =>
+    Effect.gen(function*() {
+      const root = yield* mountPage()
+      const open = () => root.model()!.open
+      // A tap's compatibility mousedown follows its touch pointerdown.
+      const tap = (target: Element) => {
+        press(target, "touch")
+        target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+      }
+      tap(byId("popup"))
+      tap(byId("trigger"))
+      yield* tick
+      assert.isTrue(open())
+      mouse(byId("trigger"), "mouseenter", 410, 710)
+      tap(document.body)
+      yield* tick
+      assert.isFalse(open())
     }).pipe(Effect.scoped))
 
   it.effect("places the positioner itself, flipped above a trigger near the bottom, and reports the side", () =>

@@ -417,8 +417,7 @@ describe("Tooltip", () => {
       scene.props({ open: true })
       scene.mounted(tracking(scene), placed())
       assert.deepStrictEqual(scene.subscriptions, [
-        `@effect/ui/html/document:"keydown"`,
-        `@effect/ui/html/document:"mousedown","capture"`
+        `@effect/ui/html/document:"keydown"`
       ])
     }))
 
@@ -479,18 +478,9 @@ describe("Tooltip", () => {
       scene.focus(trigger)
         .emitted({ _tag: "RequestedOpen" })
         .props({ open: true, closeDelay: 300 })
+      // A press elsewhere that leaves focus on the trigger still closes it.
       scene.mounted(tracking(scene), placed())
-      // A press on the positioner is inside.
-      scene.fire(positioner, "pointerenter")
-        .fireDocument("mousedown")
-        .expectDefaultPrevented(false)
-      assert.deepStrictEqual(scene.current.emitted, [])
-      // Keyboard focus holds the tooltip open after the pointer leaves, and
-      // a press elsewhere that leaves focus on the trigger still closes it.
-      scene.fire(positioner, "pointerleave")
-        .mounted(tracking(scene), sent("LeftHoverArea"))
-      assert.deepStrictEqual(scene.current.pending, [])
-      scene.fireDocument("mousedown")
+        .mounted(tracking(scene), sent("PressedOutside"))
         .emitted({ _tag: "RequestedClose" })
 
       // Without focus, the close delay holds it open, and a press ends the wait.
@@ -504,7 +494,7 @@ describe("Tooltip", () => {
           { delay: 300 }
         ]
       )
-      scene.fireDocument("mousedown")
+      scene.mounted(tracking(scene), sent("PressedOutside"))
         .emitted({ _tag: "RequestedClose" })
       assert.deepStrictEqual(scene.current.pending, [])
     }))
@@ -532,7 +522,6 @@ describe("Tooltip", () => {
     const tooltip = Story.parts(Tooltip, {
       model: {
         onTrigger: false,
-        onPositioner: false,
         inArea: false,
         focused: false,
         instant: null,
@@ -716,7 +705,7 @@ describe("Tooltip", () => {
       assert.isUndefined(instant("italic"))
     }).pipe(Effect.provide(TestHost.layer())))
 
-  it.effect("a press outside closes a tooltip that Back brought back open", () => {
+  it.effect("Escape closes a tooltip that Back brought back open", () => {
     const history = Router.memoryHistory("/")
     return Effect.gen(function*() {
       const root = yield* TestHost.mount(Pages, Router.props(PageRoute))
@@ -735,7 +724,7 @@ describe("Tooltip", () => {
       yield* TestHost.settle
       assert.strictEqual(Locator.textOf(open()!), "bold")
 
-      yield* TestGlobalEvents.fire("document", "mousedown")
+      yield* TestGlobalEvents.fire("document", "keydown", { key: "Escape" })
       yield* TestHost.settle
       assert.isUndefined(open())
     }).pipe(

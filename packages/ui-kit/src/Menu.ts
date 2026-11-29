@@ -2141,7 +2141,9 @@ const MenuTriggerHover = Mount.makeStream(
         clearTimeout(timer)
         timer = setTimeout(() => Queue.offerUnsafe(queue, undefined), delay)
       }
-      const leave = () => clearTimeout(timer)
+      const leave = (event: PointerEvent) => {
+        if (isHover(event)) clearTimeout(timer)
+      }
       const controller = new AbortController()
       const options = { signal: controller.signal }
       return Effect.acquireRelease(
