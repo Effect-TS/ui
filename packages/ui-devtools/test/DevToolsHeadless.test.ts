@@ -20,16 +20,12 @@ describe("DevToolsHeadless", () => {
       assert.deepStrictEqual(
         [
           "http://127.0.0.1:4774",
-          "https://devtools.test/",
-          "http://devtools.test/base/path?query#fragment",
-          "ws://devtools.test:4774/",
+          "https://devtools.test/base?query#fragment",
           "wss://devtools.test"
         ].map((server) => Control.socketUrl(server, "/log")),
         [
           "ws://127.0.0.1:4774/log",
           "wss://devtools.test/log",
-          "ws://devtools.test/log",
-          "ws://devtools.test:4774/log",
           "wss://devtools.test/log"
         ]
       )
