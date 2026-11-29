@@ -1019,7 +1019,7 @@ const watch = (
         ;(current.touch || input === null ? popup() : input).focus({
           preventScroll: true
         })
-        keepFocus(find("data-combobox-trigger"), signal)
+        if (current.pressing) keepFocus(find("data-combobox-trigger"), signal)
       }
       if (!current.started) {
         frame(() => frame(() => send(Message.RenderedFirstFrame())))
