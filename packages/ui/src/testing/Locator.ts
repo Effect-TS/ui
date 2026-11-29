@@ -166,14 +166,13 @@ export const text = (
 }
 
 /**
- * Elements with the attribute `name`, equal to `value` or matching it when
- * one is given.
+ * Elements with the attribute `name`, equal to or matching `value` when one
+ * is given.
  *
  * **Details**
  *
  * A string matches the whole value, so `attr("class", "row")` skips
- * `class="row selected"`; use `className` for one class. A prefix is
- * `/^prefix/`.
+ * `class="row selected"`; use `className` for that. A prefix is `/^prefix/`.
  *
  * @stability experimental
  * @category locators
@@ -194,8 +193,8 @@ export const attr = (name: string, value?: string | RegExp): Locator => {
 }
 
 /**
- * Elements whose `class` attribute has the token `name`. Tokens are split on
- * HTML's ASCII whitespace, as in CSS, so `className("")` matches nothing.
+ * Elements whose `class` has the token `name`, split on ASCII whitespace as
+ * in CSS.
  *
  * @stability experimental
  * @category locators

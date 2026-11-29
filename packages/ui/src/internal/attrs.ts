@@ -15,8 +15,7 @@ export const own = (values: Locator.Node["attrs"], name: string) =>
 
 /**
  * Tests values against `expected`. A RegExp is copied once and rewound before
- * each test, so `g` and `y` flags neither carry state between values nor
- * touch the caller's `lastIndex`.
+ * each test, so `g` and `y` flags carry no state.
  *
  * @internal
  */
