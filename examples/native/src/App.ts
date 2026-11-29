@@ -85,6 +85,10 @@ const button = {
 
 const label = { color: "white", fontSize: 18, textAlign: "center" } as const
 
+const rowButton = { ...button, flexGrow: 1, paddingHorizontal: 8 } as const
+
+const rowLabel = { ...label, fontSize: 16 } as const
+
 const field = {
   borderWidth: 1,
   borderColor: "#9ca3af",
@@ -95,7 +99,9 @@ const field = {
 const pressable = (
   h: Native.H<typeof Message.Type>,
   message: typeof Message.Type,
-  text: string
+  text: string,
+  box: Native.ViewStyle = button,
+  textStyle: Native.TextStyle = label
 ) =>
   Pressable(h, {
     onPress: message,
@@ -103,7 +109,7 @@ const pressable = (
       pressedStyle: { backgroundColor: "#374151" },
       android_ripple: { color: "#ffffff40" }
     }
-  }).style(button).children(h.text.style(label).children(text))
+  }).style(box).children(h.text.style(textStyle).children(text))
 
 export const Home = Native.component({
   name: "Home",
@@ -279,16 +285,30 @@ export const Home = Native.component({
           pressable(h, Message.ClickedReset(), "Reset"),
           pressable(h, Message.ClickedIncrement(), "+")
         ),
-      h.input.value(model.name).placeholder("Your name")
-        .style({ ...field, fontSize: 18 })
-        .on("input", ({ value }) => Message.ChangedName({ value })),
+      h.view.style({ flexDirection: "row", gap: 12 })
+        .children(
+          h.input.value(model.name).placeholder("Your name")
+            .style({ ...field, flex: 1, fontSize: 18 })
+            .on("input", ({ value }) => Message.ChangedName({ value })),
+          pressable(h, Message.ClickedAdd(), "Add to list")
+        ),
+      // Keep navigation above Notes: only the list scrolls, and larger text can wrap this row.
+      h.view.style({ flexDirection: "row", flexWrap: "wrap", gap: 12 })
+        .children(
+          pressable(
+            h,
+            Message.ToggledVirtual(),
+            "Virtual list",
+            rowButton,
+            rowLabel
+          ),
+          pressable(h, Message.ToggledList(), "Long list", rowButton, rowLabel),
+          Link(h, { href: AppRoute.print(AppRoute.About()) }).style(rowButton)
+            .children(h.text.style(rowLabel).children("About"))
+        ),
       h.input.value(model.notes).placeholder("Notes").prop("multiline", true)
         .style({ ...field, minHeight: 72, fontSize: 16 })
         .on("input", ({ value }) => Message.ChangedNotes({ value })),
-      h.text.style({ fontSize: 18, color: "#374151" }).children(
-        "Hello, ",
-        h.text.style({ fontWeight: "bold" }).children(model.name || "stranger")
-      ),
       Pan(h, {
         onMove: ({ dx }) => Message.Dragged({ dx }),
         onEnd: Message.Dropped(),
@@ -301,12 +321,9 @@ export const Home = Native.component({
         borderRadius: 8,
         backgroundColor: "#e5e7eb"
       }).children(h.text.style({ fontSize: 16 }).children("Drag me")),
-      h.view.style({ flexDirection: "row", gap: 12 }).children(
-        pressable(h, Message.ClickedAdd(), "Add to list"),
-        pressable(h, Message.ToggledVirtual(), "Virtual list"),
-        pressable(h, Message.ToggledList(), "Long list"),
-        Link(h, { href: AppRoute.print(AppRoute.About()) }).style(button)
-          .children(h.text.style(label).children("About"))
+      h.text.style({ fontSize: 18, color: "#374151" }).children(
+        "Hello, ",
+        h.text.style({ fontWeight: "bold" }).children(model.name || "stranger")
       ),
       h.text.style({ fontSize: 16, color: "#374151" }).children(
         model.selected === "" ? "Tap an item" : `Selected ${model.selected}`,
