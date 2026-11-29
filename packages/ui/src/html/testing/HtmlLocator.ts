@@ -56,7 +56,7 @@ interface Reader<N> {
   readonly tag: (node: N) => string
   readonly attr: (node: N, name: string) => string | undefined
   readonly prop: (node: N, name: string) => unknown
-  /** Whether a reflected boolean attribute such as `hidden` or `inert` is on. */
+  /** Whether `hidden` or `inert` is set, accounting for property reflection. */
   readonly flag: (node: N, name: string) => boolean
   readonly children: (node: N) => ReadonlyArray<N>
   /** The text of a text node, or `undefined` for anything else. */
@@ -70,7 +70,7 @@ const isDom = (node: unknown): node is globalThis.Node =>
 const domReader: Reader<globalThis.Node> = {
   isElement: (node) => node.nodeType === 1,
   tag: (node) => (node as globalThis.Element).localName,
-  // Through the node's prototype and by attribute: a form's named controls shadow its properties and methods.
+  // Named form controls can shadow properties and methods, so read attributes through the prototype.
   attr: (node, name) =>
     node.nodeType === 1
       ? (Object.getPrototypeOf(node).getAttribute.call(node, name) ?? undefined)
@@ -89,7 +89,6 @@ const structuralReader: Reader<Locator.Node> = {
   tag: (node) => node.tag!,
   attr: (node, name) => node.attrs?.[name],
   prop: (node, name) => node.props?.[name],
-  // Attributes and properties are stored apart: a defined property wins, truthy as the browser reflects it.
   flag: (node, name) => {
     const prop = node.props?.[name]
     return prop === undefined ? node.attrs?.[name] !== undefined : !!prop

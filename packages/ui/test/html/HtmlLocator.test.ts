@@ -245,7 +245,7 @@ describe("HtmlLocator", () => {
         expect(HtmlLocator.dialogState(open.get(dialog))).toBe("open")
         // A static `open` attribute counts too.
         expect(HtmlLocator.dialogState(el("dialog", { open: "" }))).toBe("open")
-        // Like the renderer, only `true` and `"modal"` open it.
+        // Match the renderer's handling of non-boolean values.
         expect(
           HtmlLocator.dialogState({ tag: "dialog", props: { open: "false" } })
         )
