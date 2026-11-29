@@ -227,7 +227,7 @@ const movementY = "--swipe-movement-y"
  * An element takes one mount. To do more on the element than swipe it, pass
  * `Mount.makeStream` a body that merges this Stream with its own. The
  * arguments are the ones a body gets: the node, the args and the Stream of
- * later args.
+ * later args. Without the Stream, the args stay as given.
  *
  * @stability experimental
  * @category mounts
@@ -236,7 +236,7 @@ const movementY = "--swipe-movement-y"
 export const trackSwipe = (
   node: HTMLElement,
   args: TrackSwipeArgs,
-  changes: Stream.Stream<TrackSwipeArgs>
+  changes?: Stream.Stream<TrackSwipeArgs>
 ): Stream.Stream<Event> =>
   Stream.callback<Event>((queue) => {
     const style = node.style
@@ -291,13 +291,15 @@ export const trackSwipe = (
     return Effect.acquireRelease(
       Effect.sync(start).pipe(
         Effect.tap(() =>
-          Effect.forkScoped(Stream.runForEach(changes, (next) =>
-            Effect.sync(() => {
-              if (sameArgs(next, current)) return
-              current = next
-              stop()
-              start()
-            })))
+          changes === undefined
+            ? Effect.void
+            : Effect.forkScoped(Stream.runForEach(changes, (next) =>
+              Effect.sync(() => {
+                if (sameArgs(next, current)) return
+                current = next
+                stop()
+                start()
+              })))
         )
       ),
       () =>

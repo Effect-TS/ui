@@ -201,9 +201,9 @@ export const swipe = (
       const moved = Math.abs(along)
       const last = releaseVelocity(samples, point, ended.timeStamp)
       const dismissed = released && directions.includes(direction) &&
-        moved >= minSwipeThreshold &&
         (moved >= distance ||
-          displacement(direction, last.x, last.y) >= fast)
+          moved >= minSwipeThreshold &&
+            displacement(direction, last.x, last.y) >= fast)
       if (dismissed) node.setAttribute("data-swipe-direction", direction)
       else node.style.removeProperty(horizontal ? movementX : movementY)
       report({ _tag: "EndedSwipe", dismissed, direction })

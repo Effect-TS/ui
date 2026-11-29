@@ -8,7 +8,10 @@ import { byId, container, tick } from "./utils/document.ts"
 
 const Message = UiSchema.TaggedEnum({
   Swiped: { event: Swipe.Event },
-  Changed: { directions: Schema.Array(Swipe.Direction) },
+  Changed: {
+    directions: Schema.Array(Swipe.Direction),
+    distance: Schema.Number
+  },
   Dropped: {}
 })
 
@@ -16,12 +19,18 @@ const Page = Html.component({
   name: "Page",
   model: Schema.Struct({
     directions: Schema.Array(Swipe.Direction),
+    distance: Schema.Number,
     mounted: Schema.Boolean,
     log: Schema.Array(Schema.String)
   }),
   message: Message
 }).make({
-  init: () => ({ directions: ["left", "right"], mounted: true, log: [] }),
+  init: () => ({
+    directions: ["left", "right"],
+    distance: 100,
+    mounted: true,
+    log: []
+  }),
   update: {
     Swiped: ($, { event }) => ({
       ...$.model,
@@ -30,7 +39,11 @@ const Page = Html.component({
         event._tag === "Dismissed" ? "Dismissed:" + event.direction : event._tag
       ]
     }),
-    Changed: ($, { directions }) => ({ ...$.model, directions }),
+    Changed: ($, { directions, distance }) => ({
+      ...$.model,
+      directions,
+      distance
+    }),
     Dropped: ($) => ({ ...$.model, mounted: false })
   },
   view: (h, model) => {
@@ -38,13 +51,21 @@ const Page = Html.component({
     return h.div(
       model.mounted
         ? row.onMount(
-          Swipe.TrackSwipe({ directions: model.directions, distance: 100 })
-            .pipe(Mount.map((event) => Message.Swiped({ event })))
+          Swipe.TrackSwipe({
+            directions: model.directions,
+            distance: model.distance
+          }).pipe(Mount.map((event) => Message.Swiped({ event })))
         )
         : row
     )
   }
 })
+
+// A body with fixed args calls `trackSwipe` without the Stream of changes.
+Swipe.trackSwipe satisfies (
+  node: HTMLElement,
+  args: Swipe.TrackSwipeArgs
+) => unknown
 
 let time = 100
 const pointer = (type: string, x: number, y: number, buttons = 1) => {
@@ -110,7 +131,7 @@ describe("Swipe in a document", { concurrent: false }, () => {
       yield* tick
       assert.isNull(row.getAttribute("data-swipe-direction"))
       assert.strictEqual(style("--swipe-movement-x"), "20px")
-      root.send(Message.Changed({ directions: ["up"] }))
+      root.send(Message.Changed({ directions: ["up"], distance: 8 }))
       yield* tick
       release(20, 0)
       yield* tick
@@ -119,15 +140,16 @@ describe("Swipe in a document", { concurrent: false }, () => {
       assert.strictEqual(style("transition"), "")
       assert.strictEqual(style("touch-action"), "pan-x")
 
-      // Dropping the mount after a dismissal puts back touch-action only.
-      drag(0, -120)
-      release(0, -120)
+      // A slow 8px reaches a distance of 8, under the 10px a fast release
+      // needs. Dropping the mount after it puts back touch-action only.
+      drag(0, -8)
+      release(0, -8)
       yield* tick
       root.send(Message.Dropped())
       yield* tick
       assert.deepStrictEqual(log().slice(6), ["Started", "Dismissed:up"])
       assert.strictEqual(style("touch-action"), "manipulation")
-      assert.strictEqual(style("--swipe-movement-y"), "-120px")
+      assert.strictEqual(style("--swipe-movement-y"), "-8px")
       assert.strictEqual(row.getAttribute("data-swipe-direction"), "up")
     }))
 })
