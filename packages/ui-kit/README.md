@@ -69,6 +69,7 @@ Test wrapper event mappings and the props they feed back with `HtmlPlay` on `Tes
 - [Switch](src/Switch.ts): a controlled on/off setting.
 - [Tabs](src/Tabs.ts): a list of tabs that each show a panel, whose active tab lives in your Model, with roving focus, link tabs, panel enter and exit transitions, and an indicator placed under the active tab with CSS variables.
 - [Toast](src/Toast.ts): `ToastProvider`, a stack of notifications that components inside it post to, which close after a timeout.
+- [Toaster](src/Toaster.ts): `Toaster`, a service that posts toasts from outside the component tree, and `ToasterRelay`, which shows them in the provider above it.
 - [Toggle](src/Toggle.ts): a controlled two-state button, pressed or not.
 - [ToggleGroup](src/ToggleGroup.ts): a row of toggle buttons whose pressed values live in your Model, one at a time or several, with the arrow keys moving focus between them.
 - [Toolbar](src/Toolbar.ts): a row or column of buttons, links, inputs, toggle groups and menu or select triggers with one tab stop, the arrow keys moving focus between them.

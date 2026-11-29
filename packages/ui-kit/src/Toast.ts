@@ -113,10 +113,9 @@
  *
  * **Limits**
  *
- * Toasts anchored to another element, swiping a toast
- * away, and adding a toast from outside the component tree aren't
- * supported. Code outside the tree reaches the app through a Command result,
- * whose `update` can send to the provider.
+ * Toasts anchored to another element and swiping a toast away aren't
+ * supported. Code outside the component tree, such as an Effect service,
+ * posts toasts with the `Toaster` service instead.
  *
  * **Example** (A save button that shows a toast)
  *
@@ -313,13 +312,36 @@ export const ToastProviderEvents = UiSchema.TaggedEnum({
  */
 export type ToastProviderEvents = typeof ToastProviderEvents.Type
 
-// The first three are what senders post. The rest are facts from the parts,
-// the viewport's and the toasts' mounts, and the timers.
-const ToastProviderMessage = UiSchema.TaggedEnum({
+const requests = {
   RequestedAdd: { toast: ToastData },
   // Every field but `id` is optional, so a toast's fields are also a change's.
   RequestedUpdate: ToastData.fields,
-  RequestedClose: { id: Schema.String },
+  RequestedClose: { id: Schema.String }
+}
+
+/**
+ * What a sender posts to a `ToastProvider`: `RequestedAdd`,
+ * `RequestedUpdate` and `RequestedClose`, as the module describes.
+ *
+ * @stability experimental
+ * @category schemas
+ * @since 0.1.0
+ */
+export const ToastRequest = UiSchema.TaggedEnum(requests)
+
+/**
+ * What a sender posts to a `ToastProvider`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type ToastRequest = typeof ToastRequest.Type
+
+// The requests, then facts from the parts, the viewport's and the toasts'
+// mounts, and the timers.
+const ToastProviderMessage = UiSchema.TaggedEnum({
+  ...requests,
   ClickedClose: { id: Schema.String },
   PressedEscape: { id: Schema.String },
   EnteredViewport: {},
