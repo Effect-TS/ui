@@ -121,9 +121,10 @@ const canonicalAttrs = (
 const ignore = () => {}
 
 type Node = globalThis.Node & {
-  $r?: Kernel.Rec
   moveBefore?: ParentNode["moveBefore"]
 }
+
+type Recorded = Record<symbol, Kernel.Rec | undefined>
 
 /** @internal */
 export const written = new WeakMap<globalThis.Node, Map<string, unknown>>()
@@ -146,6 +147,8 @@ export const makeHost = (
 } => {
   const document = container.ownerDocument
   const view = document.defaultView
+  // Each host keys its own records, so its listeners skip a nested root's nodes.
+  const record = Symbol()
   const listening = new Set<string>()
   const composing = new WeakSet<globalThis.Node>()
   const forms = new WeakSet<EventTarget>()
@@ -360,7 +363,9 @@ export const makeHost = (
   }
 
   const elementOf = (node: globalThis.Node) =>
-    (node as Node).$r?.v as View.Element<any, any> | undefined
+    (node as unknown as Recorded)[record]?.v as
+      | View.Element<any, any>
+      | undefined
 
   /** Applies a sending handler's options to its event. */
   const sent = (
@@ -385,7 +390,7 @@ export const makeHost = (
     payload: () => unknown,
     event?: Event
   ): boolean => {
-    const rec = (node as Node).$r
+    const rec = (node as unknown as Recorded)[record]
     const element = rec?.v as View.Element<any, any> | undefined
     const handler = element?.handlers[name]
     if (handler === undefined) return false
@@ -896,9 +901,9 @@ export const makeHost = (
           : null)
         : value
     },
-    setEvents(node, record, first) {
-      if (first) (node as Node).$r = record
-      const { eventOptions, handlers } = record.v as View.Element<any, any>
+    setEvents(node, rec, first) {
+      if (first) (node as unknown as Recorded)[record] = rec
+      const { eventOptions, handlers } = rec.v as View.Element<any, any>
       for (const name in handlers) listen(name)
       // `dragend` brings `dragstart` with it.
       if (eventOptions.dragstart !== undefined) listen("dragend")
@@ -992,7 +997,7 @@ export const makeHost = (
       transition = undefined
       sync?.release()
       for (const node of container.querySelectorAll("*")) {
-        delete (node as Node).$r
+        delete (node as unknown as Recorded)[record]
       }
       for (const name of listening) {
         container.removeEventListener(name, listener, true)
