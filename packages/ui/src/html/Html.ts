@@ -1037,6 +1037,10 @@ export interface AriaAttributes {
  * `AriaRole`, `aria-*` names are those of `AriaAttributes` with their
  * values, and any other name takes a string.
  *
+ * An attribute object declared before the call needs `satisfies
+ * Html.Attributes` or `as const` to keep its literal values. For a value
+ * outside these types, pass `attrs` a `Record<string, string>`.
+ *
  * @stability experimental
  * @category attributes
  * @since 0.1.0
@@ -1425,7 +1429,8 @@ export class VoidElement<
 }
 
 /**
- * Checks `role` and `aria-*` names and values; see `Attributes`.
+ * Narrows `attr` and `attrs` to `Attributes`, as types only: the methods
+ * are `View.ElementBuilder`'s.
  *
  * @stability experimental
  * @category models
@@ -1439,8 +1444,8 @@ export interface VoidElement<
   out Tag extends string = string
 > {
   /**
-   * Sets an attribute, or removes it with `undefined`. `role` and `aria-*`
-   * names and values are checked; other names take any string.
+   * Sets an attribute, or removes it with `undefined`. Checked against
+   * `Attributes`.
    *
    * @since 0.1.0
    */

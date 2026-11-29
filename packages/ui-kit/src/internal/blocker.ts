@@ -28,15 +28,13 @@ export const backdropStyle = (topLayer: boolean, pressable: boolean): string =>
   noSelect + (pressable ? "" : ";pointer-events:none")
 
 // A close button for screen readers, which can't press outside the popup.
-export const dismissAttrs = (
-  label: string | undefined,
-  open: boolean
-): Html.Attributes => ({
-  role: "button",
-  "aria-label": label ?? "Dismiss",
-  hidden: flag(!open),
-  style: visuallyHidden
-})
+export const dismissAttrs = (label: string | undefined, open: boolean) =>
+  ({
+    role: "button",
+    "aria-label": label ?? "Dismiss",
+    hidden: flag(!open),
+    style: visuallyHidden
+  }) satisfies Html.Attributes
 
 export const dismissSpan = () =>
   new Html.Element<

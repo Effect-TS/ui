@@ -7,7 +7,7 @@ const drawing = {
   "stroke-linecap": "round",
   "stroke-linejoin": "round",
   "aria-hidden": "true"
-} as const
+} satisfies Html.Attributes
 
 /**
  * A part of the article with an arrow from its first lines to the

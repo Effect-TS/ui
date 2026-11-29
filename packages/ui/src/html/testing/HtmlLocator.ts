@@ -104,7 +104,7 @@ const sectioning: ReadonlySet<string> = new Set([
   "section"
 ])
 
-const fixedRoles: Readonly<Record<string, string>> = {
+const fixedRoles: Readonly<Record<string, AriaRole>> = {
   article: "article",
   aside: "complementary",
   blockquote: "blockquote",
@@ -156,7 +156,7 @@ const fixedRoles: Readonly<Record<string, string>> = {
   ul: "list"
 }
 
-const inputRole = (type: string, hasList: boolean): string | undefined => {
+const inputRole = (type: string, hasList: boolean): AriaRole | undefined => {
   switch (type) {
     case "button":
     case "image":
@@ -296,7 +296,7 @@ const implicitRole = <N>(
   reader: Reader<N>,
   node: N,
   inSection: boolean
-): string | undefined => {
+): AriaRole | undefined => {
   const tag = reader.tag(node)
   switch (tag) {
     case "a":
