@@ -164,6 +164,24 @@ describe("HtmlLocator", () => {
         .toHaveLength(4)
     })
 
+    it("on the DOM, a form control named hidden or inert doesn't hide the form", () => {
+      const form = document.createElement("form")
+      form.innerHTML =
+        "<input name=\"hidden\"><input name=\"inert\"><button>Save</button>"
+      // happy-dom doesn't shadow form properties with named controls; a browser does.
+      for (const name of ["hidden", "inert"]) {
+        Object.defineProperty(form, name, {
+          value: form.elements.namedItem(name)
+        })
+      }
+      expect(
+        HtmlLocator.queryAllByRole(form, "button").map((node) =>
+          node.textContent
+        )
+      )
+        .toEqual(["Save"])
+    })
+
     it("DOM queries and actions follow the flat tree through shadow hosts and slots, and a modal in a shadow root blocks the rest", () => {
       const app = document.body.appendChild(document.createElement("div"))
       const clicked: Array<string> = []

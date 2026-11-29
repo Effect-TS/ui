@@ -257,9 +257,12 @@ const notShown = <N>(reader: Reader<N>, node: N): boolean => {
     (popover && popoverOpen(reader, node)))
 }
 
-/** A defined property takes precedence over the attribute, read as the browser reflects it. */
+/**
+ * On the DOM the attribute, which the property reflects (a form's named controls can shadow the property).
+ * On a structural tree a defined property takes precedence, read as the browser reflects it.
+ */
 const flag = <N>(reader: Reader<N>, node: N, name: string): boolean => {
-  const prop = reader.prop(node, name)
+  const prop = isDom(node) ? undefined : reader.prop(node, name)
   return prop === undefined ? reader.attr(node, name) !== undefined : !!prop
 }
 
