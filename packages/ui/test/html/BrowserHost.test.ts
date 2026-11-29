@@ -3917,25 +3917,39 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(shows(stub.calls)).toBe(2)
       }).pipe(Effect.scoped))
 
-    it.effect("without the Popover API, a popover shows and hides through `hidden`", () =>
-      Effect.gen(function*() {
-        // No stub: happy-dom has neither `showPopover` nor `hidePopover`.
-        const app = yield* container
-        const root = yield* BrowserHost.mountEffect(
-          Menu,
-          { mode: "manual", open: false, follow: false },
-          app
-        )
-        yield* tick
-        const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
-        expect(menu.hidden).toBe(true)
-        root.send(MenuMessage.Set({ open: true }))
-        yield* tick
-        expect(menu.hidden).toBe(false)
-        root.send(MenuMessage.Set({ open: false }))
-        yield* tick
-        expect(menu.hidden).toBe(true)
-      }).pipe(Effect.scoped))
+    // happy-dom has neither method, so each case adds at most one.
+    it.effect.each(["neither", "showPopover", "hidePopover"] as const)(
+      "without the Popover API (%s present), a popover shows and hides through `hidden`",
+      (present) =>
+        Effect.gen(function*() {
+          const calls: Array<string> = []
+          const proto = window.HTMLElement.prototype as any
+          if (present !== "neither") {
+            yield* Effect.acquireRelease(
+              Effect.sync(() => {
+                proto[present] = () => calls.push(present)
+              }),
+              () => Effect.sync(() => delete proto[present])
+            )
+          }
+          const app = yield* container
+          const root = yield* BrowserHost.mountEffect(
+            Menu,
+            { mode: "manual", open: false, follow: false },
+            app
+          )
+          yield* tick
+          const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
+          expect(menu.hidden).toBe(true)
+          root.send(MenuMessage.Set({ open: true }))
+          yield* tick
+          expect(menu.hidden).toBe(false)
+          root.send(MenuMessage.Set({ open: false }))
+          yield* tick
+          expect(menu.hidden).toBe(true)
+          expect(calls).toEqual([])
+        }).pipe(Effect.scoped)
+    )
 
     it.effect("an auto popover is followed: a light dismiss is reported and never reverted", () =>
       Effect.gen(function*() {

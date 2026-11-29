@@ -295,8 +295,9 @@ export const makeHost = (
   const popoverModes = new WeakMap<globalThis.Node, string | null>()
   const applyPopover = (element: HTMLElement, want: unknown, now?: boolean) => {
     // Without the Popover API, a popover shows in place and `hidden` hides it.
-    if (element.showPopover === undefined) element.hidden = want !== true
-    else if (want !== true) {
+    if (!element.showPopover || !element.hidePopover) {
+      element.hidden = want !== true
+    } else if (want !== true) {
       popoversToShow.delete(element)
       if (matches(element, ":popover-open")) element.hidePopover()
     } else if (!now) popoversToShow.add(element)
