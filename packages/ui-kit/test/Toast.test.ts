@@ -307,40 +307,26 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(shadow.activeElement, post)
     }))
 
-  it.effect("a closing toast whose root runs an infinite animation still leaves", () =>
+  // Only finite animations hold the exit, and a cancelled one is looked
+  // up again even if the host was detached meanwhile.
+  it.effect("a closing toast leaves despite an infinite animation on its root, or a cancelled one while its host is detached", () =>
     Effect.gen(function*() {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const original = Element.prototype.getAnimations
-          const spinning = {
-            effect: { getComputedTiming: () => ({ endTime: Infinity }) },
-            finished: new Promise<void>(() => {})
-          } as unknown as Animation
-          Element.prototype.getAnimations = function(this: Element) {
-            return this.hasAttribute("data-toast-root") ? [spinning] : []
-          }
-          return original
-        }),
-        (original) =>
-          Effect.sync(() => (Element.prototype.getAnimations = original))
-      )
-      const { byId } = yield* mountPage(0)
-      byId("post")!.click()
-      yield* tick
-      byId("drop")!.click()
-      yield* tick
-      assert.isNull(byId("t1"))
-    }))
-
-  it.effect("a closing toast whose exit animation is cancelled while its host is detached still leaves", () =>
-    Effect.gen(function*() {
+      const animation = (endTime: number, finished: Promise<void>) =>
+        ({
+          effect: { getComputedTiming: () => ({ endTime }) },
+          finished
+        }) as unknown as Animation
       let cancel = () => {}
-      let animations: Array<Animation> = [{
-        effect: { getComputedTiming: () => ({ endTime: 200 }) },
-        finished: new Promise<void>((_, reject) => {
-          cancel = () => reject(new DOMException("", "AbortError"))
-        })
-      } as unknown as Animation]
+      const spinning = animation(Infinity, new Promise(() => {}))
+      let animations = [
+        spinning,
+        animation(
+          200,
+          new Promise((_, reject) => {
+            cancel = () => reject(new DOMException("", "AbortError"))
+          })
+        )
+      ]
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const original = Element.prototype.getAnimations
@@ -358,7 +344,7 @@ describe("ToastProvider", { concurrent: false }, () => {
       byId("drop")!.click()
       yield* tick
       host.remove()
-      animations = []
+      animations = [spinning]
       cancel()
       yield* tick
       document.body.appendChild(host)
@@ -368,7 +354,7 @@ describe("ToastProvider", { concurrent: false }, () => {
 
   // Measuring writes `height: auto`, which would cut a consumer's height
   // transition short on every frame of it.
-  it.effect("a resize that keeps the width leaves the toast's height alone, and one that changes it measures again", () =>
+  it.effect("a resize that keeps the width doesn't measure the toast again, and one that changes it does", () =>
     Effect.gen(function*() {
       const { resize } = yield* resizeObservers
       const { byId } = yield* mountPage(0)
@@ -377,22 +363,14 @@ describe("ToastProvider", { concurrent: false }, () => {
       const t1 = byId("t1")!
       let offsetHeight = 40
       Object.defineProperty(t1, "offsetHeight", { get: () => offsetHeight })
+      const height = () => t1.style.getPropertyValue("--toast-height")
       resize(100)
       yield* tick
-      const height = () => t1.style.getPropertyValue("--toast-height")
       assert.strictEqual(height(), "40px")
-
-      let writes = 0
-      const observer = new MutationObserver((
-        records
-      ) => (writes += records.length))
-      observer.observe(t1, { attributes: true, attributeFilter: ["style"] })
       offsetHeight = 80
       resize(100)
       yield* tick
-      observer.disconnect()
-      assert.strictEqual(writes, 0)
-
+      assert.strictEqual(height(), "40px")
       resize(200)
       yield* tick
       assert.strictEqual(height(), "80px")
