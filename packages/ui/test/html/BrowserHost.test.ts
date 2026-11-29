@@ -3994,6 +3994,70 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(shows(stub.calls)).toBe(2)
       }).pipe(Effect.scoped))
 
+    // happy-dom has neither method, so each case adds one.
+    it.effect.each(["showPopover", "hidePopover"] as const)(
+      "with only %s, a popover is drawn in place and shown through `hidden`",
+      (present) =>
+        Effect.gen(function*() {
+          const calls: Array<string> = []
+          const proto = window.HTMLElement.prototype as any
+          yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              proto[present] = () => calls.push(present)
+            }),
+            () => Effect.sync(() => delete proto[present])
+          )
+          const app = yield* container
+          const root = yield* BrowserHost.mountEffect(
+            Menu,
+            { mode: "manual", open: false, follow: false },
+            app
+          )
+          yield* tick
+          const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
+          // Drawn in place: a browser that knows the attribute would hide it.
+          expect(menu.hasAttribute("popover")).toBe(false)
+          expect(menu.hidden).toBe(true)
+          root.send(MenuMessage.Set({ open: true }))
+          yield* tick
+          expect(menu.hidden).toBe(false)
+          root.send(MenuMessage.Set({ open: false }))
+          yield* tick
+          expect(menu.hidden).toBe(true)
+          expect(calls).toEqual([])
+        }).pipe(Effect.scoped)
+    )
+
+    it.effect.each([undefined, ""])(
+      "without the Popover API, an element that stops being a popover keeps the view's `hidden`: %j",
+      (hidden) =>
+        Effect.gen(function*() {
+          const Swap = Html.component({
+            name: "Swap",
+            model: Schema.Boolean,
+            message: Schema.Boolean
+          }).make({
+            init: () => true,
+            update: (_, popover) => popover,
+            view: (h, popover) =>
+              h.div(
+                popover
+                  ? h.div.attr("aria-label", "Menu").popover("manual", false)
+                  : h.div.attr("aria-label", "Menu").attr("hidden", hidden)
+              )
+          })
+          const app = yield* container
+          const root = yield* BrowserHost.mountEffect(Swap, {}, app)
+          yield* tick
+          const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
+          expect(menu.hidden).toBe(true)
+          root.send(false)
+          yield* tick
+          expect(app.querySelector("[aria-label=Menu]")).toBe(menu)
+          expect(menu.getAttribute("hidden")).toBe(hidden ?? null)
+        }).pipe(Effect.scoped)
+    )
+
     it.effect("an auto popover is followed: a light dismiss is reported and never reverted", () =>
       Effect.gen(function*() {
         const following = yield* mountMenu({

@@ -472,6 +472,25 @@ const opens = (log: ReadonlyArray<string>) =>
 
 // The tests share one document, and move focus.
 describe("Dialog in a document", { concurrent: false }, () => {
+  it.effect("without the Popover API, the top-layer portal opens and closes in place", () =>
+    Effect.gen(function*() {
+      // No `popovers`: happy-dom has neither method.
+      const { app, send } = yield* mountPage(
+        { a: false, keepMounted: true },
+        yield* container
+      )
+      const dialog = app.querySelector("dialog")!
+      assert.isFalse(dialog.open)
+      send(Message.RequestedOpen({ which: "a", triggerId: null, method: null }))
+      yield* tick
+      assert.isTrue(dialog.open)
+      assert.isFalse(dialog.hasAttribute("popover"))
+      send(Message.RequestedClose({ which: "a", reason: "escape-key" }))
+      yield* tick
+      yield* tick
+      assert.isFalse(dialog.open)
+    }))
+
   it.effect("a press inside the upper of two sibling dialogs is no press outside the lower one", () =>
     Effect.gen(function*() {
       for (const modal of [true, "trap-focus"] as const) {
