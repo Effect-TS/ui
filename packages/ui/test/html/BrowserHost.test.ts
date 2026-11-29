@@ -98,15 +98,25 @@ interface Native extends View.Elements {
 }
 
 describe("BrowserHost", { concurrent: false }, () => {
-  it.effect("the layer provides the document's visibility and connectivity, and stops listening when closed", () =>
+  it.effect("the layer provides the document's visibility and connectivity, to every subscriber in order when one throws or changes it", () =>
     Effect.gen(function*() {
       const scope = yield* Scope.make()
       const context = yield* Layer.buildWithScope(BrowserHost.layer(), scope)
       const visibility = Context.get(context, Query.Visibility)
       const connectivity = Context.get(context, Query.Connectivity)
       const seen: Array<string> = []
-      visibility.subscribe(() => seen.push(`visible ${visibility.get()}`))
-      connectivity.subscribe(() => seen.push(`online ${connectivity.get()}`))
+      const failure = new Error("subscriber failed")
+      // Throws when offline, and goes back offline when online.
+      const offFailing = connectivity.subscribe((online) => {
+        if (!online) throw failure
+        window.dispatchEvent(new Event("offline"))
+      })
+      const offVisibility = visibility.subscribe((visible) =>
+        seen.push(`visible ${visible}`)
+      )
+      const offConnectivity = connectivity.subscribe((online) =>
+        seen.push(`online ${online}`)
+      )
       assert.deepStrictEqual([visibility.get(), connectivity.get()], [
         true,
         true
@@ -120,25 +130,105 @@ describe("BrowserHost", { concurrent: false }, () => {
       }
       setVisibility("hidden")
       setVisibility("visible")
+      // A subscriber's throw is reported asynchronously, as a DOM listener's is.
+      const reported: Array<unknown> = []
+      const queue = globalThis.queueMicrotask
+      vi.stubGlobal("queueMicrotask", (task: () => void) =>
+        queue(() => {
+          try {
+            task()
+          } catch (error) {
+            reported.push(error)
+          }
+        }))
       window.dispatchEvent(new Event("offline"))
+      // Back offline while `online` is delivered, so the later subscriber hears both, in order.
+      window.dispatchEvent(new Event("online"))
+      assert.isFalse(connectivity.get())
+      offFailing()
       window.dispatchEvent(new Event("online"))
       // The window's focus is not visibility.
       window.dispatchEvent(new Event("blur"))
+      yield* tick
+      vi.unstubAllGlobals()
       assert.deepStrictEqual(seen, [
         "visible false",
         "visible true",
         "online false",
+        "online true",
+        "online false",
         "online true"
       ])
+      assert.deepStrictEqual(reported, [failure, failure])
+      offVisibility()
+      offConnectivity()
       yield* Scope.close(scope, Exit.void)
-      setVisibility("hidden")
-      window.dispatchEvent(new Event("offline"))
-      assert.deepStrictEqual([visibility.get(), connectivity.get()], [
-        true,
-        true
-      ])
       delete (document as { visibilityState?: unknown }).visibilityState
     }))
+
+  it.effect("roots on a document share its visibility and connectivity listeners, held only while subscribed", () =>
+    Effect.gen(function*() {
+      const names = ["visibilitychange", "online", "offline"]
+      let listening = 0
+      for (const target of [document, window]) {
+        const add = target.addEventListener
+        const remove = target.removeEventListener
+        vi.spyOn(target, "addEventListener").mockImplementation(
+          function(this: EventTarget, name, ...rest) {
+            if (names.includes(name)) listening++
+            return add.call(this, name, ...rest)
+          }
+        )
+        vi.spyOn(target, "removeEventListener").mockImplementation(
+          function(this: EventTarget, name, ...rest) {
+            if (names.includes(name)) listening--
+            return remove.call(this, name, ...rest)
+          }
+        )
+      }
+      const Label = Html.component({
+        name: "Label",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.text("label")
+      })
+      const Online = Html.component({
+        name: "Online",
+        model: Schema.String,
+        message: Schema.String
+      }).make({
+        init: () => "",
+        update: (_, message) => message,
+        view: (h, model) => h.text(model),
+        subscriptions: () => [
+          HtmlSubscription.onConnectivity((online) =>
+            online ? "online" : "offline"
+          )
+        ]
+      })
+      yield* Effect.gen(function*() {
+        yield* BrowserHost.mountEffect(Label, {}, yield* container)
+        assert.strictEqual(listening, 0)
+        const first = yield* Scope.make()
+        yield* BrowserHost.mountEffect(Online, {}, yield* container).pipe(
+          Effect.provideService(Scope.Scope, first)
+        )
+        const second = yield* container
+        yield* BrowserHost.mountEffect(Online, {}, second)
+        yield* tick
+        assert.strictEqual(listening, 2)
+        yield* Scope.close(first, Exit.void)
+        window.dispatchEvent(new Event("offline"))
+        yield* tick
+        assert.strictEqual(second.textContent, "offline")
+      }).pipe(Effect.scoped)
+      assert.strictEqual(listening, 0)
+    }).pipe(
+      Effect.ensuring(Effect.sync(() => vi.restoreAllMocks()))
+    ))
 
   it.effect("runs a props Effect once, so props that are an Effect stay data", () =>
     Effect.gen(function*() {

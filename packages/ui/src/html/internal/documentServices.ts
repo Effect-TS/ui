@@ -1,6 +1,6 @@
 import * as Context from "effect/Context"
-import * as Effect from "effect/Effect"
 import * as queryCore from "../../internal/queryCore.ts"
+import type * as Query from "../../Query.ts"
 import * as Html from "../Html.ts"
 import type * as HtmlSubscription from "../HtmlSubscription.ts"
 import * as files from "./files.ts"
@@ -11,26 +11,33 @@ import * as mediaQueries from "./mediaQueries.ts"
 import * as modals from "./modals.ts"
 import { noteKey, payloadOf } from "./payload.ts"
 
-const signals = (document: Document) => {
-  const view = document.defaultView
-  const visibility = queryCore.makeSignal(document.visibilityState !== "hidden")
-  const connectivity = queryCore.makeSignal(view?.navigator?.onLine !== false)
-  const onVisibility = () =>
-    visibility.set(document.visibilityState !== "hidden")
-  const onOnline = () => connectivity.set(true)
-  const onOffline = () => connectivity.set(false)
-  document.addEventListener("visibilitychange", onVisibility)
-  view?.addEventListener("online", onOnline)
-  view?.addEventListener("offline", onOffline)
-  return {
-    visibility,
-    connectivity,
-    dispose: () => {
-      document.removeEventListener("visibilitychange", onVisibility)
-      view?.removeEventListener("online", onOnline)
-      view?.removeEventListener("offline", onOffline)
-    }
+const signals = new WeakMap<
+  Document,
+  readonly [visibility: Query.Signal, connectivity: Query.Signal]
+>()
+
+const signalsOf = (document: Document) => {
+  let pair = signals.get(document)
+  if (pair === undefined) {
+    const view = document.defaultView
+    pair = [
+      queryCore.makeSourceSignal(
+        document,
+        ["visibilitychange"],
+        () => document.visibilityState !== "hidden"
+      ),
+      queryCore.makeSourceSignal(
+        view,
+        ["online", "offline"],
+        (event) =>
+          event === undefined
+            ? view?.navigator?.onLine !== false
+            : event.type === "online"
+      )
+    ]
+    signals.set(document, pair)
   }
+  return pair
 }
 
 const isInput = (event: Event, view: Window & typeof globalThis): boolean =>
@@ -124,26 +131,20 @@ export const make = (
   document: Document,
   htmlHost: Context.Service.Shape<typeof Html.Host>,
   held: () => boolean
-) =>
-  Effect.suspend(() => {
-    const signal = signals(document)
-    const context: Context.Context<any> = Context.make(Html.Host, htmlHost)
-      .pipe(
-        Context.add(queryCore.Visibility, signal.visibility),
-        Context.add(queryCore.Connectivity, signal.connectivity),
-        Context.add(globalEvents.GlobalEvents, globalEventsOf(document, held)),
-        Context.add(frames.AnimationFrames, framesOf(document)),
-        Context.add(mediaQueries.MediaQueries, mediaQueriesOf(document)),
-        Context.add(images.Images, {
-          load: (source) => images.loader!(document, source)
-        }),
-        Context.add(files.Files, {
-          pick: (options) => files.browser!.pick(document, htmlHost, options),
-          download: (file) => files.browser!.download(document, file)
-        })
-      )
-    return Effect.as(
-      Effect.addFinalizer(() => Effect.sync(signal.dispose)),
-      context
-    )
-  })
+): Context.Context<any> => {
+  const [visibility, connectivity] = signalsOf(document)
+  return Context.make(Html.Host, htmlHost).pipe(
+    Context.add(queryCore.Visibility, visibility),
+    Context.add(queryCore.Connectivity, connectivity),
+    Context.add(globalEvents.GlobalEvents, globalEventsOf(document, held)),
+    Context.add(frames.AnimationFrames, framesOf(document)),
+    Context.add(mediaQueries.MediaQueries, mediaQueriesOf(document)),
+    Context.add(images.Images, {
+      load: (source) => images.loader!(document, source)
+    }),
+    Context.add(files.Files, {
+      pick: (options) => files.browser!.pick(document, htmlHost, options),
+      download: (file) => files.browser!.download(document, file)
+    })
+  )
+}

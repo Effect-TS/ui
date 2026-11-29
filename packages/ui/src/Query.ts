@@ -2402,7 +2402,7 @@ interface SettableSignal extends Signal {
 }
 
 /**
- * A settable signal, for tests and for host Layers.
+ * A settable signal, for tests.
  *
  * @internal
  */
