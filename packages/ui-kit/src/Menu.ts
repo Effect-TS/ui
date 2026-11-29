@@ -292,7 +292,8 @@ import {
   override
 } from "./internal/dom.ts"
 import { type TextFilter, textFilter } from "./internal/filter.ts"
-import { isHover, methodOf, onEscape, onHover } from "./internal/interaction.ts"
+import { isHover, methodOf, onHover } from "./internal/interaction.ts"
+import { joinEscape } from "./internal/layers.ts"
 import { grouped, keyed } from "./internal/list.ts"
 import {
   barTriggers,
@@ -2025,6 +2026,11 @@ const watch = (
       }
     }
 
+    const escaped = () =>
+      send(MenuMessage.PressedKey({ key: "Escape", action: null }))
+    const opened = () =>
+      current.open
+
     const controller = new AbortController()
     const { signal } = controller
 
@@ -2053,6 +2059,9 @@ const watch = (
           passive: true,
           signal
         })
+        // A root menu opened by hover leaves focus elsewhere, so it hears
+        // Escape on the document. Its popup handles keys from inside first.
+        if (!current.nested) joinEscape(node, signal, escaped, opened)
         // The window sees the capture phase before the document, where the host delegates item handlers.
         if (current.nested) {
           view?.addEventListener("pointerenter", onPointerEnter, {
@@ -2220,10 +2229,6 @@ const MenuLongPress = Mount.makeStream(
 )
 
 const blocker = blockers("data-menu-blocker")
-
-const escapes = [
-  onEscape(MenuMessage.PressedKey({ key: "Escape", action: null }))
-]
 
 const hiddenBox = "display:none"
 
@@ -2976,8 +2981,6 @@ export const Menu = Html.component({
         : next
     }
   },
-  subscriptions: ({ props }) =>
-    props.open && props.parentItem === undefined ? escapes : [],
   parts: (p, model) => {
     const props = p.props
     const parent = parentOf(p)

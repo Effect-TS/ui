@@ -1,6 +1,4 @@
 import type * as Html from "@effect/ui/html/Html"
-import * as HtmlSubscription from "@effect/ui/html/HtmlSubscription"
-import type * as Subscription from "@effect/ui/Subscription"
 import * as Schema from "effect/Schema"
 import { isHTMLElement } from "./dom.ts"
 
@@ -53,15 +51,6 @@ export const methodOf = (
     : pointerType === ""
     ? "keyboard"
     : "mouse"
-
-export const onEscape = <M>(message: M): Subscription.Subscription<M> =>
-  HtmlSubscription.shortcuts([{
-    key: "Escape",
-    message,
-    whileTyping: true,
-    whileModal: true,
-    repeat: true
-  }])
 
 /**
  * Tracks input-method composition until `signal` aborts. Treats keyCode 229

@@ -271,7 +271,7 @@ describe("PreviewCard", () => {
   it.effect("Escape asks to close and marks the exit as an instant dismiss", () =>
     Effect.gen(function*() {
       const scene = yield* hovered()
-      scene.fireDocument("keydown", { key: "Escape" }).emitted(
+      scene.mounted(mountOn(scene, positioner), sent("PressedEscape")).emitted(
         dismissed("escape-key")
       )
       scene.props({ open: false, triggerId: "typography" })

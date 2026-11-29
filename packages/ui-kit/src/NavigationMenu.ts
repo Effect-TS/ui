@@ -198,7 +198,8 @@ import {
   tabStopsIn
 } from "./internal/dom.ts"
 import { watchHoverArea } from "./internal/hoverArea.ts"
-import { onEscape, onHover } from "./internal/interaction.ts"
+import { onHover } from "./internal/interaction.ts"
+import { joinEscape } from "./internal/layers.ts"
 import {
   itemAttribute,
   linkAttrs,
@@ -439,8 +440,6 @@ const WaitPatience = wait(
   NavigationMenuMessage.CompletedPatience()
 )
 
-const escape = onEscape(NavigationMenuMessage.PressedEscape())
-
 const TrackNavigationMenuPresence = makeTrackPresence<NavigationMenuMessage>(
   "TrackNavigationMenuPresence",
   {
@@ -609,6 +608,7 @@ const watchPanel = (
         inside(document.activeElement)
       ) send(NavigationMenuMessage.FocusedOutside())
     }
+    const escaped = () => send(NavigationMenuMessage.PressedEscape())
     const controller = new AbortController()
     const { signal } = controller
     return Effect.acquireRelease(
@@ -620,6 +620,7 @@ const watchPanel = (
           left: () => send(NavigationMenuMessage.FocusedOutside())
         })
         document.addEventListener("keydown", onKeyDown, { signal })
+        joinEscape(node, signal, escaped)
         watchHoverArea(node, signal, () => triggers, (away) =>
           send(
             away
@@ -798,7 +799,6 @@ export const NavigationMenu = Html.component({
       stepViewport($.model, change, $.props.value !== null),
     ChangedPlacement: ($, { placement }) => $.evolve({ placement })
   },
-  subscriptions: ({ props }) => props.value === null ? [] : [escape],
   parts: (p, model) => {
     const props = p.props
     const open = props.value !== null

@@ -1,5 +1,5 @@
 import { perDocument } from "./dom.ts"
-import { onPressClick } from "./interaction.ts"
+import { onPressClick, trackComposing } from "./interaction.ts"
 import { isAndroid } from "./platform.ts"
 import { frameOf } from "./transition.ts"
 
@@ -137,4 +137,45 @@ export const join = (stack: Stack, layer: Layer, signal: AbortSignal): void => {
     stack.layers.splice(stack.layers.indexOf(layer), 1)
     rewatch(stack)
   })
+}
+
+// Escape for `layer` while it's the topmost that takes it, unless something
+// handled the key already or an input method is composing.
+export const listenEscape = (
+  stack: Stack,
+  layer: Layer,
+  signal: AbortSignal,
+  pressed: () => void
+): void => {
+  const composing = trackComposing(stack.document, signal)
+  stack.document.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Escape" || event.defaultPrevented || composing(event) ||
+      topFor(stack, "escape-key", event) !== layer
+    ) return
+    event.preventDefault()
+    pressed()
+  }, { signal })
+}
+
+// A popup only Escape dismisses, such as a tooltip. It takes no close
+// watcher, so it skips `join` and needs no rewatch.
+export const joinEscape = (
+  node: HTMLElement,
+  signal: AbortSignal,
+  pressed: () => void,
+  open: () => boolean = () => true
+): void => {
+  const stack = stackOf(node.ownerDocument)
+  const layer: Layer = {
+    node,
+    open,
+    takes: (claim) => claim === "escape-key",
+    cancelled: () => {}
+  }
+  stack.layers.push(layer)
+  signal.addEventListener("abort", () => {
+    stack.layers.splice(stack.layers.indexOf(layer), 1)
+  })
+  listenEscape(stack, layer, signal, pressed)
 }

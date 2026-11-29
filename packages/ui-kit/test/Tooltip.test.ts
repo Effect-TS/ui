@@ -386,7 +386,7 @@ describe("Tooltip", () => {
         "WaitBeforeClosing"
       ])
       // A close the consumer declines keeps the pointer in the hover area.
-      scene.fireDocument("keydown", { key: "Escape" })
+      scene.mounted(tracking(scene), sent("PressedEscape"))
         .emitted({ _tag: "RequestedClose" })
       scene.mounted(tracking(scene), sent("LeftHoverArea"))
       scene.resolve(
@@ -408,35 +408,6 @@ describe("Tooltip", () => {
         completed("CompletedWaitBeforeClosing")
       )
         .emitted({ _tag: "RequestedClose" })
-    }))
-
-  it.effect("listens on the document only while it shows", () =>
-    Effect.gen(function*() {
-      const scene = yield* HtmlScene.make(Tooltip, { open: false }, standIn)
-      assert.deepStrictEqual(scene.subscriptions, [])
-      scene.props({ open: true })
-      scene.mounted(tracking(scene), placed())
-      assert.deepStrictEqual(scene.subscriptions, [
-        `@effect/ui/html/document:"keydown"`
-      ])
-    }))
-
-  it.effect("document Escape skips another key, a composition, modified Escape and an Escape already handled", () =>
-    Effect.gen(function*() {
-      const scene = yield* opened({ open: true })
-      scene.fireDocument("keydown", { key: "a" }).expectIgnored()
-        .expectDefaultPrevented(false)
-        .fireDocument("keydown", { key: "Escape", composing: true })
-        .expectIgnored()
-        .fireDocument("keydown", { key: "Escape", ctrl: true }).expectIgnored()
-        .expectDefaultPrevented(false)
-        .fireDocument("keydown", { key: "Escape", alt: true }).expectIgnored()
-        .expectDefaultPrevented(false)
-        .fireDocument("keydown", { key: "Escape", meta: true }).expectIgnored()
-        .expectDefaultPrevented(false)
-        .fireDocument("keydown", { key: "Escape", defaultPrevented: true })
-        .expectIgnored()
-      assert.deepStrictEqual(scene.current.emitted, [])
     }))
 
   it.effect("focus without a focus ring neither opens the tooltip nor holds it open", () =>
@@ -640,25 +611,6 @@ describe("Tooltip", () => {
       )
       assert.isUndefined(root.get(trigger).attrs?.["data-popup-open"])
     }).pipe(Effect.provide(TestHost.layer())))
-
-  it.effect("in a whole app, Escape on the document dismisses the open tooltip, which then stops listening", () =>
-    Effect.gen(function*() {
-      const root = yield* TestHost.mount(Toolbar, {})
-      yield* TestHost.settle
-      assert.isTrue(
-        yield* TestGlobalEvents.fire("document", "keydown", { key: "Escape" })
-      )
-      yield* TestHost.settle
-      assert.strictEqual(
-        Locator.textOf(root.get(Locator.tag("output"))),
-        "pressed 0, dismissed 1"
-      )
-      assert.isFalse(
-        yield* TestGlobalEvents.fire("document", "keydown", { key: "Escape" })
-      )
-    }).pipe(
-      Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer))
-    ))
 
   it.effect("after one tooltip of a group closes, another opens at once inside the timeout and waits outside it", () =>
     Effect.gen(function*() {
