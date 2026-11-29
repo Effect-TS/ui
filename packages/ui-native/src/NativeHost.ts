@@ -247,7 +247,6 @@ export const make = (options: Options): {
   // The LayoutAnimation config for the next commit that changes the tree.
   let layout: object | undefined
   let completed = 0
-  // The count of completed commits when each keep-alive container was made.
   const madeAt = new WeakMap<NativeNode, number>()
   const commit = () => {
     for (const hook of precommits) hook(view)
@@ -429,8 +428,8 @@ export const make = (options: Options): {
       setProp(n, name, value)
     },
     insertBefore(parent, n, ref) {
-      // A commit that left a kept child's view out cleared its event target
-      // for good, so it comes back with a fresh tag.
+      // Keep-alive creates a container for each park. Recreate the view only
+      // if a commit occurred while parked: Fabric cleared its event target.
       const from = n.parent
       if (from?.kind === container && madeAt.get(from) !== completed) {
         ;(n.outer ?? n).parentTag = 0

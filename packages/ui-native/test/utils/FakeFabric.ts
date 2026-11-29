@@ -1,8 +1,6 @@
 /**
- * A stand-in for `nativeFabricUIManager`. It keeps Fabric's rules that a
- * committed (sealed) node never changes and that a tag keeps the parent it
- * was first appended to, that a view left out of a commit no longer gets
- * events, and counts calls by method.
+ * A stand-in for `nativeFabricUIManager`. It enforces Fabric's node sealing,
+ * fixed tag parents, and event-target invalidation, and counts calls by method.
  */
 import * as Native from "@effect/ui-native/Native"
 import * as NativeHost from "@effect/ui-native/NativeHost"
