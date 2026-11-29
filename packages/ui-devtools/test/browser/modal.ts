@@ -23,7 +23,7 @@ const Scene = Html.component({
       },
       view: (dialog) =>
         h.div(
-          dialog.portal(h.dialog)?.children(
+          dialog.portal(h.div)?.children(
             dialog.backdrop(h.div),
             dialog.popup(h.div).children(
               dialog.title(h.h2).children("Settings"),
