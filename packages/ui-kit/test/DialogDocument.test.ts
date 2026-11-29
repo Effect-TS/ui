@@ -1119,7 +1119,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
         target.after(slot)
         projected.focus()
       }
-      // Chromium skips `first`'s `focusin` after the redirect; happy-dom
+      // Chromium skips `second`'s `focusin` after the redirect; happy-dom
       // still dispatches it, so suppress it to match the browser.
       const drop = (event: FocusEvent) => {
         if (event.target === redirected) event.stopImmediatePropagation()
