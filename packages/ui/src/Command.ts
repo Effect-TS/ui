@@ -1278,13 +1278,12 @@ export const make: {
   <const In extends ArgsInput = {}, R = never>(
     name: string,
     options: Options<In, string>,
-    run: (args: ArgsOf<In>) =>
-      & (
+    run:
+      & ((args: ArgsOf<In>) =>
         | Effect.Effect<unknown, unknown, R>
-        | Stream.Stream<unknown, unknown, R>
-      )
+        | Stream.Stream<unknown, unknown, R>)
       & UnsupportedServices<R>
-  ): unknown
+  ): any
 } = (
   name: string,
   options: Options<ArgsInput, string>,

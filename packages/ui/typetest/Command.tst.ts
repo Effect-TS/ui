@@ -335,6 +335,14 @@ describe("Command", () => {
       Command.make("Bad", { args: {} }, () => save)
       // @ts-expect-error Use Command.Service for": Db
       Command.make("Bad", { stream: true }, () => Stream.fromEffect(save))
+      // A body returning `never` still gets the other options checked.
+      expect(Command.make).type.not.toBeCallableWith(
+        "Bad",
+        { group: ["typo"] },
+        () => {
+          throw new Error("unimplemented")
+        }
+      )
     })
 
     it("needs a literal stream: true for a Stream body, also with explicit type arguments", () => {
