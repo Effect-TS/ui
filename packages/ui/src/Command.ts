@@ -1191,6 +1191,20 @@ export const groupKeyOf = (
 ): string | undefined =>
   group === undefined ? undefined : definition["~group"](group)?.key
 
+declare const unsupported: unique symbol
+
+/**
+ * The private symbol prevents callbacks from matching the diagnostic overload
+ * by copying its message property.
+ */
+type UnsupportedServices<R> = [Exclude<R, FrameworkService>] extends [never] ?
+  never
+  : {
+    readonly "Command.make only provides framework services. Use Command.Service for":
+      Exclude<R, FrameworkService>
+    readonly [unsupported]: never
+  }
+
 /**
  * Defines a Command that needs nothing beyond the framework services.
  *
@@ -1206,8 +1220,8 @@ export const groupKeyOf = (
  * method takes the args struct and issues a Command. Story tests can inspect
  * its `args` without running the Effect. The body can't fail. Its requirements may only
  * be framework services, which are removed from `R`. A body that requires
- * anything else doesn't compile, and the error names `FrameworkService` rather
- * than the missing service. With `stream: true` the body returns a `Stream`
+ * anything else doesn't compile. The error names those services and points to
+ * `Command.Service`. With `stream: true` the body returns a `Stream`
  * instead. A `make` Command declares nothing about the query cache.
  *
  * **Gotchas**
@@ -1260,6 +1274,15 @@ export const make: {
     },
     run: (args: ArgsOf<In>) => Stream.Stream<Msg, never, R>
   ): Factory<ArgsOf<In>, Msg, true, G>
+  <const In extends ArgsInput = {}, R = never>(
+    name: string,
+    options: Options<In, GroupField<In>>,
+    run:
+      & ((args: ArgsOf<In>) =>
+        | Effect.Effect<unknown, unknown, R>
+        | Stream.Stream<unknown, unknown, R>)
+      & UnsupportedServices<R>
+  ): any
 } = (
   name: string,
   options: Options<ArgsInput, string>,

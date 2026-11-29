@@ -330,10 +330,26 @@ describe("Command", () => {
         { args: {} },
         () => Renderer.Refs.use(() => Effect.succeed(1))
       )
+      const save = Db.use((db) => db.save)
+      // @ts-expect-error Use Command.Service for": Db
+      Command.make("Bad", { args: {} }, () => save)
+      // @ts-expect-error Use Command.Service for": Db
+      Command.make("Bad", { stream: true }, () => Stream.fromEffect(save))
       expect(Command.make).type.not.toBeCallableWith(
         "Bad",
-        { args: {} },
-        () => Db.use((db) => db.save)
+        {},
+        Object.assign(() => Effect.context<string>(), {
+          "Command.make only provides framework services. Use Command.Service for":
+            "app/Db"
+        })
+      )
+      // Returning `never` must not bypass option validation.
+      expect(Command.make).type.not.toBeCallableWith(
+        "Bad",
+        { group: ["typo"] },
+        () => {
+          throw new Error("unimplemented")
+        }
       )
     })
 
