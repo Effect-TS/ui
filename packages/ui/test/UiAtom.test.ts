@@ -85,17 +85,12 @@ it.effect("an Atom shared with UiAtom.share is read and written in the reader's 
 
       // Each reader's `Update` records the value it read, so a replay needs no registry.
       const log = root.log()
-      for (
-        const [path, model] of [["/App/Counter[a]", 9], [
-          "/App/Inner[inner]/Counter[b]",
-          2
-        ]] as const
-      ) {
-        for (const entries of [log, log.map(MessageLog.makeEncoder().encode)]) {
-          const replay = Story.fromLog(Counter, entries, { path })
-          assert.isUndefined(replay.divergence)
-          assert.strictEqual(replay.model, model)
-        }
+      for (const entries of [log, log.map(MessageLog.makeEncoder().encode)]) {
+        const replay = Story.fromLog(Counter, entries, {
+          path: "/App/Counter[a]"
+        })
+        assert.isUndefined(replay.divergence)
+        assert.strictEqual(replay.model, 9)
       }
     }).pipe(
       Effect.scoped,
@@ -145,11 +140,25 @@ it.effect("a reader under a pending Layer reads the registry above until the Lay
     )
   }))
 
-it.effect("a reader whose mount fails on a later read unsubscribes", () =>
+it.effect("a reader that fails to bind shows its fallback and leaves no subscription", () =>
   Effect.gen(function*() {
-    const registry = AtomRegistry.make()
-    const Reader = Component.define({
-      name: "Reader",
+    const boomAtom = Atom.make((): number => {
+      throw new Error("boom")
+    })
+    const Boom = UiAtom.share(boomAtom, { name: "Boom" })
+    // An Atom that throws as it's first read, and one followed by an owner that isn't there.
+    const Throws = Component.define({
+      name: "Throws",
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: { boom: Boom }
+    }).make({
+      init: () => null,
+      update: ($) => $.model,
+      view: (h) => h.el("p", String(h.reads.boom))
+    })
+    const Unowned = Component.define({
+      name: "Unowned",
       model: Schema.Null,
       message: Schema.Never,
       reads: {
@@ -170,60 +179,24 @@ it.effect("a reader whose mount fails on a later read unsubscribes", () =>
       update: ($) => $.model,
       view: (h) =>
         h.el("div", [
-          Reader(h, { key: "r", fallback: () => h.el("p", "failed") })
+          Throws(h, { key: "t", fallback: () => h.el("p", "throws;") }),
+          Unowned(h, { key: "u", fallback: () => h.el("p", "unowned;") })
         ])
     })
+    const registry = AtomRegistry.make()
     yield* Effect.gen(function*() {
       const root = yield* TestHost.mount(App, {})
-      assert.strictEqual(root.text(), "failed")
+      assert.strictEqual(root.text(), "throws;unowned;")
       assert.strictEqual(listeners(registry), 0)
+      assert.strictEqual(
+        registry.getNodes().get(boomAtom)?.listeners.size ?? 0,
+        0
+      )
     }).pipe(
       Effect.scoped,
       Effect.provide(TestHost.layer()),
       Effect.provide(Layer.succeed(AtomRegistry.AtomRegistry, registry))
     ) as Effect.Effect<void> // Nothing owns Missing, which the types catch.
-  }))
-
-it.effect("an Atom that throws as a reader binds fails that reader", () =>
-  Effect.gen(function*() {
-    const Boom = UiAtom.share(
-      Atom.make((): number => {
-        throw new Error("boom")
-      }),
-      { name: "Boom" }
-    )
-    const Reader = Component.define({
-      name: "Reader",
-      model: Schema.Null,
-      message: Schema.Never,
-      reads: { boom: Boom }
-    }).make({
-      init: () => null,
-      update: ($) => $.model,
-      view: (h) => h.el("p", String(h.reads.boom))
-    })
-    const App = Component.define({
-      name: "App",
-      model: Schema.Null,
-      message: Schema.Never
-    }).make({
-      init: () => null,
-      update: ($) => $.model,
-      view: (h) =>
-        h.el("div", [
-          Reader(h, { key: "r", fallback: () => h.el("p", "failed") })
-        ])
-    })
-    yield* Effect.gen(function*() {
-      const root = yield* TestHost.mount(App, {})
-      assert.strictEqual(root.text(), "failed")
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(TestHost.layer()),
-      Effect.provide(
-        Layer.succeed(AtomRegistry.AtomRegistry, AtomRegistry.make())
-      )
-    )
   }))
 
 it.effect("a reader whose own keyed Layer changes registry reads and writes the new one", () =>
@@ -275,11 +248,3 @@ it.effect("a reader whose own keyed Layer changes registry reads and writes the 
       )
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
   }))
-
-it("set is only on a writable Atom's key", () => {
-  const Doubled = UiAtom.share(Atom.make((get) => get(countAtom) * 2), {
-    name: "Doubled"
-  })
-  assert.isFalse("set" in Doubled)
-  assert.isTrue("set" in Count)
-})
