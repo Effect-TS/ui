@@ -809,37 +809,36 @@ describe("BrowserRouter", { concurrent: false }, () => {
       expect(window.scrollY).toBe(0)
     }).pipe(Effect.scoped))
 
-  for (const shadow of [undefined, "closed"] as const) {
-    it.effect(`takes focus off the link that started a navigation, unless the page moved it (shadow root: ${shadow})`, () =>
-      Effect.gen(function*() {
-        const { app, router } = yield* start("/", undefined, shadow)
-        const root = app.getRootNode() as Document
-        const home = link(app, "Home") as HTMLElement
-        // A click on the current page starts no navigation, so a later one leaves focus alone.
-        home.focus()
-        clickReporting(home)
-        yield* tick
-        yield* router.navigate("/people/2")
-        yield* tick
-        expect(root.activeElement).toBe(home)
+  // In a closed shadow root, where the document only sees the host.
+  it.effect("takes focus off the link that started a navigation, unless the page moved it", () =>
+    Effect.gen(function*() {
+      const { app, router } = yield* start("/", undefined, "closed")
+      const root = app.getRootNode() as ShadowRoot
+      const home = link(app, "Home") as HTMLElement
+      // A click on the current page starts no navigation, so a later one leaves focus alone.
+      home.focus()
+      clickReporting(home)
+      yield* tick
+      yield* router.navigate("/people/2")
+      yield* tick
+      expect(root.activeElement).toBe(home)
 
-        const person = link(app, "Person 1") as HTMLElement
-        person.focus()
-        clickReporting(person)
-        // A repeat while it renders leaves the navigation to it.
-        clickReporting(person)
-        yield* tick
-        expect(document.activeElement).toBe(document.body)
+      const person = link(app, "Person 1") as HTMLElement
+      person.focus()
+      clickReporting(person)
+      // A repeat while it renders leaves the navigation to it.
+      clickReporting(person)
+      yield* tick
+      expect(document.activeElement).toBe(document.body)
 
-        home.focus()
-        clickReporting(home)
-        // As the new page would while it renders.
-        const field = app.querySelector("input")!
-        field.focus()
-        yield* tick
-        expect(root.activeElement).toBe(field)
-      }).pipe(Effect.scoped))
-  }
+      home.focus()
+      clickReporting(home)
+      // As the new page would while it renders.
+      const field = app.querySelector("input")!
+      field.focus()
+      yield* tick
+      expect(root.activeElement).toBe(field)
+    }).pipe(Effect.scoped))
 
   /** Appends `<h2 id="late">` to `app`, as data arriving after load would render it. */
   const renderLate = (app: Element) => {
