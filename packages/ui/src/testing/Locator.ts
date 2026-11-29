@@ -217,12 +217,9 @@ export const className = (name: string): Locator =>
  * @since 0.1.0
  */
 export const testId = (id: string): Locator =>
-  make(
+  where(
     `testId ${JSON.stringify(id)}`,
-    (root) =>
-      elements(root).filter((node) =>
-        node.attrs?.["data-testid"] === id || node.props?.testID === id
-      )
+    (node) => own(node.attrs, "data-testid") === id || node.props?.testID === id
   )
 
 /**

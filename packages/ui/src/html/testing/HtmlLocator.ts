@@ -93,7 +93,7 @@ const structuralReader: Reader<Locator.Node> = {
   prop: (node, name) => node.props?.[name],
   flag: (node, name) => {
     const prop = node.props?.[name]
-    return prop === undefined ? node.attrs?.[name] !== undefined : !!prop
+    return prop === undefined ? own(node.attrs, name) !== undefined : !!prop
   },
   children: (node) => node.children ?? [],
   text: (node) => node.tag === undefined ? node.text : undefined
