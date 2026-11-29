@@ -88,7 +88,10 @@ describe("TestDevice", () => {
           assert.isUndefined(yield* Keyboard.get)
 
           device.setInitialURL("app://start")
-          assert.strictEqual(yield* Linking.initialURL, "app://start")
+          assert.deepStrictEqual(
+            yield* Linking.initialURL,
+            Option.some("app://start")
+          )
           device.setOpenable((url) => url.startsWith("https:"))
           assert.isFalse(yield* Linking.canOpenURL("mailto:ada@example.com"))
           const error = yield* Effect.flip(

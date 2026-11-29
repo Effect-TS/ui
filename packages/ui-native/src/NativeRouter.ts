@@ -166,8 +166,10 @@ export interface Options {
 export const pathOf = (
   prefixes: NonNullable<Options["prefixes"]>,
   url: string
-): string | undefined => {
-  if (typeof prefixes === "function") return prefixes(url)
+): Option.Option<string> => {
+  if (typeof prefixes === "function") {
+    return Option.fromUndefinedOr(prefixes(url))
+  }
   for (const prefix of prefixes) {
     if (!url.startsWith(prefix)) continue
     const rest = url.slice(prefix.length)
@@ -175,9 +177,9 @@ export const pathOf = (
     if (rest !== "" && !"/?#".includes(rest[0]!) && !prefix.endsWith("/")) {
       continue
     }
-    return rest.startsWith("/") ? rest : "/" + rest
+    return Option.some(rest.startsWith("/") ? rest : "/" + rest)
   }
-  return undefined
+  return Option.none()
 }
 
 // Opens hrefs the routes don't parse with `Linking.openURL`.
@@ -213,22 +215,23 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
   Layer.unwrap(Effect.gen(function*() {
     const device = yield* Native.Device
     const { prefixes } = options
-    const launched = prefixes === undefined
-      ? undefined
-      : yield* Linking.initialURL.pipe(
-        Effect.orElseSucceed(() => undefined),
-        Effect.provideService(Native.Device, device)
-      )
     // A deep link the routes don't parse, with no catch-all, isn't one.
-    const routed = (url: string) => {
-      const path = pathOf(prefixes!, url)
-      return path !== undefined && Option.isSome(options.routes.resolve(path))
-        ? path
-        : undefined
-    }
+    const routed = (url: string) =>
+      Option.filter(
+        pathOf(prefixes!, url),
+        (path) => Option.isSome(options.routes.resolve(path))
+      )
     const base = options.routes.base()
     const root = base === "#" ? "#/" : base || "/"
-    const start = launched === undefined ? undefined : routed(launched)
+    const start = prefixes === undefined ?
+      root :
+      yield* Linking.initialURL.pipe(
+        Effect.map((url) =>
+          Option.getOrElse(Option.flatMap(url, routed), () => root)
+        ),
+        Effect.orElseSucceed(() => root),
+        Effect.provideService(Native.Device, device)
+      )
     const follow = Layer.effectDiscard(Effect.gen(function*() {
       const router = yield* Router.Router
       // The bottom handler: a BackHandler.onPress gets the press first.
@@ -246,10 +249,11 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
       if (prefixes !== undefined) {
         yield* Effect.forkScoped(Stream.runForEach(
           Linking.urls,
-          (url) => {
-            const path = routed(url)
-            return path === undefined ? Effect.void : router.navigate(path)
-          }
+          (url) =>
+            Option.match(routed(url), {
+              onNone: () => Effect.void,
+              onSome: (path) => router.navigate(path)
+            })
         ))
       }
     })).pipe(Layer.provide(Layer.succeed(Native.Device, device)))
@@ -257,7 +261,7 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
       follow,
       Router.make({
         routes: options.routes,
-        history: memoryHistory(start ?? root, device),
+        history: memoryHistory(start, device),
         restore: false,
         onSettled: options.onSettled
       })

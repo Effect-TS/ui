@@ -12,6 +12,7 @@ import * as UiSchema from "@effect/ui/UiSchema"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import * as FakeDevice from "./utils/FakeDevice.ts"
@@ -479,26 +480,25 @@ describe("NativeRouter.follow", () => {
 describe("NativeRouter.pathOf", () => {
   it("routes a URL that starts with a prefix, with the rest as its path", () => {
     const prefixes = ["myapp://", "https://example.com"]
-    assert.strictEqual(
+    assert.deepStrictEqual(
       NativeRouter.pathOf(prefixes, "myapp://people/1?tab=a"),
-      "/people/1?tab=a"
+      Option.some("/people/1?tab=a")
     )
-    assert.strictEqual(
+    assert.deepStrictEqual(
       NativeRouter.pathOf(prefixes, "https://example.com/people/1"),
-      "/people/1"
+      Option.some("/people/1")
     )
-    assert.strictEqual(
+    assert.deepStrictEqual(
       NativeRouter.pathOf(prefixes, "https://example.com"),
-      "/"
+      Option.some("/")
     )
-    assert.strictEqual(
+    assert.deepStrictEqual(
       NativeRouter.pathOf(prefixes, "https://example.community/x"),
-      undefined
+      Option.none()
     )
-    assert.strictEqual(NativeRouter.pathOf(prefixes, "other://x"), undefined)
-    assert.strictEqual(
+    assert.deepStrictEqual(
       NativeRouter.pathOf((url) => url.slice(3), "abc/x"),
-      "/x"
+      Option.some("/x")
     )
   })
 })

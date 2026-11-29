@@ -51,6 +51,7 @@ import * as Command from "@effect/ui/Command"
 import type * as Subscription from "@effect/ui/Subscription"
 import type * as View from "@effect/ui/View"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import type * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import type * as Stream from "effect/Stream"
@@ -94,19 +95,20 @@ export const openSettings: Effect.Effect<void, Native.DeviceError> = device
   .promise(nameOf, "openSettings", (m) => m.openSettings())
 
 /**
- * The URL that launched the app, or `undefined` when it launched another
- * way.
+ * The URL that launched the app, or `None` when it launched another way.
  *
  * @stability experimental
  * @category getters
  * @since 0.1.0
  */
-export const initialURL: Effect.Effect<string | undefined, Native.DeviceError> =
-  device.promise(
-    nameOf,
-    "getInitialURL",
-    async (m) => (await m.getInitialURL()) || undefined
-  )
+export const initialURL: Effect.Effect<
+  Option.Option<string>,
+  Native.DeviceError
+> = device.promise(
+  nameOf,
+  "getInitialURL",
+  async (m) => Option.fromNullishOr<string>((await m.getInitialURL()) || null)
+)
 
 /**
  * An extra of an Android intent.
@@ -221,7 +223,7 @@ export const OpenSettings: Command.Factory<
  */
 export const InitialURL: Command.Factory<
   {},
-  Result.Result<string | undefined, Native.DeviceError>
+  Result.Result<Option.Option<string>, Native.DeviceError>
 > = Command.make(
   "Linking.initialURL",
   {},
