@@ -34,12 +34,10 @@
  * and a control drawn without a field takes the attribute directly. The root
  * writes `novalidate`, so the browser's own checks stay out of the way.
  *
- * The `mode` passed to `Validation.make` decides when each field starts
- * showing its error: `"onSubmit"`, the default, `"onChange"` or
- * `"onBlur"`. Every field shows after a tried submit, and an error clears
- * as soon as the value is corrected. For `"onBlur"`, with
- * `const Signup = Validation.make(fields, { mode: "onBlur" })`, record the
- * blur with `Signup.blur(state, name)` from the control's `blur` handler.
+ * The `mode` given to `Validation.make` decides when a field starts showing
+ * its error: `"onSubmit"` (the default), `"onChange"` or `"onBlur"`. A
+ * tried submit shows every field, and an error clears once the value is
+ * corrected. `Field` shows the `"onBlur"` wiring.
  *
  * Every submit emits `Submitted` with the form's named controls, and the
  * browser's own submission is prevented. A consumer that keeps the values in
@@ -68,11 +66,10 @@
  * Document order decides which element comes first, so a positive
  * `tabindex` moves none ahead.
  *
- * Errors that arrive after the render that follows the submit, such as a
- * server's, are focused only when the consumer asks: put its own
- * `Html.ref` on the root and run `FormFocusInvalid` from the `update`
- * that records the rejection. A disabled control is skipped, so re-enable
- * the controls in that same `update`.
+ * Errors that arrive later, such as a server's, are focused only on
+ * request: put the consumer's own `Html.ref` on the root and run
+ * `FormFocusInvalid` from the `update` that records them. Disabled controls
+ * are skipped, so re-enable them in that same `update`.
  *
  * To send focus somewhere else after a failed submit, such as to an error
  * summary, draw a plain `h.form` with `novalidate` and a `submit` handler.
@@ -201,16 +198,16 @@ const focusInvalid = (form: HTMLFormElement): boolean =>
     )
 
 /**
- * Focuses the first invalid control of the form `ref` names, by the rules
- * `Form` follows after a submit, once the render the issuing `update`
- * caused is committed. It sends no message.
+ * Focuses the first invalid control of the form `ref` names, as `Form`
+ * does after a submit, once the issuing `update`'s render is committed. It
+ * sends no message.
  *
  * **Details**
  *
- * Run it from the `update` that records errors arriving after the submit,
- * such as a server's. It works on any `<form>` with the ref, drawn with
- * `Form` or without it. A ref resolves within the component that runs the
- * Command, so put the consumer's own ref on the root, next to `Form`'s.
+ * Run it from the `update` that records errors arriving after the submit.
+ * A ref resolves within the component that runs the Command, so the
+ * consumer puts its own ref on the root, drawn with `Form` or a plain
+ * `h.form`.
  *
  * **Example** (Focusing the field a server rejected)
  *
@@ -220,9 +217,8 @@ const focusInvalid = (form: HTMLFormElement): boolean =>
  *
  * const SignupForm = Html.ref("SignupForm", "form")
  *
- * // In the view: form.root(h.form.ref(SignupForm))
- * // In the update that records the rejection:
- * // $.evolve({ form: Signup.reject(errors) }).run(FormFocusInvalid.make({ ref: SignupForm }))
+ * // view: form.root(h.form.ref(SignupForm))
+ * // update: $.evolve({ form: Signup.reject(errors) }).run(command)
  * const command = FormFocusInvalid.make({ ref: SignupForm })
  * ```
  *

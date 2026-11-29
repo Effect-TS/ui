@@ -121,14 +121,11 @@
  * `invalid` and `filled`:
  * `Field(h, { props: { ...fieldValidationProps(state), disabled }, view })`.
  *
- * The `mode` passed to `Validation.make` decides when a field shows its
- * error. For `"onBlur"`, with `const Signup = Validation.make(fields, { mode:
- * "onBlur" })`, record the blur from the control:
- * `field.control(h.input).on("blur", () => Message.BlurredField({ name }))`,
- * with `Signup.blur(state, name)` in `update`. `data-touched` is the
- * field's own and separate from `Validation`'s touched state: a blur caused
- * by disabling the control doesn't touch the field, but a blur the browser
- * sends for it still reaches that handler.
+ * The `mode` given to `Validation.make` decides when a field shows its
+ * error. For `const Signup = Validation.make(fields, { mode: "onBlur" })`,
+ * send a message from the control's `blur` handler and call
+ * `Signup.blur(state, name)` in `update`. That touched state is separate
+ * from `data-touched`, which ignores a blur caused by disabling the control.
  *
  * **Example** (A labelled, described name field)
  *
