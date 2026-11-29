@@ -116,12 +116,13 @@ export interface Runnable {
   readonly "~first"?: ((inst: Instance) => void) | undefined
   readonly "~render"?: ((inst: Instance) => void) | undefined
   readonly "~kept"?: Keeper | undefined
+  // The loaded component, `undefined` while loading, or `null` when the host holds the child.
   readonly "~load"?:
     | ((
       owner: Instance,
       rec: Rec,
       at: string | undefined
-    ) => Runnable | undefined)
+    ) => Runnable | null | undefined)
     | undefined
   readonly "~cause"?: (() => Cause.Cause<unknown> | undefined) | undefined
 }
@@ -1075,16 +1076,18 @@ export const mountChild = (
   }
   const at = slot
   let held: Rec | undefined
-  const lazy = component["~load"] !== undefined
-  if (lazy) component = component["~load"](owner, rec, at) ?? component
-  if (lazy && component === view.component) {
+  const loaded = component["~load"] === undefined
+    ? component
+    : component["~load"](owner, rec, at)
+  if (loaded === null) held = create(owner, emptyText)
+  else if (loaded === undefined) {
     held = loadingIn(
       owner,
       view,
       component["~cause"](),
       (fallback) => create(owner, fallback)
     )
-  } else if (FeatureId in component) {
+  } else if (FeatureId in (component = loaded)) {
     const ctx = env.ctx
     if (ctx === undefined) {
       if (dev) checkFallback(owner.path, view)

@@ -227,6 +227,9 @@ export const make = (
     if (resuming && resumed.delete(rec)) return false
     const served = serves(owner, path)
     if (view.alive === undefined) active?.child(path, served)
+    // A served lazy child keeps the server's nodes while its module loads.
+    const pending = component["~load"] !== undefined
+    if (pending && (!served || view.alive !== undefined)) return false
     const from = served
       ? state as Saved
       : supplyOf(owner, path, view.alive !== undefined)
@@ -251,7 +254,7 @@ export const make = (
     const behind = receiver !== undefined
     const away = served && view.alive !== undefined &&
       active?.has(path) === false
-    const exit = behind
+    const exit = behind || pending
       ? undefined
       : decode(component, from[path], shipped()?.lookup)
     if (exit !== undefined && Exit.isExit(exit) && !away) {
@@ -268,7 +271,7 @@ export const make = (
       state: shipped()?.inline(component, from[path]) ?? from[path],
       reported: from["~reported"]?.[path]
     })
-    const go = (exit: Exit.Exit<Decoded, unknown>) => {
+    const go = (exit: Exit.Exit<Decoded, unknown> | undefined) => {
       const tree = owner.tree
       drops.delete(rec)
       tree.schedule(() => {
@@ -276,9 +279,11 @@ export const make = (
         const placeholder = rec.kids?.[0]!.node
         const range = adoption?.resume(placeholder)
         if (rec.inst === owner && !owner.closed && !tree.closed) {
-          decoded.set(path, Exit.isSuccess(exit) ? exit.value : undefined)
-          if (!served) given.set(path, from)
-          resumed.add(rec)
+          if (exit !== undefined) {
+            decoded.set(path, Exit.isSuccess(exit) ? exit.value : undefined)
+            if (!served) given.set(path, from)
+            resumed.add(rec)
+          }
           const outer = active
           active = range
           if (range !== undefined) use(host, range.host)
@@ -299,7 +304,14 @@ export const make = (
         finish()
       })
     }
-    if (exit !== undefined && Exit.isExit(exit)) go(exit)
+    if (pending) {
+      // Whichever comes first: the load, or the child being replaced.
+      const loaded = () => {
+        if (drops.delete(rec)) go(undefined)
+      }
+      ;(component as unknown as Component.Lazy.Any).preload().then(loaded)
+      drops.set(rec, [owner, loaded])
+    } else if (exit !== undefined && Exit.isExit(exit)) go(exit)
     else if (exit !== undefined) {
       exit.addObserver(go)
       drops.set(rec, [owner, () => exit.interruptUnsafe()])

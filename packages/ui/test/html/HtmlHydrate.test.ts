@@ -372,51 +372,77 @@ describe("HtmlHydrate", () => {
       assert.strictEqual(app.textContent, "1000")
     }).pipe(Effect.scoped))
 
-  it.effect("keeps a served lazy child's nodes while its module loads, then adopts them", () =>
-    Effect.gen(function*() {
-      const Page = Html.component({
-        name: "Page",
-        model: Schema.Date,
+  describe("a served lazy child", () => {
+    const Page = Html.component({
+      name: "Page",
+      model: Schema.Date,
+      message: Schema.Never
+    }).make({
+      init: () => new Date(0),
+      update: ($) => $.model,
+      view: (h, at) => h.section(h.h2("Settings"), h.p(String(at.getTime())))
+    })
+    const app = (load: () => Promise<typeof Page>) => {
+      const LazyPage = Component.lazy("LazyPage", load)
+      return Html.component({
+        name: "App",
+        model: Schema.Null,
         message: Schema.Never
       }).make({
-        init: () => new Date(0),
+        init: () => null,
         update: ($) => $.model,
-        view: (h, at) => h.section(h.h2("Settings"), h.p(String(at.getTime())))
+        view: (h) =>
+          h.div(LazyPage(h, {
+            key: "p",
+            fallback: (result) =>
+              h.p(result._tag === "Failure" ? "Failed" : "Loading…")
+          }))
       })
-      const app = (load: () => Promise<typeof Page>) => {
-        const LazyPage = Component.lazy("LazyPage", load)
-        return Html.component({
-          name: "App",
-          model: Schema.Null,
-          message: Schema.Never
-        }).make({
-          init: () => null,
-          update: ($) => $.model,
-          view: (h) =>
-            h.div(LazyPage(h, { key: "p", fallback: () => h.p("Loading…") }))
+    }
+    const served = HtmlServer.renderToHtml(
+      app(() => Promise.resolve(Page)),
+      {}
+    )
+
+    it.effect("keeps its nodes while its module loads, then adopts them", () =>
+      Effect.gen(function*() {
+        const rendered = yield* served
+        let release!: () => void
+        const loaded = new Promise<void>((resolve) => release = resolve)
+        const App = app(() => loaded.then(() => Page))
+        const root = yield* container(rendered.html)
+        const server = [...root.querySelectorAll("*")]
+        yield* HtmlHydrate.hydrateEffect(App, {}, root, {
+          ...rendered.state,
+          "/App/LazyPage[p]": "1970-01-01T00:00:01.000Z"
         })
-      }
-      const rendered = yield* HtmlServer.renderToHtml(
-        app(() => Promise.resolve(Page)),
-        {}
-      )
-      let release!: () => void
-      const loaded = new Promise<void>((resolve) => release = resolve)
-      const App = app(() => loaded.then(() => Page))
-      const root = yield* container(rendered.html)
-      const server = [...root.querySelectorAll("*")]
-      yield* HtmlHydrate.hydrateEffect(App, {}, root, {
-        ...rendered.state,
-        "/App/LazyPage[p]": "1970-01-01T00:00:01.000Z"
-      })
-      yield* tick
-      sameElements(root, server)
-      assert.strictEqual(root.textContent, "Settings0")
-      release()
-      yield* tick
-      sameElements(root, server)
-      assert.strictEqual(root.textContent, "Settings1000")
-    }).pipe(Effect.scoped))
+        yield* tick
+        sameElements(root, server)
+        assert.strictEqual(root.textContent, "Settings0")
+        release()
+        yield* tick
+        sameElements(root, server)
+        assert.strictEqual(root.textContent, "Settings1000")
+      }).pipe(Effect.scoped))
+
+    it.effect("shows the Failure fallback without loading again when its module fails", () =>
+      Effect.gen(function*() {
+        const rendered = yield* served
+        let loads = 0
+        const App = app(() => {
+          loads++
+          return Promise.reject(new Error("offline"))
+        })
+        const root = yield* container(rendered.html)
+        yield* HtmlHydrate.hydrateEffect(App, {}, root, rendered.state)
+        yield* tick
+        assert.strictEqual(
+          root.innerHTML.replace(/<!--.*?-->/g, ""),
+          "<div><p>Failed</p></div>"
+        )
+        assert.strictEqual(loads, 1)
+      }).pipe(Effect.scoped))
+  })
 
   it.effect("hydrates two keyed roots in reverse order and preserves their server ids", () =>
     Effect.gen(function*() {

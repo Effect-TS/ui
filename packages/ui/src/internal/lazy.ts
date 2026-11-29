@@ -51,16 +51,22 @@ const isRenderable = (u: unknown): u is Component.Any =>
   Predicate.hasProperty(u, ComponentTypeId)
 
 const watched = new WeakMap<Kernel.Rec, () => void>()
+const held = new WeakSet<Kernel.Rec>()
 
 function loaded(
   this: Lazy,
   owner: Kernel.Instance,
   rec: Kernel.Rec,
   at: string | undefined
-): Kernel.Runnable | undefined {
+): Kernel.Runnable | null | undefined {
   const state = this.state
   if (state._tag === "Loaded") return state.component as any
   if (watched.has(rec) || owner.tree.host.inert) return undefined
+  const failed = state._tag === "Failed"
+  if (!failed && owner.tree.host.hold?.(owner, rec, at, this as any)) {
+    held.add(rec)
+    return null
+  }
   const unwatch = watch(this, () => {
     const loaded = this.state._tag === "Loaded"
     if (rec.inst !== owner || owner.closed || loaded) {
@@ -72,7 +78,8 @@ function loaded(
     Kernel.wake(owner.tree)
   })
   watched.set(rec, unwatch)
-  if (state._tag !== "Loading") this.preload()
+  // A held child whose load failed shows the failure instead of loading again.
+  if (failed ? !held.delete(rec) : state._tag === "Idle") this.preload()
   return undefined
 }
 
