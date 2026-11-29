@@ -4,7 +4,9 @@
  * `share` turns an Atom into a `SharedKey`. A component lists it in `reads`
  * like any other owner and re-renders when the Atom changes. `set` and
  * `refresh` write it with a silent Command. The value comes from the reader's
- * `AtomRegistry`, where the Atom stays mounted while a reader is.
+ * `AtomRegistry`, where the Atom stays mounted while a reader is. `family`
+ * shares an `Atom.family` as one key, and each reader picks its member with
+ * `select`.
  *
  * **Example** (A counter whose count is an Atom)
  *
@@ -38,7 +40,7 @@
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import * as Atom from "effect/reactivity/Atom"
+import type * as Atom from "effect/reactivity/Atom"
 import * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import * as Schema from "effect/Schema"
 import * as Command from "./Command.ts"
@@ -151,62 +153,236 @@ export const share: {
   }
 ): any => {
   const name = options.name
-  const write = (
-    command: string,
-    args: Schema.Struct.Fields,
-    f: (registry: AtomRegistry.AtomRegistry, args: any) => void
-  ) =>
-    Command.make(command, { args }, (args) =>
-      Effect.map(
-        AtomRegistry.AtomRegistry,
-        (registry) => (f(registry, args), noop)
-      ) as any)
+  // `schema` encodes what the Atom reads, which it may not take, so the args are structural.
+  const SetAtom = write(
+    name + ".set",
+    { value: Schema.Any },
+    (registry, { value }) => registry.set(atom as Atom.Writable<any>, value)
+  )
   const Refresh = write(
     name + ".refresh",
     {},
     (registry) => registry.refresh(atom)
   )
+  const key = keyFor(name, options.schema, () => atom)
+  key.atom = atom
+  key.set = (value: unknown) => SetAtom.make({ value })
+  key.refresh = () => Refresh.make()
+  return key
+}
+
+/**
+ * A family of Atoms shared with `family`: one `SharedKey` whose readers
+ * each pick their member with `select`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface Family<in out Name extends string, in out Arg, in out A>
+  extends
+    Component.SharedKey<
+      Name,
+      A,
+      never,
+      never,
+      AtomRegistry.AtomRegistry
+    >,
+    Component.SharedKey.Selecting<Arg>
+{
+  readonly family: (arg: Arg) => Atom.Atom<A>
+  /** Refreshes the member for `arg`. The Command is `${name}.refresh`, with `arg` in its args. */
+  refresh(arg: Arg): Write
+}
+
+/**
+ * A family of writable Atoms shared with `family`, which `set` writes.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface WritableFamily<
+  in out Name extends string,
+  in out Arg,
+  in out R,
+  in out W
+> extends Family<Name, Arg, R> {
+  readonly family: (arg: Arg) => Atom.Writable<R, W>
+  /** Writes `value` to the member for `arg`. The Command is `${name}.set`, with `arg` and `value` in its args. */
+  set(arg: Arg, value: W): Write
+}
+
+/**
+ * Shares a family of Atoms, one per record, with components that each read
+ * the member they pick.
+ *
+ * **Details**
+ *
+ * A reader lists the key as `{ owner, select }`, and `select(model, props)`
+ * returns the argument of the member it reads. When a props change or an
+ * `update` makes `select` return another member, the reader moves to it
+ * before it renders, in the same flush. It stays mounted and keeps its
+ * Model. In the `update` that changes the selection, `$.reads` still holds
+ * the old member, as `$.props` holds the old props. The move sends no
+ * `onChange`, as mounting doesn't.
+ *
+ * Pass an `Atom.family`, which returns the same Atom for an equal argument:
+ * each member is mounted while it has a reader. `set(arg, value)` and
+ * `refresh(arg)` name the member in their args, which are encoded as
+ * `MessageLog.structural` does, so the log and `Story` show which one was
+ * written. A reader may list a family once: to read two members, share the
+ * same `Atom.family` again under another name. Everything else is as for
+ * `share`.
+ *
+ * **Example** (One view per todo, picked by id)
+ *
+ * ```ts import.meta.vitest
+ * import { Component, UiAtom, UiSchema } from "@effect/ui"
+ * import { Schema } from "effect"
+ * import { Atom } from "effect/reactivity"
+ *
+ * const Todo = Schema.Struct({ title: Schema.String, done: Schema.Boolean })
+ * const todoAtom = Atom.family((id: string) =>
+ *   Atom.make({ title: id, done: false }).pipe(Atom.keepAlive)
+ * )
+ * const Todos = UiAtom.family(todoAtom, { name: "Todo", schema: Todo })
+ *
+ * const Message = UiSchema.TaggedEnum({ Toggled: {} })
+ *
+ * const TodoView = Component.define({
+ *   name: "TodoView",
+ *   props: Schema.Struct({ id: Schema.String }),
+ *   model: Schema.Null,
+ *   message: Message,
+ *   reads: { todo: { owner: Todos, select: (_model, props) => props.id } }
+ * }).make({
+ *   init: () => null,
+ *   update: ($) =>
+ *     $.run(Todos.set($.props.id, { ...$.reads.todo, done: !$.reads.todo.done })),
+ *   view: (h) =>
+ *     h.el("button").on("click", Message.Toggled()).children(h.reads.todo.title)
+ * })
+ * ```
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const family: {
+  <const Name extends string, Arg, R, W>(
+    family: (arg: Arg) => Atom.Writable<R, W>,
+    options: {
+      readonly name: Name
+      readonly schema?: Schema.Codec<R, any> | undefined
+    }
+  ): WritableFamily<Name, Arg, R, W>
+  <const Name extends string, Arg, A>(
+    family: (arg: Arg) => Atom.Atom<A>,
+    options: {
+      readonly name: Name
+      readonly schema?: Schema.Codec<A, any> | undefined
+    }
+  ): Family<Name, Arg, A>
+} = (
+  family: (arg: unknown) => Atom.Atom<any>,
+  options: {
+    readonly name: string
+    readonly schema?: Schema.Codec<any, any> | undefined
+  }
+): any => {
+  const name = options.name
+  const SetAtom = write(
+    name + ".set",
+    { arg: Schema.Any, value: Schema.Any },
+    (registry, { arg, value }) =>
+      registry.set(family(arg) as Atom.Writable<any>, value)
+  )
+  const Refresh = write(
+    name + ".refresh",
+    { arg: Schema.Any },
+    (registry, { arg }) => registry.refresh(family(arg))
+  )
+  // Each reader's `select`, and the member it last picked.
+  const picks = new WeakMap<Kernel.Instance, Pick>()
+  const pick = (reader: Kernel.Instance, at: Pick) => {
+    try {
+      return at.atom = family(at.select(reader.model, reader.props))
+    } catch (error) {
+      return failed(reader, error)
+    }
+  }
+  const key = keyFor(name, options.schema, (reader) => {
+    let at = picks.get(reader)
+    if (at === undefined) {
+      const entries = Object.values(definitionOf(reader).reads!).filter((
+        entry
+      ) => entry === key || (entry as { owner?: unknown }).owner === key)
+      if (entries.length > 1) {
+        return failed(
+          reader,
+          new Error(
+            reader.path + " reads " + name +
+              " twice. A reader picks one member of a family: share the Atom.family again under another name to read a second"
+          )
+        )
+      }
+      picks.set(
+        reader,
+        at = { select: (entries[0] as any).select, atom: undefined }
+      )
+      const before = reader.reselect
+      reader.reselect = () => {
+        before?.()
+        const was = at!.atom
+        if (pick(reader, at!) !== was) sharedRun.rebind(reader)
+      }
+    }
+    return pick(reader, at)
+  })
+  key.family = family
+  key.set = (arg: unknown, value: unknown) => SetAtom.make({ arg, value })
+  key.refresh = (arg: unknown) => Refresh.make({ arg })
+  return key
+}
+
+interface Pick {
+  readonly select: (model: unknown, props: unknown) => unknown
+  atom: Atom.Atom<any> | undefined
+}
+
+const definitionOf = (reader: Kernel.Instance): Component.Definition.Any =>
+  (reader.component as unknown as Component.Any).definition
+
+const write = (
+  command: string,
+  args: Schema.Struct.Fields,
+  f: (registry: AtomRegistry.AtomRegistry, args: any) => void
+) =>
+  Command.make(command, { args }, (args) =>
+    Effect.map(
+      AtomRegistry.AtomRegistry,
+      (registry) => (f(registry, args), noop)
+    ) as any)
+
+// A key whose reader reads `atomOf(reader)` in its own registry.
+const keyFor = (
+  name: string,
+  schema: Schema.Codec<any, any> | undefined,
+  atomOf: (reader: Kernel.Instance) => Atom.Atom<any> | undefined
+): Component.SharedKey.Any & Record<string, unknown> => {
+  // One owner per tree, registry and Atom, kept while it has a reader.
   const owners = new WeakMap<
     Kernel.Tree,
-    WeakMap<AtomRegistry.AtomRegistry, Kernel.Instance>
+    WeakMap<AtomRegistry.AtomRegistry, Map<Atom.Atom<any>, Kernel.Instance>>
   >()
-  const ownerIn = (
-    tree: Kernel.Tree,
-    registry: AtomRegistry.AtomRegistry
-  ): Kernel.Instance => {
-    const owning: sharedRun.Owning = {
-      value: undefined,
-      readers: new Readers(() => {
-        owning.value = registry.get(atom)
-        return registry.subscribe(
-          atom,
-          () => follow(tree)(() => sharedRun.sync(owner, undefined, undefined))
-        )
-      }),
-      seq: undefined,
-      round: false,
-      collected: undefined,
-      held: false
-    }
-    // Just enough of an instance for sharedRun: an owner with no reads whose shares is the Atom's value.
-    const owner = {
-      tree,
-      path: name,
-      closed: false,
-      owning,
-      component: {
-        definition: { name, shares: () => registry.get(atom) }
-      }
-    } as unknown as Kernel.Instance
-    return owner
-  }
-  const key: Component.SharedKey.Any & Record<string, unknown> = {
+  return {
     name,
-    sharesSchema: options.schema,
+    sharesSchema: schema,
     receives: Schema.Never,
-    atom,
-    refresh: () => Refresh.make(),
     "~owner": (reader) => {
+      const atom = atomOf(reader)
+      if (atom === undefined) return undefined
       // Read the registry from the services the reader's Commands run with, skipping Layers still building.
       // Rebind once such a Layer is ready, or when the reader's own keyed Layer is replaced.
       if (!swapping.has(reader)) {
@@ -242,32 +418,57 @@ export const share: {
       if (byRegistry === undefined) {
         owners.set(reader.tree, byRegistry = new WeakMap())
       }
-      let owner = byRegistry.get(registry)
+      let byAtom = byRegistry.get(registry)
+      if (byAtom === undefined) byRegistry.set(registry, byAtom = new Map())
+      let owner = byAtom.get(atom)
       if (owner === undefined) {
-        byRegistry.set(registry, owner = ownerIn(reader.tree, registry))
-      }
-      // Opened here rather than in `bindAll`, so an Atom that throws fails this reader, not its parent.
-      const readers = (owner.owning as sharedRun.Owning).readers as Readers
-      if (readers.close === undefined) {
+        // Opened here rather than in `bindAll`, so an Atom that throws fails this reader, not its parent.
         try {
-          readers.close = readers.open()
+          owner = ownerIn(name, reader.tree, registry, atom, byAtom)
         } catch (error) {
           return failed(reader, error)
         }
+        byAtom.set(atom, owner)
       }
       return owner
     }
   }
-  if (Atom.isWritable(atom)) {
-    // `schema` encodes what the Atom reads, which it may not take, so the args are structural.
-    const SetAtom = write(
-      name + ".set",
-      { value: Schema.Any },
-      (registry, { value }) => registry.set(atom, value)
-    )
-    key.set = (value: unknown) => SetAtom.make({ value })
+}
+
+// Just enough of an instance for sharedRun: an owner with no reads whose shares is the Atom's value.
+// Its subscription closes, and `owners` drops it, when its last reader leaves.
+const ownerIn = (
+  name: string,
+  tree: Kernel.Tree,
+  registry: AtomRegistry.AtomRegistry,
+  atom: Atom.Atom<any>,
+  owners: Map<Atom.Atom<any>, Kernel.Instance>
+): Kernel.Instance => {
+  const owning: sharedRun.Owning = {
+    value: registry.get(atom),
+    readers: new Readers(() => {
+      close()
+      owners.delete(atom)
+    }),
+    seq: undefined,
+    round: false,
+    collected: undefined,
+    held: false
   }
-  return key
+  const owner = {
+    tree,
+    path: name,
+    closed: false,
+    owning,
+    component: {
+      definition: { name, shares: () => registry.get(atom) }
+    }
+  } as unknown as Kernel.Instance
+  const close = registry.subscribe(
+    atom,
+    () => follow(tree)(() => sharedRun.sync(owner, undefined, undefined))
+  )
+  return owner
 }
 
 const failed = (reader: Kernel.Instance, error: unknown): undefined => {
@@ -278,20 +479,15 @@ const failed = (reader: Kernel.Instance, error: unknown): undefined => {
 // Readers already rebinding on their own keyed Layer's swap.
 const swapping = new WeakSet<Kernel.Instance>()
 
-// The Atom's subscription lives from the first reader, opened in `~owner`, until the last one leaves.
 class Readers extends Set<Kernel.Instance> {
-  readonly open: () => () => void
-  close: (() => void) | undefined
-  constructor(open: () => () => void) {
+  readonly close: () => void
+  constructor(close: () => void) {
     super()
-    this.open = open
+    this.close = close
   }
   override delete(reader: Kernel.Instance): boolean {
     const had = super.delete(reader)
-    if (had && this.size === 0) {
-      this.close!()
-      this.close = undefined
-    }
+    if (had && this.size === 0) this.close()
     return had
   }
 }

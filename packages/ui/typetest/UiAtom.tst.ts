@@ -50,3 +50,50 @@ describe("UiAtom.share", () => {
     })
   })
 })
+
+const todoAtom = Atom.family((id: string) =>
+  Atom.make({ title: id, done: false })
+)
+const Todos = UiAtom.family(todoAtom, { name: "Todo" })
+const Props = Schema.Struct({ id: Schema.String })
+
+describe("UiAtom.family", () => {
+  it("needs select, typed from the reader's Model and props, which returns the family's argument", () => {
+    const Reader = Component.define({
+      name: "Reader",
+      props: Props,
+      model: Schema.Number,
+      message: Message,
+      reads: { todo: { owner: Todos, select: (_model, props) => props.id } }
+    }).make({
+      init: () => 0,
+      update: ($) =>
+        $.run(Todos.set($.props.id, { ...$.reads.todo, done: true })),
+      view: (h) => h.el("p", h.reads.todo.title)
+    })
+    expect<Component.Requirements<typeof Reader>>().type.toBe<
+      AtomRegistry.AtomRegistry
+    >()
+    expect(Component.define).type.not.toBeCallableWith({
+      name: "Reader",
+      props: Props,
+      model: Schema.Number,
+      message: Message,
+      reads: { todo: { owner: Todos, select: (model: number) => model } }
+    })
+    expect(Component.define).type.not.toBeCallableWith({
+      name: "Reader",
+      props: Props,
+      model: Schema.Number,
+      message: Message,
+      reads: { todo: { owner: Todos } }
+    })
+    expect(Component.define).type.not.toBeCallableWith({
+      name: "Reader",
+      props: Props,
+      model: Schema.Number,
+      message: Message,
+      reads: { todo: Todos }
+    })
+  })
+})
