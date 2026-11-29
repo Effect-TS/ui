@@ -34,7 +34,7 @@
  * - A field with a decoding default holds it when its key is absent, `make`
  *   fills it in, and `print` leaves out a param equal to it.
  * - `print` encodes search like `URLSearchParams` and GET forms: a space is
- *   `+`, a literal plus is `%2B`. Parsing accepts `+` and `%20`.
+ *   `+`, a literal plus is `%2B`. Parsing accepts both `+` and `%20` as spaces.
  *
  * **Base path**
  *

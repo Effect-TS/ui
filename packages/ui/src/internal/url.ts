@@ -19,8 +19,8 @@ export const decodeComponent = (text: string): string | undefined => {
 }
 
 /**
- * A search key or value decoded as `application/x-www-form-urlencoded`, or `undefined` if it
- * isn't valid percent-encoding.
+ * Decodes a search key or value, treating `+` as a space. Returns `undefined`
+ * for invalid percent-encoding.
  *
  * @internal
  */
@@ -28,8 +28,7 @@ export const decodeSearchComponent = (text: string): string | undefined =>
   decodeComponent(text.replaceAll("+", " "))
 
 /**
- * A search key or value encoded as `application/x-www-form-urlencoded`, as `URLSearchParams`
- * and GET forms print it.
+ * Encodes a search key or value as `application/x-www-form-urlencoded`.
  *
  * @internal
  */
