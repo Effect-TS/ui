@@ -401,7 +401,7 @@ const heights = (node: HTMLElement) =>
           last = height
           Queue.offerUnsafe(queue, { _tag: "Measured", height })
         }
-        // Only a width change: a height-only resize is the consumer's own
+        // Only a width change: a height-only resize can be the consumer's
         // height transition, which writing `height: auto` would cut short.
         const resize = typeof ResizeObserver === "function"
           ? new ResizeObserver(() => {
