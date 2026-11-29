@@ -132,6 +132,8 @@ export class NativeNode {
   parentTag = 0
   /** This node or a descendant changed since the last commit. */
   dirty = true
+  /** The count of completed commits when this node was first unlinked. */
+  left: number | undefined = undefined
   /** A child changed, or was inserted or removed, since the last commit. */
   kidsChanged = false
   /** A scroll view's content container, holding its scrollable children. */
@@ -246,6 +248,7 @@ export const make = (options: Options): {
   }
   // The LayoutAnimation config for the next commit that changes the tree.
   let layout: object | undefined
+  let completed = 0
   const commit = () => {
     for (const hook of precommits) hook(view)
     if (root.dirty) {
@@ -261,6 +264,7 @@ export const make = (options: Options): {
         ui.configureNextLayoutAnimation(layout, noop, noop)
       }
       ui.completeRoot(rootTag, set)
+      completed++
     }
     layout = undefined
     for (const hook of commits) hook(view)
@@ -327,6 +331,12 @@ export const make = (options: Options): {
   }
 
   const build = (n: NativeNode, parentTag: number): unknown => {
+    if (n.left !== undefined) {
+      // A commit that leaves a view out clears its event target for good, so
+      // a view that missed one is recreated.
+      if (n.left !== completed) n.parentTag = 0
+      n.left = undefined
+    }
     if (!n.dirty && n.parentTag === parentTag) return n.shadow
     n.dirty = false
     let pending = n.pending
@@ -382,6 +392,9 @@ export const make = (options: Options): {
     const parent = n.parent
     if (parent === undefined) return
     if (n.kind.attach !== undefined) detach(host.parentOf(n)!, n)
+    // The view built for `n` is its wrapper when it has one.
+    const built = n.outer ?? n
+    built.left ??= completed
     if (n.prev === undefined) parent.first = n.next
     else n.prev.next = n.next
     if (n.next === undefined) parent.last = n.prev
