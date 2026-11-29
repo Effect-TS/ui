@@ -4,7 +4,7 @@ import { Tabs } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { container, tick } from "./utils/document.ts"
+import { container, resizeObservers, tick } from "./utils/document.ts"
 
 const Message = UiSchema.TaggedEnum({ Selected: { value: Schema.String } })
 
@@ -68,31 +68,6 @@ const rect = (left: number, top: number, width: number, height: number) => () =>
     x: left,
     y: top
   }) as DOMRect
-
-const observers: Array<() => void> = []
-const fakeResizeObserver = Effect.acquireRelease(
-  Effect.sync(() => {
-    const original = Object.getOwnPropertyDescriptor(window, "ResizeObserver")
-    Object.defineProperty(window, "ResizeObserver", {
-      configurable: true,
-      value: class {
-        constructor(callback: () => void) {
-          observers.push(callback)
-        }
-        observe() {}
-        disconnect() {}
-      }
-    })
-    return original
-  }),
-  (original) =>
-    Effect.sync(() => {
-      observers.length = 0
-      if (original === undefined) {
-        delete (window as { ResizeObserver?: unknown }).ResizeObserver
-      } else Object.defineProperty(window, "ResizeObserver", original)
-    })
-)
 
 const mountPageWith = Effect.fnUntraced(
   function*(props: { readonly activateOnFocus?: boolean }) {
@@ -285,7 +260,7 @@ describe("Tabs in a document", { concurrent: false }, () => {
 
   it.effect("the indicator is measured against the list, through a scaled list, and again on resize", () =>
     Effect.gen(function*() {
-      yield* fakeResizeObserver
+      const { resize } = yield* resizeObservers
       const { get } = yield* mountPage
       const list = get("list")
       const indicator = get("indicator")
@@ -313,7 +288,7 @@ describe("Tabs in a document", { concurrent: false }, () => {
           )
         })
       }
-      observers.forEach((observe) => observe())
+      resize()
       yield* tick
       assert.isFalse(indicator.hidden)
       const vars = () =>
@@ -344,7 +319,7 @@ describe("Tabs in a document", { concurrent: false }, () => {
         offsetWidth: 100,
         getBoundingClientRect: rect(400, 58, 200, 64)
       })
-      observers.forEach((observe) => observe())
+      resize()
       assert.deepStrictEqual(vars(), [
         "80px",
         "120px",

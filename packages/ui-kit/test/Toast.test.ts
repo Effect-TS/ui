@@ -7,7 +7,7 @@ import { Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { holdExits, popovers } from "./utils/document.ts"
+import { holdExits, popovers, resizeObservers } from "./utils/document.ts"
 
 // The first post is a loading toast; Complete turns it into a timed success.
 const PosterMessage = UiSchema.TaggedEnum({
@@ -115,6 +115,7 @@ const mountPage = Effect.fnUntraced(function*(
   yield* BrowserHost.mountEffect(Page, { timeout }, container)
   yield* tick
   return {
+    host,
     byId: (id: string) => container.querySelector<HTMLElement>("#" + id),
     region: container.querySelector<HTMLElement>("[role=region]")!
   }
@@ -144,12 +145,12 @@ describe("ToastProvider", { concurrent: false }, () => {
           Effect.andThen(TestHost.settle)
         )
 
+      // The urgent region is there before the toast whose text it announces.
+      const urgent = Locator.attr("aria-live", "assertive")
+      assert.strictEqual(Locator.textOf(root.get(urgent)), "")
       fire("post")
       yield* wait(2000)
-      assert.strictEqual(
-        Locator.textOf(root.get(Locator.attr("role", "alert"))),
-        "Toast"
-      )
+      assert.strictEqual(Locator.textOf(root.get(urgent)), "Toast")
       assert.strictEqual(dismissed(), "")
       fire("complete")
       yield* wait(999)
@@ -164,7 +165,7 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(dismissed(), "t1")
     }).pipe(Effect.provide(TestHost.layer())))
 
-  it.effect("the timers pause while the window doesn't have focus, and restart in full when it's back", () =>
+  it.effect("the timers pause while the window doesn't have focus or the page is hidden, and restart in full when it's back", () =>
     Effect.gen(function*() {
       const root = yield* TestHost.mount(Page, { timeout: 1000 })
       const fire = (id: string) =>
@@ -187,6 +188,18 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(dismissed(), "")
       yield* wait(1)
       assert.strictEqual(dismissed(), "t1")
+
+      // Hidden without a blur, as a tab sent to the background.
+      fire("post")
+      yield* wait(500)
+      yield* TestHost.setVisible(false)
+      yield* wait(2000)
+      assert.strictEqual(dismissed(), "t1")
+      yield* TestHost.setVisible(true)
+      yield* wait(999)
+      assert.strictEqual(dismissed(), "t1")
+      yield* wait(1)
+      assert.strictEqual(dismissed(), "t2")
     }).pipe(
       Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer))
     ))
@@ -292,6 +305,73 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(shadow.activeElement, region)
       assert.isTrue(press(region, "Escape"))
       assert.strictEqual(shadow.activeElement, post)
+    }))
+
+  it.effect("a closing toast leaves despite an infinite animation on its root, or a cancelled one while its host is detached", () =>
+    Effect.gen(function*() {
+      const animation = (endTime: number, finished: Promise<void>) =>
+        ({
+          effect: { getComputedTiming: () => ({ endTime }) },
+          finished
+        }) as unknown as Animation
+      let cancel = () => {}
+      const spinning = animation(Infinity, new Promise(() => {}))
+      let animations = [
+        spinning,
+        animation(
+          200,
+          new Promise((_, reject) => {
+            cancel = () => reject(new DOMException("", "AbortError"))
+          })
+        )
+      ]
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const original = Element.prototype.getAnimations
+          Element.prototype.getAnimations = function(this: Element) {
+            return this.hasAttribute("data-ending-style") ? animations : []
+          }
+          return original
+        }),
+        (original) =>
+          Effect.sync(() => (Element.prototype.getAnimations = original))
+      )
+      const { byId, host } = yield* mountPage(0)
+      byId("post")!.click()
+      yield* tick
+      byId("drop")!.click()
+      yield* tick
+      host.remove()
+      animations = [spinning]
+      cancel()
+      yield* tick
+      document.body.appendChild(host)
+      yield* tick
+      assert.isNull(byId("t1"))
+    }))
+
+  // Measuring writes `height: auto`, which would cut a consumer's height
+  // transition short on every frame of it.
+  it.effect("a resize that keeps the width doesn't measure the toast again, and one that changes it does", () =>
+    Effect.gen(function*() {
+      const { resize } = yield* resizeObservers
+      const { byId } = yield* mountPage(0)
+      byId("post")!.click()
+      yield* tick
+      const t1 = byId("t1")!
+      let offsetHeight = 40
+      Object.defineProperty(t1, "offsetHeight", { get: () => offsetHeight })
+      const height = () => t1.style.getPropertyValue("--toast-height")
+      resize(100)
+      yield* tick
+      assert.strictEqual(height(), "40px")
+      offsetHeight = 80
+      resize(100)
+      yield* tick
+      assert.strictEqual(height(), "40px")
+      resize(200)
+      yield* tick
+      assert.strictEqual(height(), "80px")
     }))
 
   it.effect("closing the last focused toast never leaves focus on the empty stack, so later toasts time out", () =>
