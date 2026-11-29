@@ -98,7 +98,10 @@
  * once the finger lifts, so a tap on a field of the page keeps the field
  * focused. The popup is `inert` while the dialog closes, so during the exit
  * transition Tab skips it and screen readers don't reach it. Tab stays
- * inside a dialog with `modal: true` or `modal: "trap-focus"`.
+ * inside a dialog with `modal: true` or `modal: "trap-focus"`. Containment
+ * covers this document only: a modal takes back focus moved from the page
+ * into an iframe behind it, but not focus moved from one iframe's document
+ * straight into another's.
  *
  * **Modes**
  *
