@@ -3923,18 +3923,18 @@ describe("BrowserHost", { concurrent: false }, () => {
         const app = yield* container
         const root = yield* BrowserHost.mountEffect(
           Menu,
-          { mode: "manual", open: true, follow: false },
+          { mode: "manual", open: false, follow: false },
           app
         )
         yield* tick
         const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
-        expect(menu.hidden).toBe(false)
-        root.send(MenuMessage.Set({ open: false }))
-        yield* tick
         expect(menu.hidden).toBe(true)
         root.send(MenuMessage.Set({ open: true }))
         yield* tick
         expect(menu.hidden).toBe(false)
+        root.send(MenuMessage.Set({ open: false }))
+        yield* tick
+        expect(menu.hidden).toBe(true)
       }).pipe(Effect.scoped))
 
     it.effect("an auto popover is followed: a light dismiss is reported and never reverted", () =>
