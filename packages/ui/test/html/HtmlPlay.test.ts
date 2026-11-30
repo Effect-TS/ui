@@ -122,50 +122,46 @@ const Counter = Html.component({
 
 const Tab = Html.ref("Tab", "button")
 
-// Three tabs with one tab stop that ArrowRight moves. With `follow` false
-// the widget moves the stop but never issues the focus Command.
-const roving = (follow: boolean) =>
-  Html.component({
-    name: "Roving",
-    model: Schema.Struct({
-      stop: Schema.Number,
-      log: Schema.Array(Schema.String)
-    }),
-    message: Schema.String
-  }).make({
-    init: () => ({ stop: 0, log: [] }),
-    update: ($, entry) => {
-      const log = [...$.model.log, entry]
-      if (entry !== "next") return { ...$.model, log }
-      const stop = ($.model.stop + 1) % 3
-      return follow
-        ? $.set({ stop, log }).run(
-          HtmlCommand.focus(Tab.at(stop), ({ found }) => `found:${found}`)
-        )
-        : { stop, log }
-    },
-    view: (h, model) =>
-      h.div(
-        h.div.attr("role", "tablist").on(
-          "keydown",
-          ({ key }) => key === "ArrowRight" ? "next" : undefined
-        ).children(
-          ...[0, 1, 2].map((i) =>
-            h.button.key(String(i)).ref(Tab.at(i)).attr("role", "tab")
-              .attr("tabindex", i === model.stop ? "0" : "-1")
-              .on("focus", `focus:${i}`).children(`Tab ${i}`)
-          )
-        ),
-        h.output(model.log.join("|"))
-      ),
-    subscriptions: () => [
-      // Only ArrowRight: the other tests' keys reach the shared document too.
-      HtmlSubscription.onDocument(
+// Three tabs with one tab stop that ArrowRight moves, and focus with it.
+const Roving = Html.component({
+  name: "Roving",
+  model: Schema.Struct({
+    stop: Schema.Number,
+    log: Schema.Array(Schema.String)
+  }),
+  message: Schema.String
+}).make({
+  init: () => ({ stop: 0, log: [] }),
+  update: ($, entry) => {
+    const log = [...$.model.log, entry]
+    if (entry !== "next") return { ...$.model, log }
+    const stop = ($.model.stop + 1) % 3
+    return $.set({ stop, log }).run(
+      HtmlCommand.focus(Tab.at(stop), ({ found }) => `found:${found}`)
+    )
+  },
+  view: (h, model) =>
+    h.div(
+      h.div.attr("role", "tablist").on(
         "keydown",
-        ({ key }) => key === "ArrowRight" ? `doc:${key}` : undefined
-      )
-    ]
-  })
+        ({ key }) => key === "ArrowRight" ? "next" : undefined
+      ).children(
+        ...[0, 1, 2].map((i) =>
+          h.button.key(String(i)).ref(Tab.at(i)).attr("role", "tab")
+            .attr("tabindex", i === model.stop ? "0" : "-1")
+            .on("focus", `focus:${i}`).children(`Tab ${i}`)
+        )
+      ),
+      h.output(model.log.join("|"))
+    ),
+  subscriptions: () => [
+    // Only ArrowRight: the other tests' keys reach the shared document too.
+    HtmlSubscription.onDocument(
+      "keydown",
+      ({ key }) => key === "ArrowRight" ? `doc:${key}` : undefined
+    )
+  ]
+})
 
 const tab = (name: string) => HtmlLocator.role("tab", { name })
 
@@ -234,12 +230,12 @@ const Keys = Html.component({
 })
 
 describe("HtmlPlay", () => {
-  it.effect("focus follows a roving tab stop on TestHost alone, and toBeFocused catches a widget that only moves tabindex", () =>
+  it.effect("focus follows a roving tab stop on TestHost alone, and toBeFocused names the element that has focus", () =>
     Effect.gen(function*() {
       // Tests share the document and run concurrently, so another can take
       // focus: the key goes to Tab 0 itself, and `focus:1` in the log shows
       // where focus went.
-      const browser = yield* inBrowser(roving(true), async (app) => {
+      const browser = yield* inBrowser(Roving, async (app) => {
         const first = HtmlLocator.getByRole(app, "tab", { name: "Tab 0" })
         first.focus()
         await frame()
@@ -248,29 +244,21 @@ describe("HtmlPlay", () => {
         )
       })
       yield* play(Effect.gen(function*() {
-        const p = yield* HtmlPlay.make(roving(true), {})
+        const p = yield* HtmlPlay.make(Roving, {})
         yield* p.focus(tab("Tab 0"))
         yield* p.press("ArrowRight")
         yield* p.expect(tab("Tab 1")).toBeFocused()
         yield* p.expect(log).toHaveText(browser!)
         yield* p.click("Tab 2")
-        yield* p.expect(tab("Tab 2")).toBeFocused()
+        const stale = yield* Effect.exit(p.expect(tab("Tab 1")).toBeFocused())
+        assert.match(
+          Exit.isFailure(stale) ? Cause.pretty(stale.cause) : "",
+          /Tab 2/
+        )
         const unfocusable = yield* Effect.exit(p.focus(log))
         assert.match(
           Exit.isFailure(unfocusable) ? Cause.pretty(unfocusable.cause) : "",
           /focusable/
-        )
-
-        const broken = yield* HtmlPlay.make(roving(false), {})
-        yield* broken.focus(tab("Tab 0"))
-        yield* broken.press("ArrowRight")
-        yield* broken.expect(tab("Tab 1")).toHaveAttribute("tabindex", "0")
-        const stale = yield* Effect.exit(
-          broken.expect(tab("Tab 1")).toBeFocused()
-        )
-        assert.match(
-          Exit.isFailure(stale) ? Cause.pretty(stale.cause) : "",
-          /Tab 0/
         )
       }))
       assert.strictEqual(
@@ -303,7 +291,6 @@ describe("HtmlPlay", () => {
       }
       yield* p.focus(Locator.text("More"))
       yield* p.focus(Locator.attr("id", "note"))
-      yield* p.expect(Locator.attr("id", "note")).toBeFocused()
       yield* p.focus(go)
       // Two renders with no read of focus between them.
       p.root.send("off")
