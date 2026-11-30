@@ -921,8 +921,8 @@ const TrackDialog = Mount.makeStream(
           ) return
           handOff(popup())
         })
-      // A shadow host that takes focus from inside its root sends no
-      // `focusin`, so focus is taken back as it leaves.
+      // Focus leaving the popup is checked here too, since a shadow host
+      // taking focus from inside its root sends no `focusin`.
       const onFocusOut = (event: FocusEvent) => {
         if (event.relatedTarget === null) recover()
         else reclaim(event.relatedTarget as Node)

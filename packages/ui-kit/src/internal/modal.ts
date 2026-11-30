@@ -189,7 +189,7 @@ const hide = (
         child = node, node = flatParent(node)
       ) {
         if (stops.has(node)) return false
-        if (at === null && keep.has(node)) at = child
+        if (keep.has(node)) at ??= child
       }
       // Focus on `body` is no focus at all.
       return at !== body && isElement(at) && inertFor(at)
