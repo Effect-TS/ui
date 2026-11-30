@@ -8,7 +8,8 @@ import * as Context from "effect/Context"
 import type * as Effect from "effect/Effect"
 import type {
   Refs as RefsShape,
-  Renderer as RendererShape
+  Renderer as RendererShape,
+  ServerFailure
 } from "../Renderer.ts"
 import type * as Route from "../Route.ts"
 import type * as Subscription from "../Subscription.ts"
@@ -68,6 +69,16 @@ export interface RootHandle {
     | ((inst: never, declaration: Prefetch | undefined) => void)
     | undefined
 }
+
+/**
+ * Gets each child failure nothing handles. Only `TestHost` provides it.
+ *
+ * @internal
+ */
+export const Unhandled = Context.Service<
+  (failure: ServerFailure) => void,
+  (failure: ServerFailure) => void
+>("@effect/ui/internal/Unhandled")
 
 /**
  * What the runtime tells the router after each flush.

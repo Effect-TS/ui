@@ -203,12 +203,16 @@ const bridge = (
 const reportTo = (
   ctx: Context.Context<never>,
   failures?: Array<Renderer.ServerFailure>
-): Kernel.Tree["report"] =>
-(path, where, cause) => {
-  failures?.push({ path, in: where, cause })
-  Effect.runForkWith(ctx)(
-    Effect.logError(`${path} failed in ${where}`, cause)
-  )
+): Kernel.Tree["report"] => {
+  const onUnhandled = Context.getOrUndefined(ctx, services.Unhandled)
+  return (path, where, cause, unhandled) => {
+    const failure = { path, in: where, cause }
+    failures?.push(failure)
+    if (unhandled) onUnhandled?.(failure)
+    Effect.runForkWith(ctx)(
+      Effect.logError(`${path} failed in ${where}`, cause)
+    )
+  }
 }
 
 interface Server {
