@@ -68,7 +68,6 @@
  * @since 0.1.0
  */
 import type * as Effect from "effect/Effect"
-import type * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
 import type * as Component from "../Component.ts"
 import * as internal from "../internal/play.ts"
@@ -372,18 +371,30 @@ export type Assertions<
 }
 
 /**
- * What {@link custom} mounts: a `Case`, or a component and its props.
+ * What {@link custom} mounts: a `Case`, or a component and its props, as
+ * `make` takes them. A starting Model, messages or a layer come with a
+ * `Case`.
  *
  * @stability experimental
  * @category models
  * @since 0.1.0
  */
-export interface Start {
-  readonly component: Case.AnyComponent
-  readonly props: unknown
-  readonly model?: unknown
-  readonly messages?: ReadonlyArray<unknown> | undefined
-  readonly layer?: Layer.Layer<any, never, any> | undefined
+export type Start =
+  | Case.Case<Case.AnyComponent, any>
+  | PlainStart<Case.AnyComponent, any>
+
+/**
+ * A component and its props, or an Effect of them that can't fail.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface PlainStart<C extends Case.AnyComponent, RP = never> {
+  readonly component: C
+  readonly props:
+    | Component.Props<C>
+    | Effect.Effect<Component.Props<C>, never, RP>
 }
 
 /**
@@ -398,6 +409,17 @@ export type StartRequirements<S> = S extends Case.Case<any, infer R> ? R
   : S extends { readonly component: infer C; readonly props: infer P } ?
       | Component.Requirements<C>
       | (P extends Effect.Effect<any, any, infer RP> ? RP : never)
+  : never
+
+/** Checks a plain start's props against its component, and rejects what only a `Case` carries. */
+type CheckStart<S> = S extends Case.Case<any, any> ? unknown
+  : S extends { readonly component: infer C extends Case.AnyComponent } ?
+      & PlainStart<C, any>
+      & {
+        readonly model?: never
+        readonly messages?: never
+        readonly layer?: never
+      }
   : never
 
 /**
@@ -417,7 +439,7 @@ export interface CustomOptions<
   /** The function the test called, such as the module's `make`. The end check's failure points at its caller. */
   readonly caller: Function
   /** What to mount: a `Case`, or a component and its props. */
-  readonly start: S
+  readonly start: S & CheckStart<S>
   /** Whether an ancestor gets `event` when the element has no handler. Every event bubbles by default. */
   readonly bubbles?: ((event: string) => boolean) | undefined
   /**

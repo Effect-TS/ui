@@ -2,7 +2,7 @@ import { Command, Component, type Query, UiSchema, type View } from "@effect/ui"
 import type { HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
 import type { Steps, TestHost } from "@effect/ui/testing"
 import { Case, Play, Scene, Story } from "@effect/ui/testing"
-import { Effect, Schema, type Scope, Stream } from "effect"
+import { Effect, type Layer, Schema, type Scope, Stream } from "effect"
 import { describe, expect, it } from "tstyche"
 import {
   Counter,
@@ -445,29 +445,48 @@ describe("Case", () => {
       unprovided: { props: { todo } },
       provided: { props: { todo }, layer: SavePending }
     })
-    const custom = <S extends Play.Start>(start: S) =>
-      Play.custom({
-        module: "Pad",
-        caller: Play.custom,
-        start,
-        steps: () => ({})
-      })
+    const fromConfig = SavePending as unknown as Layer.Layer<
+      SaveTodo,
+      never,
+      Config
+    >
+    const pad = { module: "Pad", caller: Play.custom, steps: () => ({}) }
     type Base = TestHost.TestHost | Scope.Scope
-    expect<Services<ReturnType<typeof custom<typeof cases.unprovided>>>>()
-      .type.toBe<SaveTodo | Base>()
-    expect<Services<ReturnType<typeof custom<typeof cases.provided>>>>()
-      .type.toBe<Base>()
-    expect(custom({ component: TodoItem, props })).type.toBe<
-      Effect.Effect<
-        Omit<Play.Play<any, any, any, any>, never>,
-        Play.StepError,
-        SaveTodo | Config | Base
-      >
+    type PadPlay<R> = Effect.Effect<
+      Omit<Play.Play<any, any, any, any>, never>,
+      Play.StepError,
+      R | Base
+    >
+    expect(Play.custom({ ...pad, start: cases.unprovided })).type.toBe<
+      PadPlay<SaveTodo>
     >()
+    expect(Play.custom({ ...pad, start: cases.provided })).type.toBe<
+      PadPlay<never>
+    >()
+    expect(Play.custom({ ...pad, start: { component: TodoItem, props } }))
+      .type.toBe<PadPlay<SaveTodo | Config>>()
+    expect(Play.custom({
+      ...pad,
+      start: Case.make(TodoItem, {
+        fromConfig: { props: { todo }, layer: fromConfig }
+      }).fromConfig
+    })).type.toBe<PadPlay<Config>>()
+    // A plain start takes props as `make` does; a layer, Model or messages come with a Case.
+    expect(Play.custom).type.not.toBeCallableWith({
+      ...pad,
+      start: { component: TodoItem, props: { todo }, layer: fromConfig }
+    })
+    expect(Play.custom).type.not.toBeCallableWith({
+      ...pad,
+      start: { component: TodoItem, props: Effect.fail("bad props") }
+    })
+    expect(Play.custom).type.not.toBeCallableWith({
+      ...pad,
+      start: { component: TodoItem, props: { todo: 1 } }
+    })
     const config = Effect.succeed({}) as Effect.Effect<{}, never, Config>
     expect(Play.custom({
-      module: "Pad",
-      caller: Play.custom,
+      ...pad,
       start: cases.provided,
       steps: () => Effect.as(config, { tap: () => Effect.void })
     })).type.toBe<
@@ -485,8 +504,6 @@ describe("Case", () => {
 interface Config {
   readonly _tag: "Config"
 }
-
-type Services<T> = T extends Effect.Effect<any, any, infer R> ? R : never
 
 type TodoPlay<R> = Effect.Effect<
   Play.Play<

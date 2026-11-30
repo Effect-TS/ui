@@ -329,7 +329,7 @@ class PlaySteps {
 
 /** @internal */
 export const custom = <Steps extends object>(
-  options: Play.CustomOptions<Steps, Play.Start, unknown>
+  options: Play.CustomOptions<Steps, any, unknown>
 ): Effect.Effect<any, Play.StepError, any> => {
   const site = callSite(options.caller)
   const c = options.start as caseRun.Start
