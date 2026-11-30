@@ -232,8 +232,6 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     true
   )
 
-  // A press on a closed root's host itself, not on anything inside, reaches
-  // the dialog as it does with an open root.
   await page.goto(url + "dialog.html?shadow=closed&trapFocus")
   await page.waitForFunction(() =>
     shadow.querySelector("[data-dialog-portal] input") !== null
