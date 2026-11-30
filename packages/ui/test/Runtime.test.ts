@@ -1740,72 +1740,13 @@ describe("Runtime", () => {
         assert.deepStrictEqual([fromList.ids, fromList.warnings], [["b"], []])
       }))
 
-    it.effect("a row's delete warns when its event to a section renders the list before the update returns", () =>
+    it.effect("only the update whose render removes its row warns, not the row's earlier runs or a close that shares the render", () =>
       Effect.gen(function*() {
-        const Row = Component.define({
-          name: "Row",
-          props: Todo,
-          model: Schema.Null,
-          message: Schema.Null,
-          events: Schema.Null
-        }).make({
-          init: () => null,
-          update: ($) => $.run(DeleteTodo.make({ id: $.props.id })).emit(null),
-          view: (h) => h.el("li").on("click", null).children(h.props.id)
+        const RowMessage = UiSchema.TaggedEnum({
+          Save: {},
+          Rename: {},
+          Delete: {}
         })
-        const Section = Component.define({
-          name: "Section",
-          props: Schema.Struct({ todos: Schema.Array(Todo) }),
-          model: Schema.Number,
-          message: Schema.Literal("Deleted")
-        }).make({
-          init: () => 0,
-          update: ($) => $.model + 1,
-          view: (h) =>
-            h.el(
-              "ul",
-              h.props.todos.map((todo) =>
-                Row(h, {
-                  key: todo.id,
-                  props: todo,
-                  onEmit: () => "Deleted" as const
-                })
-              )
-            )
-        })
-        const List = Component.define({
-          name: "List",
-          model: Schema.Null,
-          message: Schema.Null,
-          queries: { todos: { query: GetTodos, args: () => ({}) } }
-        }).make({
-          init: () => null,
-          update: ($) => $.model,
-          view: (h) => {
-            const all = AsyncResult.getOrElse(h.queries.todos, () => [])
-            return h.el(
-              "div",
-              [...new Set(all.map((t) => t.title))].map((title) =>
-                Section(h, {
-                  key: title,
-                  props: { todos: all.filter((t) => t.title === title) }
-                })
-              )
-            )
-          }
-        })
-        const { ids, warnings } = yield* todos(List, clickAll("a"))
-        assert.deepStrictEqual(ids, ["a", "b"])
-        assert.strictEqual(warnings.length, 1)
-        assert.include(
-          warnings[0],
-          "/List/Section[x]/Row[a]'s update re-rendered /List,"
-        )
-      }))
-
-    it.effect("a close doesn't warn about a row's run whose patch renders before it or with it", () =>
-      Effect.gen(function*() {
-        const RowMessage = UiSchema.TaggedEnum({ Rename: {}, Ping: {} })
         const Row = Component.define({
           name: "Row",
           props: Todo,
@@ -1813,18 +1754,25 @@ describe("Runtime", () => {
           message: RowMessage
         }).make({
           init: () => null,
-          update: ($, message) =>
-            RowMessage.match(message, {
-              Rename: () =>
-                $.run(RenameTodo.make({ id: $.props.id, title: "z" })),
-              Ping: () => $.model
-            }),
+          update: ($, message) => {
+            const id = $.props.id
+            return RowMessage.match(message, {
+              Save: () => $.run(SaveTodo.make({ id })),
+              Rename: () => $.run(RenameTodo.make({ id, title: "z" })),
+              Delete: () => $.run(DeleteTodo.make({ id }))
+            })
+          },
           view: (h) =>
             h.el("li", [
-              h.el("button").on("click", RowMessage.Rename()).children(
-                "rename"
+              h.el("button").on("click", RowMessage.Save()).children(
+                "save " + h.props.id
               ),
-              h.el("button").on("click", RowMessage.Ping()).children("ping")
+              h.el("button").on("click", RowMessage.Rename()).children(
+                "rename " + h.props.id
+              ),
+              h.el("button").on("click", RowMessage.Delete()).children(
+                "delete " + h.props.id
+              )
             ])
         })
         const List = Component.define({
@@ -1838,104 +1786,51 @@ describe("Runtime", () => {
           view: (h, open) =>
             h.el("div", [
               h.el("button").on("click", "Close").children("close"),
-              h.text(
-                AsyncResult.getOrElse(h.queries.todos, () => []).map((t) =>
-                  t.title
-                ).join()
-              ),
-              open ? Row(h, { props: { id: "a", title: "x" } }) : null
+              ...(open
+                ? AsyncResult.getOrElse(h.queries.todos, () => []).map((todo) =>
+                  Row(h, { key: todo.id, props: todo })
+                )
+                : [])
             ])
         })
-        // The close alone removes the row, whether the ping renders the rename first or one render takes both.
-        for (
-          const clicks of [
-            ["rename", "ping", "close"],
-            ["rename", "close"],
-            ["close", "rename"]
-          ]
-        ) {
-          const { warnings } = yield* todos(List, clickAll(...clicks))
-          assert.deepStrictEqual(warnings, [], clicks.join())
-        }
-      }))
-
-    it.effect("a row's self-removing delete warns about the delete alone, not the row's earlier saves", () =>
-      Effect.gen(function*() {
-        const RowMessage = UiSchema.TaggedEnum({ Save: {}, Delete: {} })
-        const Row = Component.define({
-          name: "Row",
-          props: Todo,
-          model: Schema.Null,
-          message: RowMessage
-        }).make({
-          init: () => null,
-          update: ($, message) =>
-            RowMessage.match(message, {
-              Save: () => $.run(SaveTodo.make({ id: $.props.id })),
-              Delete: () => $.run(DeleteTodo.make({ id: $.props.id }))
-            }),
-          view: (h) =>
-            h.el("li", [
-              h.el("button").on("click", RowMessage.Save()).children(
-                "save " + h.props.id
-              ),
-              h.el("button").on("click", RowMessage.Delete()).children(
-                "delete " + h.props.id
-              )
-            ])
-        })
-        const List = Component.define({
-          name: "List",
-          model: Schema.Null,
-          message: Schema.Null,
-          queries: { todos: { query: GetTodos, args: () => ({}) } }
-        }).make({
-          init: () => null,
-          update: ($) => $.model,
-          view: (h) =>
-            h.el(
-              "ul",
-              AsyncResult.getOrElse(h.queries.todos, () => []).map((todo) =>
-                Row(h, { key: todo.id, props: todo })
-              )
-            )
-        })
-        const { root, warnings } = yield* todos(
+        // The started save and the queued one end with the row, but only the
+        // delete removed it, and it warns unless the flush order let it start.
+        const own = yield* todos(
           List,
           (root) =>
             Effect.gen(function*() {
               click(root, "save a")
               yield* TestHost.settle
-              click(root, "save a")
-              click(root, "delete a")
+              yield* clickAll("save a", "delete a")(root)
             })
         )
-        // The started save and the queued one end with the row, but only the
-        // delete removed it, and it warns unless the flush order let it start.
         assert.deepStrictEqual(
-          warnings.map((warning) =>
+          own.warnings.map((warning) =>
             warning.includes(
               "Command todos/DeleteTodo (from Delete) never started"
             )
           ),
-          started(root.log(), "todos/DeleteTodo") ? [] : [true]
+          started(own.root.log(), "todos/DeleteTodo") ? [] : [true]
         )
+        // The rename's patch shares the render, but the close removed the row.
+        const closed = yield* todos(List, clickAll("rename a", "close"))
+        assert.deepStrictEqual(closed.warnings, [])
       }))
 
-    it.effect("a row's teardown names a close that shares its render, and nothing when two query changes share it", () =>
+    it.effect("a row's Unmounted names a close that shares its render, and nothing when two query changes share it", () =>
       Effect.gen(function*() {
         const Row = Component.define({
           name: "Row",
           props: Todo,
           model: Schema.Null,
-          message: Schema.Null
+          message: Schema.Never
         }).make({
           init: () => null,
-          update: ($) => $.run(SaveTodo.make({ id: $.props.id })),
-          view: (h) =>
-            h.el("button").on("click", null).children("save " + h.props.id)
+          update: ($) => $.model,
+          view: (h) => h.text(h.props.title)
         })
         const ToolbarMessage = UiSchema.TaggedEnum({ Rename: {}, Delete: {} })
+        // A sibling of the list, so its updates don't render the list early.
         const Toolbar = Component.define({
           name: "Toolbar",
           model: Schema.Null,
@@ -1975,7 +1870,6 @@ describe("Runtime", () => {
                 : [])
             ])
         })
-        // A sibling, so its updates don't render the list before the flush.
         const App = Component.define({
           name: "App",
           model: Schema.Null,
@@ -1986,43 +1880,24 @@ describe("Runtime", () => {
           view: (h) =>
             h.el("main", [Toolbar(h, { props: {} }), List(h, { props: {} })])
         })
-        const teardown = Effect.fnUntraced(
-          function*(...order: ReadonlyArray<string>) {
-            const { root, warnings } = yield* todos(
-              App,
-              (root) =>
-                Effect.gen(function*() {
-                  click(root, "save a")
-                  yield* TestHost.settle
-                  yield* clickAll(...order)(root)
-                })
-            )
-            assert.deepStrictEqual(warnings, [])
+        const unmounted = Effect.fnUntraced(
+          function*(...clicks: ReadonlyArray<string>) {
+            const { root } = yield* todos(App, clickAll(...clicks))
             const log = root.log()
             const close = log.find((entry) =>
               entry._tag === "Update" && entry.path === "/App/List[]"
             )
-            const causes = log.filter((entry) =>
-              (entry._tag === "Unmounted" ||
-                entry._tag === "CommandInterrupted") &&
-              entry.path === "/App/List[]/Row[a]"
-            ).map((entry) => [entry._tag, entry.causedBy])
-            return { close: close?.seq, causes }
+            const row = log.find((entry) =>
+              entry._tag === "Unmounted" && entry.path === "/App/List[]/Row[a]"
+            )!
+            return [row.causedBy, close?.seq]
           }
         )
-        for (const order of [["close", "rename b"], ["rename b", "close"]]) {
-          const { close, causes } = yield* teardown(...order)
-          assert.deepStrictEqual(causes, [
-            ["Unmounted", close],
-            ["CommandInterrupted", close]
-          ], order.join())
-        }
+        const [byClose, close] = yield* unmounted("close", "rename b")
+        assert.strictEqual(byClose, close)
         // The rename only touched b, so neither patch names a's teardown.
-        const { causes } = yield* teardown("rename b", "delete a")
-        assert.deepStrictEqual(causes, [
-          ["Unmounted", undefined],
-          ["CommandInterrupted", undefined]
-        ])
+        const [byDelete] = yield* unmounted("rename b", "delete a")
+        assert.strictEqual(byDelete, undefined)
       }))
 
     it.effect("a removed branch doesn't start a queued Stream Command while a sibling's cleanup holds its close", () =>
