@@ -17,6 +17,7 @@
     { "path": "examples/routing-tui" },
     { "path": "examples/snake" },
     { "path": "examples/snake-tui" },
+    { "path": "examples/tasks-macos" },
     { "path": "examples/virtual-list" },
     { "path": "examples/web-components" }
   ]

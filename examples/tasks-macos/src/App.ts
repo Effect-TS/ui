@@ -1,0 +1,850 @@
+// A three-pane notes app: notebooks and tags, the tasks of the notes they
+// select, and the open note.
+import { Css, LayoutAnimation, Pressable } from "@effect/ui-native/kit"
+import * as Native from "@effect/ui-native/Native"
+import * as UiSchema from "@effect/ui/UiSchema"
+import * as Schema from "effect/Schema"
+import { icon, type IconName } from "./Icons.ts"
+import {
+  type Block,
+  formatDue,
+  isoDate,
+  Note,
+  notebooks,
+  seed,
+  type Task
+} from "./Notes.ts"
+
+const Scope = UiSchema.TaggedEnum({
+  Inbox: {},
+  Tasks: {},
+  Pinned: {},
+  Archive: {},
+  Notebook: { name: Schema.String },
+  Tag: { name: Schema.String }
+})
+
+type Scope = typeof Scope.Type
+
+const Filter = Schema.Literals(["All", "Today", "Upcoming"])
+
+type Filter = typeof Filter.Type
+
+const Message = UiSchema.TaggedEnum({
+  Selected: { scope: Scope },
+  ClickedQuickNote: {},
+  Searched: { value: Schema.String },
+  Filtered: { filter: Filter },
+  Opened: { note: Schema.String },
+  Closed: {},
+  Toggled: { note: Schema.String, task: Schema.String },
+  ToggledSidebar: {},
+  ToggledDone: {},
+  ToggledPin: {},
+  CycledSize: {},
+  ChangedDraft: { value: Schema.String },
+  AddedTask: { value: Schema.String }
+})
+
+type Message = typeof Message.Type
+
+type H = Native.H<Message>
+
+const Model = Schema.Struct({
+  today: Schema.String,
+  notes: Schema.Array(Note),
+  scope: Scope,
+  filter: Filter,
+  query: Schema.String,
+  open: Schema.NullOr(Schema.String),
+  sidebar: Schema.Boolean,
+  showDone: Schema.Boolean,
+  // An index into `textScales`.
+  textSize: Schema.Number,
+  draft: Schema.String,
+  // Numbers the notes and tasks the user adds.
+  created: Schema.Number
+})
+
+type Model = typeof Model.Type
+
+const textScales = [0.9, 1, 1.15]
+
+const color = {
+  text: "#ffffff",
+  secondary: "rgba(255,255,255,0.72)",
+  tertiary: "rgba(255,255,255,0.5)",
+  done: "rgba(255,255,255,0.45)",
+  accentText: "#6cb2ff",
+  detail: "#2b2024",
+  fill: "rgba(255,255,255,0.08)"
+}
+
+// The height of the window's title bar row, which the traffic lights sit in.
+const titlebar = 52
+
+// Native views of macos/TasksViews. The glass's corner radius is set there.
+const glass = Native.defineView(
+  () => new Native.ViewElement<Message>("tasksGlass"),
+  { viewName: "TasksGlass" }
+)
+
+// A title bar row: pressing it where it has no buttons moves the window.
+const dragRegion = Native.defineView(
+  () => new Native.ViewElement<Message>("tasksDragRegion"),
+  { viewName: "TasksDragRegion" }
+)
+
+interface CheckboxProps extends Native.ViewProps {
+  readonly checked?: boolean | undefined
+  // What VoiceOver reads, as the checkbox has no title of its own.
+  readonly label?: string | undefined
+}
+
+const checkbox = Native.defineView(
+  () =>
+    new Native.Element<
+      Message,
+      never,
+      { readonly change: { readonly checked: boolean } },
+      "tasksCheckbox",
+      Native.ViewStyle,
+      CheckboxProps
+    >("tasksCheckbox"),
+  {
+    viewName: "TasksCheckbox",
+    events: {
+      topChange: (n, event, host) =>
+        host.fire(n, "change", { checked: Boolean(event?.checked) })
+    }
+  }
+)
+
+interface ProgressProps extends Native.ViewProps {
+  // From 0 to 1.
+  readonly value?: number | undefined
+}
+
+const progressCircle = Native.defineView(
+  () =>
+    new Native.Element<
+      Message,
+      never,
+      Native.ViewEvents,
+      "tasksProgress",
+      Native.ViewStyle,
+      ProgressProps
+    >("tasksProgress"),
+  { viewName: "TasksProgress" }
+)
+
+interface SegmentsProps extends Native.ViewProps {
+  // Each segment's text, and its SF Symbol, which it shows instead when set.
+  readonly labels?: ReadonlyArray<string> | undefined
+  readonly symbols?: ReadonlyArray<string> | undefined
+  readonly selected?: number | undefined
+  // Buttons that keep no selection, rather than tabs.
+  readonly momentary?: boolean | undefined
+}
+
+const segments = Native.defineView(
+  () =>
+    new Native.Element<
+      Message,
+      never,
+      { readonly change: { readonly index: number } },
+      "tasksSegments",
+      Native.ViewStyle,
+      SegmentsProps
+    >("tasksSegments"),
+  {
+    viewName: "TasksSegments",
+    events: {
+      topChange: (n, event, host) =>
+        host.fire(n, "change", { index: Number(event?.index) })
+    }
+  }
+)
+
+// A group of glass buttons, each an SF Symbol or a short text.
+const buttonGroup = (
+  buttons: ReadonlyArray<
+    {
+      readonly label: string
+      readonly symbol?: string
+      readonly onPress: Message
+    }
+  >
+) =>
+  segments.prop("momentary", true)
+    .prop("labels", buttons.map((b) => b.label))
+    .prop("symbols", buttons.map((b) => b.symbol ?? ""))
+    .style({ width: 44 * buttons.length, height: 34 })
+    .on("change", ({ index }) => buttons[index]!.onPress)
+
+interface ButtonProps extends Native.ViewProps {
+  // An SF Symbol name.
+  readonly symbol?: string | undefined
+  // What VoiceOver reads and the tooltip shows.
+  readonly label?: string | undefined
+  // Just the symbol, with no glass behind it.
+  readonly plain?: boolean | undefined
+}
+
+const buttonView = Native.defineView(
+  () =>
+    new Native.Element<
+      Message,
+      never,
+      { readonly activate: {} },
+      "tasksButton",
+      Native.ViewStyle,
+      ButtonProps
+    >("tasksButton"),
+  {
+    viewName: "TasksButton",
+    events: { topActivate: (n, _event, host) => host.fire(n, "activate", {}) }
+  }
+)
+
+// A round glass button with an SF Symbol, or just the symbol when `plain`.
+const button = (
+  symbol: string,
+  label: string,
+  onPress: Message,
+  plain = false
+) =>
+  buttonView.key(label).prop("symbol", symbol).prop("label", label)
+    .prop("plain", plain)
+    .style({ width: 34, height: 34 }).on("activate", () => onPress)
+
+const progress = (tasks: ReadonlyArray<Task>, size: number) =>
+  progressCircle.prop(
+    "value",
+    tasks.length === 0 ? 0 : tasks.filter((t) => t.done).length / tasks.length
+  ).style({ width: size, height: size })
+
+const sameScope = (a: Scope, b: Scope) =>
+  a._tag === b._tag &&
+  (a._tag !== "Notebook" && a._tag !== "Tag" || a.name === (b as typeof a).name)
+
+const scopeTitle = (scope: Scope) =>
+  scope._tag === "Notebook"
+    ? scope.name
+    : scope._tag === "Tag"
+    ? `#${scope.name}`
+    : scope._tag
+
+const inScope = (note: Note, scope: Scope) => {
+  if (scope._tag === "Archive") return note.archived
+  if (note.archived) return false
+  switch (scope._tag) {
+    case "Inbox":
+      return note.notebook === null
+    case "Tasks":
+      return note.tasks.length > 0
+    case "Pinned":
+      return note.pinned
+    case "Notebook":
+      return note.notebook === scope.name
+    case "Tag":
+      return note.tags.includes(scope.name)
+  }
+}
+
+const blockText = (block: Block) =>
+  block._tag === "Tasks" ? block.title : block.text
+
+const matches = (note: Note, query: string) => {
+  const q = query.trim().toLowerCase()
+  return q === "" ||
+    [
+      note.title,
+      ...note.tasks.map((task) => task.text),
+      ...note.body.map(blockText)
+    ].some((text) => text.toLowerCase().includes(q))
+}
+
+const visibleTask = (model: Model, task: Task) =>
+  (model.showDone || !task.done) &&
+  (model.filter === "All" ||
+    task.due !== null &&
+      (model.filter === "Today"
+        ? task.due <= model.today
+        : task.due > model.today))
+
+const live = (notes: ReadonlyArray<Note>) =>
+  notes.filter((note) => !note.archived)
+
+const updateNote = (
+  notes: ReadonlyArray<Note>,
+  id: string,
+  f: (note: Note) => Note
+) => notes.map((note) => note.id === id ? f(note) : note)
+
+export const App = Native.component({
+  name: "App",
+  model: Model,
+  message: Message
+}).make({
+  init: () => {
+    const now = new Date()
+    return {
+      today: isoDate(now),
+      notes: seed(now),
+      scope: Scope.Tasks(),
+      filter: "All",
+      query: "",
+      open: "alps",
+      sidebar: true,
+      showDone: true,
+      textSize: 1,
+      draft: "",
+      created: 0
+    }
+  },
+  update: {
+    Selected: ($, { scope }) => $.evolve({ scope }),
+    ClickedQuickNote: ($) => {
+      const id = `quick-${$.model.created}`
+      return $.evolve({
+        notes: (notes) => [
+          ...notes,
+          {
+            id,
+            title: "Quick note",
+            notebook: null,
+            tags: [],
+            pinned: false,
+            archived: false,
+            tasks: [],
+            body: [{ _tag: "Tasks", title: "To do" }]
+          }
+        ],
+        scope: Scope.Inbox(),
+        filter: "All",
+        open: id,
+        created: (n) => n + 1
+      })
+    },
+    Searched: ($, { value }) => $.evolve({ query: value }),
+    Filtered: ($, { filter }) => $.evolve({ filter }),
+    Opened: ($, { note }) => $.evolve({ open: note, draft: "" }),
+    Closed: ($) =>
+      $.evolve({ open: null }).viewTransition([LayoutAnimation.easeInEaseOut]),
+    Toggled: ($, { note, task }) =>
+      $.evolve({
+        notes: (notes) =>
+          updateNote(notes, note, (n) => ({
+            ...n,
+            tasks: n.tasks.map((t) =>
+              t.id === task ? { ...t, done: !t.done } : t
+            )
+          }))
+      }),
+    ToggledSidebar: ($) =>
+      $.evolve({ sidebar: (open) => !open }).viewTransition([
+        LayoutAnimation.easeInEaseOut
+      ]),
+    ToggledDone: ($) => $.evolve({ showDone: (show) => !show }),
+    ToggledPin: ($) => {
+      const open = $.model.open
+      return open === null ? $ : $.evolve({
+        notes: (notes) =>
+          updateNote(notes, open, (n) => ({ ...n, pinned: !n.pinned }))
+      })
+    },
+    CycledSize: ($) =>
+      $.evolve({ textSize: (size) => (size + 1) % textScales.length }),
+    ChangedDraft: ($, { value }) => $.evolve({ draft: value }),
+    AddedTask: ($, { value }) => {
+      const open = $.model.open
+      const text = value.trim()
+      if (open === null || text === "") return $
+      return $.evolve({
+        notes: (notes) =>
+          updateNote(notes, open, (n) => ({
+            ...n,
+            tasks: [...n.tasks, {
+              id: `${open}-${$.model.created}`,
+              text,
+              done: false,
+              due: null
+            }]
+          })),
+        draft: "",
+        created: (n) => n + 1
+      })
+    }
+  },
+  view: (h, model) => {
+    const note = model.notes.find((n) => n.id === model.open)
+    return h.view.style({
+      flex: 1,
+      flexDirection: "row"
+    }).children(
+      model.sidebar ? sidebar(h, model) : null,
+      list(h, model, note !== undefined),
+      note === undefined ? null : detail(h, model, note)
+    )
+  }
+})
+
+// A vertical list. Widths animate when the sidebar or the note opens or
+// closes, and AppKit would show a horizontal scroller for that moment.
+const vertical = (h: H) =>
+  h.scroll.prop("showsHorizontalScrollIndicator", false).style({ flex: 1 })
+
+// Sidebar
+
+const sidebar = (h: H, model: Model) => {
+  const notes = live(model.notes)
+  const openTasks = notes.reduce(
+    (n, note) => n + note.tasks.filter((t) => !t.done).length,
+    0
+  )
+  const tags = [...new Set(notes.flatMap((note) => note.tags))].sort()
+  const row = (
+    scope: Scope,
+    name: IconName,
+    tint: string,
+    label: string,
+    count?: number
+  ) =>
+    sidebarRow(h, {
+      onPress: Message.Selected({ scope }),
+      selected: sameScope(scope, model.scope),
+      name,
+      tint,
+      label,
+      count
+    })
+  return glass.style({ width: 210, margin: 8, marginRight: 0 }).children(
+    // In line with the traffic lights, which sit inside the glass.
+    dragRegion.style({
+      height: titlebar - 16,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingLeft: 80
+    }).children(
+      button("sidebar.left", "Hide sidebar", Message.ToggledSidebar(), true)
+    ),
+    h.view.style({
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginHorizontal: 12,
+      marginTop: 4,
+      marginBottom: 10,
+      paddingHorizontal: 8,
+      height: 30,
+      borderRadius: 8,
+      backgroundColor: "rgba(255,255,255,0.1)"
+    }).children(
+      icon(h, "search", color.tertiary, 16),
+      h.input.value(model.query).placeholder("Search trip notes...")
+        .prop("placeholderTextColor", color.tertiary)
+        .style({ flex: 1, fontSize: 13, color: color.text, padding: 0 })
+        .on("input", ({ value }) => Message.Searched({ value }))
+    ),
+    vertical(h).children(
+      h.view.style({ paddingHorizontal: 10, paddingBottom: 16 }).children(
+        sidebarRow(h, {
+          onPress: Message.ClickedQuickNote(),
+          selected: false,
+          name: "compose",
+          tint: color.text,
+          label: "Quick Note"
+        }),
+        row(Scope.Inbox(), "inbox", color.text, "Inbox"),
+        row(Scope.Tasks(), "checklist", color.text, "Tasks", openTasks),
+        row(Scope.Pinned(), "pin", color.text, "Pinned"),
+        row(Scope.Archive(), "archive", color.text, "Archive"),
+        sectionLabel(h, "Travel notebook"),
+        ...notebooks.map((notebook) =>
+          row(
+            Scope.Notebook({ name: notebook.name }),
+            notebook.icon,
+            notebook.color,
+            notebook.name,
+            notes.filter((n) => n.notebook === notebook.name).length
+          )
+        ),
+        sectionLabel(h, "Tags"),
+        ...tags.map((tag) =>
+          row(
+            Scope.Tag({ name: tag }),
+            "tag",
+            color.text,
+            `#${tag}`,
+            notes.filter((n) => n.tags.includes(tag)).length
+          )
+        )
+      )
+    )
+  )
+}
+
+const sidebarRow = (h: H, options: {
+  readonly onPress: Message
+  readonly selected: boolean
+  readonly name: IconName
+  readonly tint: string
+  readonly label: string
+  readonly count?: number | undefined
+}) =>
+  Pressable(h, {
+    onPress: options.onPress,
+    props: { pressedStyle: { backgroundColor: "rgba(255,255,255,0.12)" } }
+  }).key(options.label).style({
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    height: 30,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: options.selected ? "rgba(255,255,255,0.2)" : "transparent"
+  }).children(
+    icon(h, options.name, options.tint),
+    h.text.prop("numberOfLines", 1).style({
+      flex: 1,
+      fontSize: 14,
+      color: color.text
+    }).children(options.label),
+    options.count === undefined || options.count === 0
+      ? null
+      : h.text.style({
+        fontSize: 12,
+        color: color.secondary,
+        fontVariant: ["tabular-nums"]
+      }).children(String(options.count))
+  )
+
+const sectionLabel = (h: H, text: string) =>
+  h.text.key(text).style({
+    fontSize: 11,
+    fontWeight: "700",
+    color: color.tertiary,
+    paddingHorizontal: 8,
+    paddingTop: 18,
+    paddingBottom: 6
+  }).children(text)
+
+// Task list
+
+const list = (h: H, model: Model, detailOpen: boolean) => {
+  const groups = model.notes
+    .filter((note) => inScope(note, model.scope) && matches(note, model.query))
+    .map((note) => ({
+      note,
+      tasks: note.tasks.filter((t) => visibleTask(model, t))
+    }))
+    .filter(({ tasks }) => model.filter === "All" || tasks.length > 0)
+  return h.view.style({
+    width: detailOpen ? (model.sidebar ? 340 : 470) : undefined,
+    flex: detailOpen ? 0 : 1
+  })
+    .children(
+      dragRegion.style({
+        height: titlebar,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingLeft: model.sidebar ? 20 : 88,
+        paddingRight: 12
+      }).children(
+        model.sidebar
+          ? null
+          : button(
+            "sidebar.left",
+            "Show sidebar",
+            Message.ToggledSidebar(),
+            true
+          ),
+        h.text.prop("numberOfLines", 1).style({
+          flexShrink: 1,
+          fontSize: 17,
+          fontWeight: "700",
+          color: color.text
+        }).children(scopeTitle(model.scope)),
+        h.view.style({ flex: 1 }),
+        segmented(model.filter),
+        button(
+          "ellipsis",
+          model.showDone ? "Hide completed" : "Show completed",
+          Message.ToggledDone()
+        )
+      ),
+      vertical(h).children(
+        h.view.style({
+          paddingHorizontal: 20,
+          paddingTop: 8,
+          paddingBottom: 24
+        })
+          .children(
+            ...(groups.length === 0
+              ? [
+                h.text.key("empty").style({
+                  fontSize: 14,
+                  color: color.tertiary,
+                  paddingTop: 40,
+                  textAlign: "center"
+                }).children(
+                  model.query === "" ? "Nothing here" : "No matches"
+                )
+              ]
+              : groups.map(({ note, tasks }) => group(h, model, note, tasks)))
+          )
+      )
+    )
+}
+
+const group = (
+  h: H,
+  model: Model,
+  note: Note,
+  tasks: ReadonlyArray<Task>
+) =>
+  h.view.key(note.id).style({ marginBottom: 18 }).children(
+    Pressable(h, {
+      onPress: Message.Opened({ note: note.id }),
+      props: { pressedStyle: { opacity: 0.7 } }
+    }).style({
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 8
+    }).children(
+      progress(note.tasks, 20),
+      h.text.prop("numberOfLines", 1).style({
+        flex: 1,
+        fontSize: 16,
+        fontWeight: "700",
+        color: color.text
+      }).children(note.title)
+    ),
+    ...(tasks.length === 0
+      ? [
+        h.text.key("excerpt").prop("numberOfLines", 2).style({
+          fontSize: 13,
+          lineHeight: 18,
+          color: color.secondary,
+          paddingLeft: 30
+        }).children(
+          note.tasks.length === 0
+            ? note.body.filter((b) => b._tag !== "Tasks").map(blockText)
+              .join(" ")
+            : "All done"
+        )
+      ]
+      : tasks.map((task) =>
+        taskRow(h, model, note.id, task, {
+          fontSize: 15,
+          height: 40,
+          badge: { text: color.accentText, fill: "rgba(108,178,255,0.18)" },
+          onPress: Message.Opened({ note: note.id })
+        })
+      ))
+  )
+
+const segmented = (active: Filter) =>
+  segments.prop("labels", Filter.literals).prop(
+    "selected",
+    Filter.literals.indexOf(active)
+  ).style({ width: 196, height: 34 }).on(
+    "change",
+    ({ index }) => Message.Filtered({ filter: Filter.literals[index]! })
+  )
+
+// Tasks, in the list and in the open note.
+
+const taskRow = (
+  h: H,
+  model: Model,
+  note: string,
+  task: Task,
+  options: {
+    readonly fontSize: number
+    readonly height: number
+    readonly badge: { readonly text: string; readonly fill: string }
+    readonly onPress?: Message | undefined
+  }
+) =>
+  h.view.key(task.id).style({
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: options.height
+  }).children(
+    // Outside the Pressable, so a click on the checkbox reaches only it.
+    checkbox.prop("checked", task.done).prop("label", task.text)
+      .style({ width: 22, height: 22 })
+      .on("change", () => Message.Toggled({ note, task: task.id })),
+    Pressable(h, {
+      onPress: options.onPress ?? Message.Toggled({ note, task: task.id })
+    }).style({
+      flexDirection: "row",
+      alignItems: "center",
+      flexShrink: 1,
+      gap: 12,
+      minHeight: options.height
+    }).children(
+      h.text.prop("numberOfLines", 1).style({
+        flexShrink: 1,
+        fontSize: options.fontSize,
+        color: task.done ? color.done : color.text,
+        textDecorationLine: task.done ? "line-through" : "none"
+      }).children(task.text),
+      task.due === null || task.done ? null : h.view.style({
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+        backgroundColor: options.badge.fill
+      }).children(
+        h.text.style({
+          fontSize: options.fontSize - 3,
+          fontWeight: "600",
+          color: options.badge.text
+        }).children(formatDue(task.due, model.today))
+      )
+    )
+  )
+
+// The open note
+
+const detail = (h: H, model: Model, note: Note) => {
+  const scale = textScales[model.textSize]!
+  const size = (n: number) => Math.round(n * scale)
+  const tasks = note.tasks.filter((t) => model.showDone || !t.done)
+  const block = (block: Block, i: number) => {
+    switch (block._tag) {
+      case "Tasks":
+        return h.view.key(`tasks-${i}`).style({ marginBottom: 36, gap: 2 })
+          .children(
+            h.text.style({
+              fontSize: size(19),
+              fontWeight: "700",
+              color: color.text,
+              marginBottom: 8
+            }).children(block.title),
+            ...tasks.map((task) =>
+              taskRow(h, model, note.id, task, {
+                fontSize: size(15),
+                height: size(26),
+                badge: { text: color.secondary, fill: color.fill }
+              })
+            ),
+            h.view.style({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              minHeight: size(26)
+            }).children(
+              h.view.style({
+                width: 20,
+                height: 20,
+                borderRadius: 6,
+                borderWidth: 1.5,
+                borderStyle: "dashed",
+                borderColor: color.tertiary
+              }),
+              h.input.key(note.id).value(model.draft).placeholder("Add a task")
+                .prop("placeholderTextColor", color.tertiary)
+                .style({
+                  flex: 1,
+                  fontSize: size(15),
+                  color: color.text,
+                  padding: 0
+                })
+                .on("input", ({ value }) => Message.ChangedDraft({ value }))
+                .on("submit", ({ value }) => Message.AddedTask({ value }))
+            )
+          )
+      case "Heading":
+        return h.text.key(`heading-${i}`).style({
+          fontSize: size(24),
+          fontWeight: "700",
+          color: color.text,
+          marginTop: 12,
+          marginBottom: 16
+        }).children(block.text)
+      case "Lead":
+        return h.text.key(`lead-${i}`).style({
+          fontSize: size(16),
+          lineHeight: size(23),
+          fontWeight: "700",
+          color: color.text,
+          marginBottom: 16
+        }).children(block.text)
+      case "Paragraph":
+        return h.text.key(`paragraph-${i}`).style({
+          fontSize: size(16),
+          lineHeight: size(23),
+          color: "rgba(255,255,255,0.88)",
+          marginBottom: 24
+        }).children(block.text)
+    }
+  }
+  return h.view.style({
+    flex: 1,
+    backgroundColor: color.detail,
+    borderTopLeftRadius: 14,
+    borderBottomLeftRadius: 14,
+    boxShadow: Css.boxShadow("-4px 0 24px rgba(0,0,0,0.25)")
+  }).children(
+    dragRegion.style({
+      height: titlebar,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      gap: 8
+    }).children(
+      button("xmark", "Close", Message.Closed()),
+      h.view.style({ flex: 1 }),
+      buttonGroup([
+        { label: "Aa", onPress: Message.CycledSize() },
+        {
+          label: model.showDone ? "Hide completed" : "Show completed",
+          symbol: "checklist",
+          onPress: Message.ToggledDone()
+        }
+      ]),
+      buttonGroup([
+        {
+          label: "Toggle sidebar",
+          symbol: "macwindow",
+          onPress: Message.ToggledSidebar()
+        },
+        {
+          label: note.pinned ? "Unpin" : "Pin",
+          symbol: note.pinned ? "pin.fill" : "pin",
+          onPress: Message.ToggledPin()
+        }
+      ])
+    ),
+    vertical(h).children(
+      h.view.style({
+        paddingHorizontal: 40,
+        paddingTop: 36,
+        paddingBottom: 48,
+        maxWidth: 760
+      }).children(
+        h.view.style({
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          marginBottom: 32
+        }).children(
+          progress(note.tasks, size(26)),
+          h.text.style({
+            flexShrink: 1,
+            fontSize: size(30),
+            fontWeight: "800",
+            color: color.text
+          }).children(note.title)
+        ),
+        ...note.body.map(block)
+      )
+    )
+  )
+}
