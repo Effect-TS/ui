@@ -33,9 +33,9 @@ export const make = (
 ): Recording => {
   const numbers = new WeakMap<Kernel.Instance, number>()
   const seqs = new WeakMap<Kernel.Instance, number>()
-  const causes = new WeakMap<Kernel.Instance, number | undefined>()
-  // Render causes supplied only by query changes.
-  const queried = new WeakSet<Kernel.Instance>()
+  // A render's cause: a model or prop change's seq, a query change's negated
+  // seq, which those override, or 0 when distinct query changes share it.
+  const causes = new WeakMap<Kernel.Instance, number>()
   const outer: Array<number | Starting | undefined> = []
   let born = 0
   let seq = 0
@@ -105,9 +105,9 @@ export const make = (
     switch (draft._tag) {
       case "Render": {
         outer.push(origin, starting)
-        origin = causes.get(inst)
+        const stored = causes.get(inst)
+        origin = stored ? Math.abs(stored) : undefined
         causes.delete(inst)
-        queried.delete(inst)
         starting = undefined
         depth++
         return
@@ -154,28 +154,21 @@ export const make = (
         }
         if (draft.model !== inst.model && origin !== undefined) {
           causes.set(inst, origin)
-          queried.delete(inst)
         }
         seqs.set(inst, next)
         break
       }
-      // Model and prop changes take precedence; distinct query origins clear the
-      // cause until the render. Skip mounting instances: their first render
-      // emits no `Render` entry to consume the cause.
+      // A mounting instance's first render emits no `Render` to consume a cause.
       case "QueryChanged": {
         if (origin === undefined || inst.rendered === undefined) break
-        if (!causes.has(inst)) {
-          causes.set(inst, origin)
-          queried.add(inst)
-        } else if (queried.has(inst) && causes.get(inst) !== origin) {
-          causes.set(inst, undefined)
-        }
+        const was = causes.get(inst)
+        if (was === undefined) causes.set(inst, -origin)
+        else if (was < 0 && was !== -origin) causes.set(inst, 0)
         break
       }
       case "PropsChanged": {
         if (origin !== undefined && inst.rendered !== undefined) {
           causes.set(inst, origin)
-          queried.delete(inst)
         }
         break
       }
