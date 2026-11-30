@@ -19,14 +19,14 @@
  * @stability experimental
  * @since 0.1.0
  */
+import * as Crypto from "node:crypto"
 import * as Fs from "node:fs"
 import * as Module from "node:module"
 import * as Path from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { cacheDir, prebundle } from "./internal/prebundle.ts"
 import { installTextDecoder } from "./internal/textDecoder.ts"
 import type { Settings } from "./internal/transformer.ts"
-import { variable } from "./internal/transformer.ts"
 
 /**
  * The parts of a Metro config {@link withEffectUi} reads and changes.
@@ -176,6 +176,18 @@ const withAssetRegistry = <Config extends MetroConfig>(
   }
 }
 
+// Writes `code` to the cache directory, leaving an unchanged file, and
+// with it Metro's cache of the file, alone.
+const writeCache = (root: string, name: string, code: string): string => {
+  const dir = cacheDir(root)
+  const file = Path.join(dir, name)
+  Fs.mkdirSync(dir, { recursive: true })
+  if (!Fs.existsSync(file) || Fs.readFileSync(file, "utf8") !== code) {
+    Fs.writeFileSync(file, code)
+  }
+  return file
+}
+
 // The Hermes of React Native before 0.88 has no TextDecoder, which
 // `effect`'s encoding modules construct as they load.
 const withTextDecoder = <Config extends MetroConfig>(
@@ -183,14 +195,11 @@ const withTextDecoder = <Config extends MetroConfig>(
 ): Config => {
   const minor = reactNativeMinor(config.projectRoot)
   if (minor === undefined || minor >= 88) return config
-  const dir = cacheDir(config.projectRoot)
-  const file = Path.join(dir, "text-decoder.js")
-  const code = `(${installTextDecoder})(globalThis);\n`
-  Fs.mkdirSync(dir, { recursive: true })
-  // An unchanged file keeps Metro's cache of it.
-  if (!Fs.existsSync(file) || Fs.readFileSync(file, "utf8") !== code) {
-    Fs.writeFileSync(file, code)
-  }
+  const file = writeCache(
+    config.projectRoot,
+    "text-decoder.js",
+    `(${installTextDecoder})(globalThis);\n`
+  )
   const before = config.serializer?.getPolyfills
   return {
     ...config,
@@ -295,18 +304,30 @@ const release = async <Config extends MetroConfig>(
       )
     )
   )
-  process.env[variable] = JSON.stringify(
-    {
-      upstream: Module.createRequire(Path.join(root, "package.json")).resolve(
-        resolved.transformer?.babelTransformerPath ?? "metro-babel-transformer"
-      ),
-      bundles: Object.fromEntries(
-        Object.entries(bundles).map(([platform, { entry, file }]) => [
-          platform,
-          { entry, file }
-        ])
-      )
-    } satisfies Settings
+  const settings: Settings = {
+    upstream: Module.createRequire(Path.join(root, "package.json")).resolve(
+      resolved.transformer?.babelTransformerPath ?? "metro-babel-transformer"
+    ),
+    bundles: Object.fromEntries(
+      Object.entries(bundles).map(([platform, { entry, file }]) => [
+        platform,
+        { entry, file }
+      ])
+    )
+  }
+  // Metro's workers load the transformer by path, so each config has its
+  // own file with its settings, named by them.
+  const code = `import { make } from ${
+    JSON.stringify(pathToFileURL(own("./internal/transformer")).href)
+  }
+export const { transform, getCacheKey } = make(${JSON.stringify(settings)})
+`
+  const transformer = writeCache(
+    root,
+    `transformer.${
+      Crypto.createHash("sha1").update(code).digest("hex").slice(0, 16)
+    }.mjs`,
+    code
   )
   const upstream = resolved.resolver?.resolveRequest
   return {
@@ -338,7 +359,7 @@ const release = async <Config extends MetroConfig>(
     // Swaps the entry for its pre-bundle, however the CLI hands it to Metro.
     transformer: {
       ...resolved.transformer,
-      babelTransformerPath: own("./internal/transformer")
+      babelTransformerPath: transformer
     }
   }
 }

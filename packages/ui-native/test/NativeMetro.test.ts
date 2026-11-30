@@ -83,6 +83,11 @@ export default [Platform, title, flavor, topping]
               )
         }
       })
+      // Another app's config in the same process leaves this one's alone.
+      await NativeMetro.withEffectUi({
+        projectRoot: Path.join(root, "other"),
+        transformer
+      }, { entry: "main.ts", platforms: [] })
       const android = await readBundle(config, "src/main.ts", "android")
       const ios = await readBundle(config, "src/main.ts", "ios")
       assert.include(android, "android title")
