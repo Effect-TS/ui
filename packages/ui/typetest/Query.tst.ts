@@ -64,10 +64,7 @@ declare const failingBuild: Effect.Effect<
 declare const wrongResult: (args: string) => Effect.Effect<string>
 declare const needsApiPerCall: (
   args: string
-) => Effect.Effect<number, never, Api>
-declare const needsApiPerCallEffect: Effect.Effect<
-  (args: string) => Effect.Effect<number, never, Api>
->
+) => Effect.Effect<number, never, Api | Query.Cache>
 
 describe("Query", () => {
   it("a query's statics require the query and the cache, never what its fetcher uses", () => {
@@ -127,7 +124,7 @@ describe("Query", () => {
     })
   })
 
-  it("toLayer infers fakes and failures, rejects mismatched fetchers, and Layer.succeed still works", () => {
+  it("toLayer infers fakes, failures and per-call requirements, rejects mismatched fetchers, and Layer.succeed still works", () => {
     expect(
       GetUser.toLayer(({ id }) => {
         expect(id).type.toBe<string>()
@@ -140,9 +137,11 @@ describe("Query", () => {
     expect(Count.toLayer(failingBuild)).type.toBe<
       Layer.Layer<Count, "boom", Api>
     >()
+    // The Layer captures per-call requirements; each fetch provides Query.Cache.
+    expect(Count.toLayer(needsApiPerCall)).type.toBe<
+      Layer.Layer<Count, never, Api>
+    >()
     expect(Count.toLayer).type.not.toBeCallableWith(wrongResult)
-    expect(Count.toLayer).type.not.toBeCallableWith(needsApiPerCall)
-    expect(Count.toLayer).type.not.toBeCallableWith(needsApiPerCallEffect)
   })
 
   it("patches and writes are typed by their read", () => {
