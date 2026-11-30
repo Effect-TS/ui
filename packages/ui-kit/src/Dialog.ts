@@ -100,14 +100,18 @@
  * inside a dialog with `modal: true` or `modal: "trap-focus"`. With `modal: true`,
  * the dialog also takes focus back when an outside press or script focuses
  * an ancestor of its portal. These ancestors can't be `inert` without
- * disabling the dialog too. A modal also
- * takes back focus that a script moves into an iframe behind it, from the
- * page or from an iframe in the popup, and gives it to the element of the
- * dialog's own document that had it last, or else to the popup, not to a
- * field inside a popup iframe. From a popup iframe of another origin, this
- * happens on the next animation frame, so a key pressed before then reaches
- * the iframe behind. An iframe inside a closed shadow root of a component in
- * the popup is hidden from the modal, so focus moved from it isn't taken back.
+ * disabling the dialog too.
+ *
+ * With `modal: true`, the dialog also takes back focus moved by a script
+ * from the page or a popup iframe into an iframe behind it. Focus returns
+ * to the last focused element in the dialog's own document, or to the popup.
+ * It does not return to a field inside a popup iframe. When focus leaves a
+ * cross-origin popup iframe, the dialog takes it back on the next animation
+ * frame. Keys pressed before then reach the background iframe.
+ *
+ * The dialog can follow focus through open shadow roots and its own closed
+ * shadow root. It cannot follow focus leaving an iframe inside a child
+ * component's closed shadow root for a background iframe.
  *
  * **Modes**
  *
@@ -893,12 +897,9 @@ const TrackDialog = Mount.makeStream(
         if (lastFocused === null || !takes(lastFocused)) handOff(popup())
         return true
       }
-      // Focus moving into an iframe's document sends this one only `blur`,
-      // and from there into another iframe's nothing. So while focus is in an
-      // iframe, a modal hears `blur` in each document it can reach, which
-      // comes before the next key, and checks each animation frame for the
-      // documents it can't and for frames that navigated, which drops the
-      // listener.
+      // Moves between iframes send no event to the parent document.
+      // Listen inside same-origin frames to reclaim focus before the next key.
+      // Poll for cross-origin moves and to restore listeners after navigation.
       let polling = false
       const follow = () => {
         if (signal.aborted) return
@@ -1056,7 +1057,7 @@ const TrackDialog = Mount.makeStream(
               !node.contains(focusedNow()))
         ) opening(focusedNow())
         if (next.open !== previous.open || next.modal !== previous.modal) hold()
-        // Focus already in an iframe in the popup sends no `blur` to follow.
+        // A mode change with focus already in an iframe sends no new `blur`.
         if (next.modal !== previous.modal && node.contains(focusedNow())) {
           follow()
         }

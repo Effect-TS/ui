@@ -34,8 +34,7 @@ const Page = Html.component({
           dialog.portal(h.div)?.children(
             dialog.popup(h.div.key("popup")).children(
               h.input,
-              // The check holds iframes in this one's shadow root, which a
-              // render leaves alone, as it does the keyed popup.
+              // Preserve the check's iframes across renders in a shadow root.
               h.div,
               h.button.on("click", Message.MadeModal())
             )

@@ -97,15 +97,13 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     typed
   )
 
-  // The same from an iframe in the popup, moves the dialog's document gets no
-  // event for. It hears of them from each iframe's document, or checks each
-  // frame when that document is another origin's.
+  // Type after moving focus from a popup iframe to a background iframe.
   const input = (name) => page.frame(name).locator("input")
   const focus = (name) => input(name).evaluate((input) => input.focus())
   for (
     const [what, query, source, move] of [
       [
-        "its origin, by way of a second one, in a dialog made modal since",
+        "the same origin, via a second popup iframe after enabling modal mode",
         "?trapFocus",
         { srcdoc: "<input>" },
         async (field) => {
@@ -146,7 +144,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
           frame.onload = () => resolve(frame)
           parent.append(frame)
         })
-      // In a shadow root, as a component in the popup would hold them.
+      // Exercise focus lookup through a child component's open shadow root.
       const held = field.nextElementSibling.attachShadow({ mode: "open" })
       await add(held, "inside")
       await add(held, "next")
