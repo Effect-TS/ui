@@ -79,6 +79,98 @@ React Native doesn't load the `expo` package itself: an app that doesn't import 
 
 Networking globals are opt-in, so apps that don't make requests don't bundle React Native's XHR stack. If your app uses `fetch` or `FetchHttpClient`, add `import "@effect/ui-native/networking"` to the entry module.
 
+## Storage and third-party native modules
+
+The kit's device APIs and `TestDevice` cover React Native's own native modules. A capability from another package, such as storage, haptics or biometrics, goes in a service the app defines: a `Context.Service` with a Layer that calls the package, provided at mount. A test provides a fake Layer for that service beside `TestDevice.layer(...)`.
+
+For storage the service already exists. `QueryPersistence.layerKvs` saves `persist: true` queries to a `KeyValueStore` from `effect/persistence`, so the app only writes the Layer. This one adapts `react-native-mmkv`:
+
+```ts
+// src/storage.ts
+import { Effect, Layer } from "effect"
+import { KeyValueStore } from "effect/persistence"
+import { createMMKV } from "react-native-mmkv"
+
+const attempt = <A>(method: string, f: () => A) =>
+  Effect.try({
+    try: f,
+    catch: (cause) =>
+      new KeyValueStore.KeyValueStoreError({
+        method,
+        message: `MMKV ${method} failed`,
+        cause
+      })
+  })
+
+export const layerMmkv = Layer.sync(KeyValueStore.KeyValueStore, () => {
+  const storage = createMMKV()
+  return KeyValueStore.makeStringOnly({
+    get: (key) => attempt("get", () => storage.getString(key)),
+    set: (key, value) => attempt("set", () => storage.set(key, value)),
+    remove: (key) => attempt("remove", () => void storage.remove(key)),
+    clear: attempt("clear", () => storage.clearAll()),
+    size: attempt("size", () => storage.getAllKeys().length),
+    keys: attempt("keys", () => storage.getAllKeys())
+  })
+})
+```
+
+An async store such as AsyncStorage takes `Effect.tryPromise` in place of `Effect.try`. For SQLite, `KeyValueStore.layerSql` builds the store on a `SqlClient`. The store has to list its keys, because `layerKvs` restores from them. `expo-secure-store` can't, so nothing saved to it comes back.
+
+Provide the persistence beside `AppState.layerVisibility` at mount:
+
+```ts
+// src/main.ts
+import { QueryPersistence } from "@effect/ui"
+import { AppState } from "@effect/ui-native/kit"
+import * as NativeApp from "@effect/ui-native/NativeApp"
+import { Layer } from "effect"
+import { App } from "./App.ts"
+import { layerMmkv } from "./storage.ts"
+
+const persistence = QueryPersistence.layerKvs({
+  prefix: "app",
+  maxAge: "7 days"
+}).pipe(Layer.provide(layerMmkv))
+
+NativeApp.register(
+  NativeApp.mount(App, {}).pipe(
+    Layer.provide(Layer.merge(AppState.layerVisibility, persistence))
+  )
+)
+```
+
+The two Layers are siblings, and the query cache reads both when the app mounts, so their order doesn't matter. The persistence restores saved results before the first frame. `AppState.layerVisibility` refetches the stale queries on screen when the app returns to the foreground.
+
+A test that restores provides the same `layerKvs` over a store in memory. Without `layerKvs`, `persist: true` does nothing, so other tests need no store.
+
+```ts
+import { QueryPersistence } from "@effect/ui"
+import { TestDevice } from "@effect/ui-native/testing"
+import { TestHost } from "@effect/ui/testing"
+import { Layer } from "effect"
+import { KeyValueStore } from "effect/persistence"
+
+const TestLayer = Layer.mergeAll(
+  TestHost.layer(),
+  TestDevice.layer("ios"),
+  QueryPersistence.layerKvs({ prefix: "app", maxAge: "7 days" }).pipe(
+    Layer.provide(KeyValueStore.layerMemory)
+  )
+)
+```
+
+Packages with native code are left to Metro, which doesn't tree-shake, so a release carries every module they import. A package that imports from `react-native`, rather than from a file inside it, brings in React and most of React Native's JavaScript. One such import takes the release JavaScript of `examples/native` from about 410 KB to 1.2 MB. `react-native-mmkv` 4.3 has one, and its entry also exports React hooks.
+
+To check a release, export it with source maps and search them for React:
+
+```sh
+npx expo export --platform android --no-bytecode --source-maps --output-dir dist/js
+grep -lF 'node_modules/react/' dist/js/_expo/static/js/android/*.map
+```
+
+No output means no React. For iOS, replace `android` with `ios` in both commands. When `grep` names a map, that map lists every file in the bundle, which shows the package that brought React in. Import that package by a path that skips its React code if it has one. If its JavaScript only wraps a TurboModule, the app's Layer can call the module itself: `Native.Device`'s `module(name)` returns it, as the kit does for React Native's own. That ties the Layer to the module's native method names.
+
 ## Routing
 
 `NativeRouter.layer({ routes, prefixes })` provides the `Router` and its Commands, as `BrowserRouter` does in the browser, on a history kept in memory. The root holds the stack of entries up to the current one and draws it with the kit's `Stack`:
