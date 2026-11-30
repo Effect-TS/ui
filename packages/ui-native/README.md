@@ -83,7 +83,7 @@ Networking globals are opt-in, so apps that don't make requests don't bundle Rea
 
 The kit's device APIs and `TestDevice` cover React Native's own native modules. A capability from another package, such as storage, haptics or biometrics, goes in a service the app defines: a `Context.Service` with a Layer that calls the package, provided at mount. A test provides a fake Layer for that service beside `TestDevice.layer(...)`.
 
-For storage the service already exists. `QueryPersistence.layerKvs` saves `persist: true` queries to a `KeyValueStore` from `effect/persistence`, so the app only writes the Layer. This one adapts `react-native-mmkv`:
+`QueryPersistence.layerKvs` saves `persist: true` queries to the existing `KeyValueStore` service from `effect/persistence`. Provide a Layer that adapts the store. For example:
 
 ```ts
 // src/storage.ts
@@ -115,9 +115,9 @@ export const layerMmkv = Layer.sync(KeyValueStore.KeyValueStore, () => {
 })
 ```
 
-An async store such as AsyncStorage takes `Effect.tryPromise` in place of `Effect.try`. For SQLite, `KeyValueStore.layerSql` builds the store on a `SqlClient`. The store must list its keys, which `layerKvs` restores from, so `expo-secure-store` won't work.
+For an async store such as AsyncStorage, use `Effect.tryPromise` in place of `Effect.try`. For SQLite, `KeyValueStore.layerSql` builds the store on a `SqlClient`. `layerKvs` restores from the store's list of keys, which `expo-secure-store` cannot provide.
 
-Provide the persistence beside `AppState.layerVisibility` at mount:
+Provide persistence beside `AppState.layerVisibility` at mount:
 
 ```ts
 // src/main.ts
@@ -144,7 +144,7 @@ Saved results show on the first frame, and `AppState.layerVisibility` refetches 
 
 To test a restore, run two sessions over one `KeyValueStore.layerMemory`, each building its own `layerKvs`, as the [`QueryPersistence` module example](../ui/src/QueryPersistence.ts) does. In a Play, provide `TestDevice.layer(...)` beside them. Tests that don't check persistence need no store.
 
-Metro doesn't tree-shake the packages left to it (see Setup), so a release carries every module they import. A package that imports from `react-native`, rather than from a file inside it, brings in React and most of React Native's JavaScript. One such import takes the release JavaScript of `examples/native` from about 410 KB to 1.2 MB. `react-native-mmkv` 4.3 has one, and its entry also exports React hooks.
+Metro doesn't tree-shake the packages left to it (see [Setup](#setup)), so a release carries every module they import. A package that imports from `react-native`, rather than from a file inside it, brings in React and most of React Native's JavaScript. One such import takes the release JavaScript of `examples/native` from about 410 KB to 1.2 MB. `react-native-mmkv` 4.3 imports `react-native`, and its entry also exports React hooks.
 
 To check a release, export it with source maps and search them for React:
 
@@ -161,7 +161,7 @@ When `grep` names a map, React is in the release, but the map doesn't say what i
 grep -lF 'node_modules/react/' node_modules/.cache/@effect/ui-native/main.android.js
 ```
 
-If this names the file, the app's code or a package Vite bundles imports React. If not, a package left to Metro does, so follow the imports of the ones the app uses. Import such a package by a path that skips its React code if it has one. If its JavaScript only wraps a TurboModule, the app's Layer can call the module itself: `Native.Device`'s `module(name)` returns it, as the kit does for React Native's own. That ties the Layer to the module's native method names.
+If this names the file, the app's code or a package Vite bundles imports React. Otherwise, follow the imports of the packages left to Metro. Use a package path that skips its React code if one exists. If its JavaScript only wraps a TurboModule, the app's Layer can call it through `Native.Device`'s `module(name)`. That ties the Layer to the module's native method names.
 
 ## Routing
 
