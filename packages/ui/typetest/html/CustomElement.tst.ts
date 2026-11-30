@@ -81,6 +81,9 @@ describe("Html.customElement", () => {
           )
           expect(picker.prop).type.not.toBeCallableWith("color", 1)
           expect(picker.prop).type.not.toBeCallableWith("nope", "x")
+          expect(picker.props).type.toBeCallableWith({ color, content: "tip" })
+          expect(picker.props).type.not.toBeCallableWith({ color: 1 })
+          expect(picker.props).type.not.toBeCallableWith({ nope: "x" })
           expect(picker.on).type.not.toBeCallableWith("nope", Message.Cleared())
           expect(picker).type.not.toHaveProperty("nope")
           expect(picker.content).type.toBe<

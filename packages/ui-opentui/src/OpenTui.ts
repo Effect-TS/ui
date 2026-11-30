@@ -400,13 +400,13 @@ const mergeProps = <B extends View.ElementBuilder<any, any, any, any>>(
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue
     const value = options[key]
-    next ??= { ...builder.props }
+    next ??= { ...builder.elementProps }
     if (value === undefined) delete next[key]
     else next[key] = value
   }
   return next === undefined
     ? builder
-    : View.withFields(builder, { props: next })
+    : View.withFields(builder, { elementProps: next })
 }
 
 /**

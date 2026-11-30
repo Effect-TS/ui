@@ -2350,6 +2350,19 @@ export interface CustomElementBuilder<
     name: K,
     value: Properties<P, Node>[K]
   ): this
+  /**
+   * Writes multiple properties, as one `prop` call per key.
+   *
+   * @since 0.1.0
+   */
+  props(
+    properties: {
+      readonly [K in keyof Properties<P, Node> & string]?: Properties<
+        P,
+        Node
+      >[K]
+    }
+  ): this
   disabled(
     this: Undeclared<P, "disabled">,
     disabled: boolean

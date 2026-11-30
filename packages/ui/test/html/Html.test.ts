@@ -144,9 +144,10 @@ describe("Html", () => {
         "tag"
       ]
       const builder = [
-        ...node.filter((key) => key !== "attrs"),
+        ...node.filter((key) => key !== "attrs" && key !== "props"),
         "content",
         "elementAttrs",
+        "elementProps",
         "hooks",
         "removals"
       ].sort()
@@ -263,6 +264,34 @@ describe("Html", () => {
           id: "menu",
           role: "navigation"
         }
+      )
+    })
+
+    it("props sets multiple own properties through prop", () => {
+      const h = helper()
+      const base = h.input.prop("value", "a").prop("checked", false)
+      const updated = base.props(
+        Object.assign(Object.create({ inherited: "skip" }), {
+          checked: true,
+          hidden: undefined,
+          indeterminate: false
+        })
+      )
+      assert.deepStrictEqual(base.elementProps, { value: "a", checked: false })
+      assert.deepStrictEqual(Object.entries(View.build(updated, []).props), [
+        ["value", "a"],
+        ["checked", true],
+        ["hidden", undefined],
+        ["indeterminate", false]
+      ])
+      class Doubled extends View.ElementBuilder<TodoMessage> {
+        override prop(name: string, value: unknown): this {
+          return super.prop(name, typeof value === "number" ? value * 2 : value)
+        }
+      }
+      assert.deepStrictEqual(
+        new Doubled("input").props({ min: 1, max: 2 }).elementProps,
+        { min: 2, max: 4 }
       )
     })
 
@@ -460,7 +489,7 @@ describe("Html", () => {
       assert.deepStrictEqual(Object.keys(set.handlers), ["click"])
       assert.deepStrictEqual(Object.keys(empty), [])
       assert.deepStrictEqual(h.div.elementAttrs, {})
-      assert.deepStrictEqual(h.div.props, {})
+      assert.deepStrictEqual(h.div.elementProps, {})
       assert.deepStrictEqual(h.div.handlers, {})
       // Removing the only attribute leaves a record with none.
       assert.deepStrictEqual(set.attr("id", undefined).elementAttrs, {})
@@ -476,10 +505,13 @@ describe("Html", () => {
         "__proto__",
         "a"
       ], ["id", "x"]])
-      assert.deepStrictEqual(Object.entries(set.props), [["__proto__", {
+      assert.deepStrictEqual(Object.entries(set.elementProps), [["__proto__", {
         hidden: true
       }]])
-      assert.strictEqual(Object.getPrototypeOf(set.props), Object.prototype)
+      assert.strictEqual(
+        Object.getPrototypeOf(set.elementProps),
+        Object.prototype
+      )
       // Setting another attribute again copies `__proto__` across.
       assert.deepStrictEqual(Object.entries(set.attr("id", "y").elementAttrs), [
         ["__proto__", "a"],
