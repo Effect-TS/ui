@@ -900,13 +900,15 @@ const TrackVirtualList = Mount.makeStream(
             halt()
             applied = request.scrollTo
             pinned = request
+            // The request is newer than a scroll whose event hasn't fired.
+            seen = scrollTop()
             go(request)
             capture()
             report(request.scrollTo)
           } else {
-            // A scroll whose event hasn't fired yet ends the glide, so
-            // following doesn't write over it.
-            if (glide !== 0 && moved()) onScroll()
+            // Handle a scroll whose event hasn't fired yet, so nothing below
+            // writes over it.
+            if (moved()) onScroll()
             if (pinned !== null) go(pinned, follow)
             else if (args.threshold !== null && atEnd) follow()
             else {
