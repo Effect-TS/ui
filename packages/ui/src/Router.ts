@@ -2117,7 +2117,7 @@ const build = (
       // After the host hook, so a subscriber it starts sees `done` once, after the host handled it.
       options.onSettled?.(done)
       lastSettled = done
-      for (const listener of Array.from(settledListeners)) listener(done)
+      for (const listener of settledListeners) listener(done)
       drain()
     }
     /** Whether a route at `url` is on the current page: the same tag and pathname. */
@@ -2403,8 +2403,6 @@ const build = (
         declarers.delete(declarer)
       }
     }
-    /** Whether the primary root has had a flush with no build pending: the initial location's settle. */
-    let loaded = false
     const hooks: services.RootHooks = {
       attach: (root) => {
         roots.add(root)
@@ -2437,21 +2435,21 @@ const build = (
       afterFlush: (root, info) => {
         if (info.buildsPendingSince(0) === 0) {
           forgetRestoring(root)
-          if (!loaded && root === primary() && !info.decoding()) {
-            loaded = true
-            // A navigation that started first superseded the initial location.
-            if (current.seq === 0) {
-              settle({
-                // A pop to another entry of the same URL keeps `seq`: it's still the page load.
-                location: { ...current, action: "initial" },
-                from: "",
-                index,
-                container: root.container,
-                title: info.title,
-                quiet: true,
-                scroll: false
-              })
-            }
+          // The initial location settles once, unless a navigation superseded it first.
+          if (
+            lastSettled === undefined && current.seq === 0 &&
+            root === primary() && !info.decoding()
+          ) {
+            settle({
+              // A pop to another entry of the same URL keeps `seq`: it's still the page load.
+              location: { ...current, action: "initial" },
+              from: "",
+              index,
+              container: root.container,
+              title: info.title,
+              quiet: true,
+              scroll: false
+            })
           }
         }
         if (
