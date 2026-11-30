@@ -430,7 +430,6 @@ const TrackVirtualList = Mount.makeStream(
         let applied: VirtualListScrollTo | null = null
         let pinned: Virtualizer.ScrollRequest | null = null
         let seen = 0
-        // The scroll range when `seen` was read.
         let range = 0
         let focused: {
           readonly item: Element
@@ -505,15 +504,14 @@ const TrackVirtualList = Mount.makeStream(
           const rect = list.getBoundingClientRect()
           return rect.width === 0 && rect.height === 0
         }
-        // A hidden viewport reads as 0, which is no position to compare with.
+        // Hidden viewports report zero, so preserve the last visible position.
         const look = () => {
           if (hidden()) return
           seen = scrollTop()
           range = extent()
         }
-        // A position that a shrinking range clamped to its end hasn't moved.
-        // The range is in whole pixels and the position isn't, so the end is
-        // up to 1px from it. A clamp is seen once, so a scroll after it moves.
+        // Shrinking content can clamp scrollTop near the rounded scroll range.
+        // Record the clamp so subsequent scrolls count as movement.
         const moved = () => {
           const top = scrollTop()
           const max = extent()
@@ -907,7 +905,6 @@ const TrackVirtualList = Mount.makeStream(
           ) {
             send(Virtualizer.Message.RequestedScroll({ scrollTo: fresh }))
           }
-          // A request made while the list is hidden waits until it shows.
           if (
             request !== null &&
             (applied === null ||
@@ -917,14 +914,13 @@ const TrackVirtualList = Mount.makeStream(
             halt()
             applied = request.scrollTo
             pinned = request
-            // The request is newer than a scroll whose event hasn't fired.
+            // A fresh request takes precedence over a pending scroll event.
             look()
             go(request)
             capture()
             report(request.scrollTo)
           } else {
-            // Handle a scroll whose event hasn't fired yet, so nothing below
-            // writes over it.
+            // Preserve scrolls whose events have not fired yet.
             if (moved()) onScroll()
             if (pinned !== null) go(pinned, follow)
             else if (args.threshold !== null && atEnd) follow()

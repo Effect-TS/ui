@@ -31,7 +31,6 @@ const layout = (page = false, listTop = 0) =>
       const windowScrollTo = window.scrollTo
       const height = page ? window.innerHeight : 100
       let stored = 0
-      // As with `display: none`, every box and the scroll position read as 0.
       let hidden = false
       const scroller = () =>
         page
@@ -70,7 +69,7 @@ const layout = (page = false, listTop = 0) =>
           configurable: true,
           get: () => hidden ? 0 : height
         })
-        // As in a browser, the scroll height is whole pixels.
+        // Browsers round scrollHeight to whole pixels.
         Object.defineProperty(element, "scrollHeight", {
           configurable: true,
           get: () => hidden ? 0 : Math.round(listTop + listHeight())
@@ -619,7 +618,7 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* next
       assert.strictEqual(scrollTop(), 4000)
 
-      // A request placed where the scroll went is still held after the event.
+      // The new request must survive the pending scroll event.
       viewport().scrollTo({ top: end(1002) })
       yield* next
       yield* next
@@ -639,7 +638,7 @@ describe("VirtualList in a document", { concurrent: false }, () => {
         document.querySelector(".list")!.append(document.createComment(""))
         yield* tick
       })
-      // The scroll's event fires once the viewport is hidden.
+      // Hide before the scroll event fires.
       document.querySelector<HTMLElement>(".viewport")!.scrollTo({ top: 4000 })
       hide(true)
       yield* next
@@ -669,14 +668,14 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       const end = (count: number) => listTop + count * itemSize - 100
       const list = document.querySelector(".list")!
 
-      // The shrink clamps the position, and the browser fires a scroll event.
+      // Deliver the scroll event caused by clamping.
       yield* next
       relayout()
       yield* tick
       yield* next
       assert.strictEqual(scrollTop(), end(995))
 
-      // A scroll after a layout sync saw the clamp, before either event.
+      // Scroll after sync records the clamp, before either scroll event.
       yield* next
       document.querySelector<HTMLElement>(".viewport")!.scrollTo({
         top: end(990) - 0.5

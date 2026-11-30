@@ -2,4 +2,4 @@
 "@effect/ui-kit": patch
 ---
 
-Fix `VirtualList` writing over a scroll whose event hasn't fired when its layout changes, and dropping a held `scrollTo` request at a fractional scroll position.
+Fix `VirtualList` jumping back after a scroll when layout updates before the scroll event fires. Keep held `scrollTo` requests active when shrinking content clamps the scroll position to a fractional value or the list is temporarily hidden.
