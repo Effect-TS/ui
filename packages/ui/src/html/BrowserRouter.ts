@@ -41,7 +41,9 @@
  *
  * While a `Router.blocked` block is held, `BrowserRouter` requests a browser
  * warning before the page unloads unless `warnOnUnload` is `false`. See
- * `Router.blocked` for the warning's limits.
+ * `Router.blocked` for the warning's limits. While a block with a mapper is
+ * held, it also stops http(s) links and GET forms the routes don't parse,
+ * other sites' included, and reports them to the block.
  *
  * **Example** (A two-page app)
  *
@@ -488,8 +490,18 @@ const make = (
         ? url.hash
         : undefined
     }
-    const follow = (event: Event, href: string | undefined) => {
-      if (href === undefined || Option.isNone(routes.parse(href))) return
+    const parsed = (href: string | undefined) =>
+      href !== undefined && Option.isSome(routes.parse(href)) ? href : undefined
+    /** Navigates to a link or GET form's `url` in place of the browser, when the Router takes it. */
+    const follow = (event: Event, url: URL | undefined) => {
+      if (url === undefined) return
+      const href = parsed(local(url)) ??
+        // A reporting block also hears links the routes don't parse.
+        (router.reporting() &&
+            (url.protocol === "http:" || url.protocol === "https:")
+          ? url.href
+          : undefined)
+      if (href === undefined) return
       event.preventDefault()
       Effect.runSync(router.navigate(href))
     }
@@ -499,20 +511,25 @@ const make = (
         "localName" in node && (node as Element).localName === "a" &&
         (node as Element).hasAttribute("href")
       )
-    /** The href a click on `anchor` would follow, or undefined when the browser keeps it. */
-    const hrefOf = (anchor: Element): string | undefined => {
-      const targetAttribute = anchor.getAttribute("target")
+    /** Whether `target`, or else the `<base>` element's, opens in another browsing context. */
+    const elsewhere = (target: string | null) => {
+      const effective = target ??
+        document.querySelector("base[target]")?.getAttribute("target")
+      return effective != null && effective !== "" &&
+        effective.toLowerCase() !== "_self"
+    }
+    /** The URL a click on `anchor` opens in this page, or undefined when it opens elsewhere. */
+    const urlOf = (anchor: Element): URL | undefined => {
       if (
-        (targetAttribute !== null && targetAttribute !== "" &&
-          targetAttribute !== "_self") ||
+        elsewhere(anchor.getAttribute("target")) ||
         anchor.hasAttribute("download")
       ) return undefined
-      const href = local(
-        new URL(anchor.getAttribute("href")!, document.baseURI)
-      )
-      return href === undefined || Option.isNone(routes.parse(href))
-        ? undefined
-        : href
+      return new URL(anchor.getAttribute("href")!, document.baseURI)
+    }
+    /** The href of a route a click on `anchor` would follow. */
+    const hrefOf = (anchor: Element): string | undefined => {
+      const url = urlOf(anchor)
+      return url && parsed(local(url))
     }
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0) return
@@ -523,7 +540,7 @@ const make = (
       if (anchor === undefined) return
       flushHistory()
       const seq = router.location().seq
-      follow(event, hrefOf(anchor))
+      follow(event, urlOf(anchor))
       const next = router.location().seq
       // A click that starts no navigation must not replace a pending navigation's link.
       if (next !== seq) followed = { link: anchor, seq: next }
@@ -580,22 +597,23 @@ const make = (
       const submitter = event.submitter as HTMLButtonElement | null
       const method = submit.methodOf(form, submitter)
       if (method === "post" || method === "dialog") return
-      const target = submitter?.getAttribute("formtarget") ??
-        submit.attribute(form, "target")
       if (
-        target !== null && target !== "" && target.toLowerCase() !== "_self"
+        elsewhere(
+          submitter?.getAttribute("formtarget") ??
+            submit.attribute(form, "target")
+        )
       ) return
       const action = submitter?.getAttribute("formaction") ??
         submit.attribute(form, "action") ?? ""
       const url = new URL(action, document.baseURI)
       const data = new FormData(form, submitter ?? undefined)
       const search = new URLSearchParams()
+      // A GET form sends a file's name, and keeps the action's fragment.
       for (const [name, value] of data) {
-        if (typeof value === "string") search.append(name, value)
+        search.append(name, typeof value === "string" ? value : value.name)
       }
       url.search = search.toString()
-      url.hash = ""
-      follow(event, local(url))
+      follow(event, url)
     }
     const handled = new WeakSet<Event>()
     const begin = (event: Event) => {

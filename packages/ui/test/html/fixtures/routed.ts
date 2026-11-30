@@ -98,20 +98,37 @@ export const Slow = Html.component({
 export const Message = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   Block: {},
+  Guard: {},
+  Attempted: { attempt: Schema.Unknown },
   Filter: {}
 })
 
 export const App = Html.component({
   name: "App",
   props: Schema.Struct({ route: AppRoute }),
-  model: Schema.Struct({ route: AppRoute, blocked: Schema.Boolean }),
+  model: Schema.Struct({
+    route: AppRoute,
+    blocked: Schema.Boolean,
+    guarded: Schema.Boolean,
+    attempts: Schema.Array(Schema.Unknown)
+  }),
   message: Message
 }).make({
-  init: ($) => ({ route: $.props.route, blocked: false }),
+  init: ($) => ({
+    route: $.props.route,
+    blocked: false,
+    guarded: false,
+    attempts: []
+  }),
   update: ($, message) =>
     Message.match(message, {
       ChangedRoute: ({ route }) => ({ ...$.model, route }),
       Block: () => ({ ...$.model, blocked: true }),
+      Guard: () => ({ ...$.model, guarded: true }),
+      Attempted: ({ attempt }) => ({
+        ...$.model,
+        attempts: [...$.model.attempts, attempt]
+      }),
       Filter: () => $.model
     }),
   subscriptions: ({ model }) => [
@@ -120,7 +137,9 @@ export const App = Html.component({
       model.route,
       (route) => Message.ChangedRoute({ route })
     ),
-    model.blocked && Router.blocked("editing")
+    model.blocked && Router.blocked("editing"),
+    model.guarded &&
+    Router.blocked("guard", (attempt) => Message.Attempted({ attempt }))
   ],
   head: () => [
     Head.titleTemplate((title) => `${title} · App`),
@@ -142,6 +161,7 @@ export const App = Html.component({
         h.a.attr("href", "https://example.com/").children("Elsewhere"),
         h.a.attr("href", AppRoute.print(AppRoute.Slow())).children("Slow"),
         h.button.on("click", Message.Block()).children("Block"),
+        h.button.on("click", Message.Guard()).children("Guard"),
         h.form
           .attrs({
             method: "get",

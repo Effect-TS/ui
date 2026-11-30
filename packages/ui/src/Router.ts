@@ -6,7 +6,7 @@
  * `TestHost`), `Router.static` (server rendering) and, in
  * `@effect/ui/html`, `BrowserRouter.layer` and `BrowserRouter.layerHash`.
  * Each provides the `Router` service and the navigation Commands, `Push`,
- * `Replace`, `PatchSearch`, `Back`, `Forward` and `Load`. A component
+ * `Replace`, `PatchSearch`, `Back`, `Forward`, `Load` and `Retry`. A component
  * that navigates has them in its requirements, so a missing Router is a
  * compile error at `mount`.
  *
@@ -93,6 +93,7 @@ import type * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
+import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
@@ -238,10 +239,20 @@ export interface Router {
   readonly back: Effect.Effect<Outcome>
   readonly forward: Effect.Effect<Outcome>
   readonly load: (href: string) => Effect.Effect<Outcome>
-  /** Holds a block under `key` until the Scope closes. */
-  readonly block: (key: string) => Effect.Effect<void, never, Scope.Scope>
+  /** Runs a navigation a block stopped, as `Router.Retry` does. */
+  readonly retry: (attempt: Attempt) => Effect.Effect<Outcome>
+  /**
+   * Holds a block under `key` until the Scope closes. While it's the newest
+   * block with `onAttempt`, each navigation it stops is reported there.
+   */
+  readonly block: (
+    key: string,
+    onAttempt?: ((attempt: Attempt) => void) | undefined
+  ) => Effect.Effect<void, never, Scope.Scope>
   /** Whether any block is held. */
   readonly blocked: () => boolean
+  /** Whether a held block reports the navigations it stops. */
+  readonly reporting: () => boolean
   /**
    * The user showed intent to follow a link to `href`: each mounted
    * `Router.prefetch` declaration covering its route runs, unless it ran for
@@ -627,6 +638,58 @@ export class Load extends Command.Service<Load>()(
 }
 
 /**
+ * Schema for {@link Attempt}.
+ *
+ * @stability experimental
+ * @category schemas
+ * @since 0.1.0
+ */
+export const Attempt = Schema.Union([
+  Schema.TaggedStruct("Navigate", {
+    href: Schema.String,
+    replace: Schema.Boolean
+  }),
+  Schema.TaggedStruct("Load", { href: Schema.String }),
+  Schema.TaggedStruct("Go", { index: Schema.Int })
+])
+
+/**
+ * A navigation a block stopped, which `Router.Retry` runs: an href to
+ * navigate to (a push, replace, link or GET form), a full page load, or a
+ * move through history to the entry at `index`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type Attempt = typeof Attempt.Type
+
+/**
+ * Runs a navigation a block stopped, as reported to `Router.blocked`.
+ *
+ * **Details**
+ *
+ * It's blocked like any navigation, so release the block in the same update:
+ * the Router's Commands run after the update's Subscriptions change. Another
+ * block still held stops it again and hears the attempt.
+ *
+ * @stability experimental
+ * @category commands
+ * @since 0.1.0
+ */
+export class Retry extends Command.Service<Retry>()(
+  "@effect/ui/Router/Retry",
+  {
+    args: { attempt: Attempt },
+    success: Outcome
+  }
+) {
+  static readonly layer = this.toLayer(
+    Effect.map(Router, (router) => ({ attempt }) => router.retry(attempt))
+  )
+}
+
+/**
  * Blocks navigation under a key while the Subscription runs, such as while a
  * form has unsaved changes.
  *
@@ -642,7 +705,14 @@ export class Load extends Command.Service<Load>()(
  * search box on a page with unsaved changes still types, and the user can
  * go back after `?page=2`. The block is
  * held while `subscriptions` returns it, so the Model says when, and it's
- * released when the instance unmounts. It sends no messages.
+ * released when the instance unmounts.
+ *
+ * With `f`, each navigation the block stops is sent as `f(attempt)`, so the
+ * app can ask the user and, if they confirm, release the block and run
+ * `Router.Retry` in one update. Only the newest held block with `f` hears an
+ * attempt. While one is held, `BrowserRouter` also stops http(s) links and
+ * GET forms the routes don't parse, other sites' included. `f` is captured
+ * when the block starts.
  *
  * In the browser, `BrowserRouter` also asks the browser to warn before the
  * page unloads, unless its `warnOnUnload` option is `false`. This covers
@@ -665,19 +735,67 @@ export class Load extends Command.Service<Load>()(
  *   model.dirty ? [Router.blocked("form")] : []
  * ```
  *
+ * **Example** (Asking before leaving)
+ *
+ * ```ts import.meta.vitest
+ * import { Schema } from "effect"
+ * import { Command, Component, Router, UiSchema } from "@effect/ui"
+ *
+ * const Message = UiSchema.TaggedEnum({
+ *   Leaving: { attempt: Router.Attempt },
+ *   Confirmed: {}
+ * })
+ *
+ * const Editor = Component.define({
+ *   name: "Editor",
+ *   model: Schema.Struct({
+ *     dirty: Schema.Boolean,
+ *     leaving: Schema.optional(Router.Attempt)
+ *   }),
+ *   message: Message
+ * }).make({
+ *   init: () => ({ dirty: true }),
+ *   update: ($, message) =>
+ *     Message.match(message, {
+ *       Leaving: ({ attempt }) => ({ ...$.model, leaving: attempt }),
+ *       // Releasing the block and retrying in one update navigates.
+ *       Confirmed: () =>
+ *         $.model.leaving === undefined ? $.model : $.set({ dirty: false }).run(
+ *           Router.Retry.make({ attempt: $.model.leaving }).pipe(Command.asNoop)
+ *         )
+ *     }),
+ *   subscriptions: ({ model }) => [
+ *     model.dirty && Router.blocked("editor", (attempt) => Message.Leaving({ attempt }))
+ *   ],
+ *   view: (h) => h.el("button").on("click", Message.Confirmed()).children("Leave")
+ * })
+ * ```
+ *
  * @stability experimental
  * @category subscriptions
  * @since 0.1.0
  */
-export const blocked = (
-  key: string
-): Subscription.Subscription<never, Router> =>
+export const blocked = <Msg = never>(
+  key: string,
+  f?: (attempt: Attempt) => Msg
+): Subscription.Subscription<Msg, Router> =>
   Subscription.make(
     "@effect/ui/Router/blocked",
     key,
     (key) =>
-      Stream.unwrap(
-        Router.use((router) => Effect.as(router.block(key), Stream.never))
+      // Mapped in the Stream, so a throwing `f` fails the Subscription, not the navigation.
+      Stream.map(
+        Stream.callback<Attempt, never, Router>((queue) =>
+          Router.use((router) =>
+            router.block(
+              key,
+              f && ((attempt) => {
+                Queue.offerUnsafe(queue, attempt)
+              })
+            )
+          )
+        ),
+        (attempt) => f!(attempt)
       )
   )
 
@@ -696,6 +814,7 @@ export type Services =
   | Back
   | Forward
   | Load
+  | Retry
 
 // ---------------------------------------------------------------------------
 // Subscription
@@ -1452,6 +1571,9 @@ const splitHash = (href: string): readonly [string, string] => {
   return at < 0 ? [href, ""] : [href.slice(0, at), href.slice(at)]
 }
 
+/** An href that starts with a URL scheme, such as `https:`. */
+const scheme = /^[a-z][a-z\d+.-]*:/i
+
 const pathnameOf = (url: string): string => {
   const at = url.indexOf("?")
   return at < 0 ? url : url.slice(0, at)
@@ -1477,7 +1599,8 @@ const commandLayers = Layer.mergeAll(
   PatchSearch.layer,
   Back.layer,
   Forward.layer,
-  Load.layer
+  Load.layer,
+  Retry.layer
 )
 
 /**
@@ -1602,7 +1725,22 @@ const build = (
       seq: 0,
       index
     }
-    const blocks = new Map<string, number>()
+    /** The held blocks, oldest first. */
+    const holds: Array<{
+      readonly key: string
+      readonly onAttempt: ((attempt: Attempt) => void) | undefined
+    }> = []
+    /** Reports `attempt` to the newest block with `onAttempt`. */
+    const stopped = (attempt: Attempt): Outcome => {
+      for (let i = holds.length - 1; i >= 0; i--) {
+        const onAttempt = holds[i]!.onAttempt
+        if (onAttempt !== undefined) {
+          onAttempt(attempt)
+          break
+        }
+      }
+      return "blocked"
+    }
     const snapshots = new Map<number, Record<string, unknown>>()
     const roots = new Set<services.RootHandle>()
     let restoring: Record<string, unknown> | undefined = restore
@@ -1975,14 +2113,11 @@ const build = (
       replace: boolean,
       source: "href" | "route"
     ): Outcome => {
-      if (blocks.size > 0) return "blocked"
+      if (holds.length > 0) return stopped({ _tag: "Navigate", href, replace })
       const [url, hash] = split(href)
-      const found = routes.resolve(url)
-      if (Option.isNone(found)) {
-        flush()
-        history.load(href)
-        return "navigated"
-      }
+      // An absolute URL, such as another site's, leaves the app.
+      const found = scheme.test(href) ? Option.none() : routes.resolve(url)
+      if (Option.isNone(found)) return load(href)
       syncHash()
       const route = found.value.route
       const printed = canonical(routes, found.value, url)
@@ -2056,8 +2191,22 @@ const build = (
       go({ route, url, hash: current.hash }, replace, {
         quiet: true,
         scroll,
-        blocks: Array.from(blocks.keys())
+        blocks: holds.map((hold) => hold.key)
       })
+      return "navigated"
+    }
+
+    /** `target` is an entry index, not a delta. */
+    const move = (target: number): Outcome => {
+      if (holds.length > 0) return stopped({ _tag: "Go", index: target })
+      flush()
+      if (target !== index) history.go(target - index)
+      return "navigated"
+    }
+    const load = (href: string): Outcome => {
+      if (holds.length > 0) return stopped({ _tag: "Load", href })
+      flush()
+      history.load(href)
       return "navigated"
     }
 
@@ -2085,12 +2234,13 @@ const build = (
       const quiet = Option.isSome(found) &&
         samePage(found.value.route, printed!)
       // Back and forward can't be blocked, only reverted. Within the page they aren't.
-      if (blocks.size > 0 && !quiet) {
+      if (holds.length > 0 && !quiet) {
         if (target !== index) {
           // Kept before the move back, which a synchronous history reports at once.
           if (left !== undefined) reverted = { index, ...left }
           reverting++
           history.go(index - target)
+          stopped({ _tag: "Go", index: target })
         }
         return
       }
@@ -2184,7 +2334,7 @@ const build = (
         for (const each of roots) each.restored()
         for (const check of done.checks) check.settled()
         const lost = Array.from(new Set(done.blocks)).filter((key) =>
-          !blocks.has(key)
+          !holds.some((hold) => hold.key === key)
         )
         if (lost.length > 0) {
           report(
@@ -2234,51 +2384,48 @@ const build = (
             patchOptions?.scroll === true
           )
         ),
-      back: Effect.sync(() => {
-        if (blocks.size > 0) return "blocked"
-        flush()
-        history.go(-1)
-        return "navigated"
-      }),
-      forward: Effect.sync(() => {
-        if (blocks.size > 0) return "blocked"
-        flush()
-        history.go(1)
-        return "navigated"
-      }),
-      load: (href) =>
-        Effect.sync(() => {
-          if (blocks.size > 0) return "blocked"
-          flush()
-          history.load(href)
-          return "navigated"
-        }),
-      block: (key) => {
-        const release = () => {
-          const held = blocks.get(key)! - 1
-          if (held > 0) blocks.set(key, held)
-          else blocks.delete(key)
+      back: Effect.sync(() => move(index - 1)),
+      forward: Effect.sync(() => move(index + 1)),
+      load: (href) => Effect.sync(() => load(href)),
+      retry: (attempt) =>
+        Effect.sync(() =>
+          attempt._tag === "Navigate"
+            ? navigate(attempt.href, attempt.replace, "href")
+            : attempt._tag === "Load"
+            ? load(attempt.href)
+            // A direct call skips the Schema, and a fractional delta reloads in the browser.
+            : Number.isInteger(attempt.index)
+            ? move(attempt.index)
+            : "navigated"
+        ),
+      block: (key, onAttempt) => {
+        const release = (hold: (typeof holds)[number]) => {
+          holds.splice(holds.indexOf(hold), 1)
         }
         return Effect.acquireRelease(
           Effect.sync(() => {
-            const first = blocks.size === 0
-            blocks.set(key, (blocks.get(key) ?? 0) + 1)
-            if (!first) return
-            try {
-              options.onBlocked?.(true)
-            } catch (error) {
-              release()
-              throw error
+            // One per acquisition, so each release removes its own.
+            const hold = { key, onAttempt }
+            holds.push(hold)
+            if (holds.length === 1) {
+              try {
+                options.onBlocked?.(true)
+              } catch (error) {
+                release(hold)
+                throw error
+              }
             }
+            return hold
           }),
-          () =>
+          (hold) =>
             Effect.sync(() => {
-              release()
-              if (blocks.size === 0) options.onBlocked?.(false)
+              release(hold)
+              if (holds.length === 0) options.onBlocked?.(false)
             })
-        )
+        ).pipe(Effect.asVoid)
       },
-      blocked: () => blocks.size > 0,
+      blocked: () => holds.length > 0,
+      reporting: () => holds.some((hold) => hold.onAttempt !== undefined),
       intent: (href) =>
         Effect.sync(() => {
           const [url] = split(href)
@@ -2353,7 +2500,10 @@ export const memoryHistory = (url: string = "/"): History & {
     },
     go: (delta) => {
       const target = index + delta
-      if (delta === 0 || target < 0 || target >= entries.length) return
+      if (
+        delta === 0 || !Number.isInteger(delta) || target < 0 ||
+        target >= entries.length
+      ) return
       index = target
       const entry = entries[index]!
       for (const listener of listeners) listener(entry.url, entry.state)
@@ -2432,8 +2582,10 @@ const static_ = (
           back: blocked,
           forward: blocked,
           load: () => blocked,
+          retry: () => blocked,
           block: () => Effect.void,
           blocked: () => false,
+          reporting: () => false,
           intent: () => Effect.void
         })
       })

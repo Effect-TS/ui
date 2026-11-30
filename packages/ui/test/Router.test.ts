@@ -820,6 +820,192 @@ describe("Router", { concurrent: false }, () => {
     )
   })
 
+  describe("blocked navigation attempts", () => {
+    const GuardRoute = Route.union({
+      Home: Route.make("/"),
+      Edit: Route.make("/edit", {
+        search: { q: Schema.optional(Schema.String) }
+      }),
+      Other: Route.make("/other")
+    })
+    const Heard = Schema.Struct({ key: Schema.String, attempt: Schema.Unknown })
+    const GuardMessage = UiSchema.TaggedEnum({
+      Hold: { key: Schema.String },
+      Attempted: Heard.fields,
+      Confirm: { key: Schema.String }
+    })
+    /** Holds a block with a mapper per key. Confirm releases one and retries the last attempt it heard. */
+    const Guard = Component.define({
+      name: "Guard",
+      model: Schema.Struct({
+        held: Schema.Array(Schema.String),
+        heard: Schema.Array(Heard)
+      }),
+      message: GuardMessage
+    }).make({
+      init: () => ({ held: [], heard: [] }),
+      update: ($, message) =>
+        GuardMessage.match(message, {
+          Hold: ({ key }) => ({ ...$.model, held: [...$.model.held, key] }),
+          Attempted: ({ key, attempt }) => ({
+            ...$.model,
+            heard: [...$.model.heard, { key, attempt }]
+          }),
+          Confirm: ({ key }) => {
+            const heard = $.model.heard.filter((heard) => heard.key === key)
+            return $.set({
+              ...$.model,
+              held: $.model.held.filter((held) => held !== key)
+            }).run(
+              Router.Retry.make({
+                attempt: heard[heard.length - 1]!.attempt as Router.Attempt
+              }).pipe(Command.asNoop)
+            )
+          }
+        }),
+      subscriptions: ({ model }) =>
+        model.held.map((key) =>
+          Router.blocked(
+            key,
+            (attempt) => GuardMessage.Attempted({ key, attempt })
+          )
+        ),
+      view: (h) => h.el("div")
+    })
+
+    it.effect("reports a blocked navigation to the newest block, and Retry asks each block in turn before navigating", () => {
+      const history = Router.memoryHistory("/")
+      return run(
+        Router.make({ routes: GuardRoute, history }),
+        Effect.gen(function*() {
+          const router = yield* Router.Router
+          const root = yield* TestHost.mount(Guard, {})
+          root.send(GuardMessage.Hold({ key: "a" }))
+          root.send(GuardMessage.Hold({ key: "b" }))
+          yield* TestHost.settle
+          assert.strictEqual(yield* router.push(GuardRoute.Other()), "blocked")
+          yield* TestHost.settle
+          const attempt = { _tag: "Navigate", href: "/other", replace: false }
+          assert.deepStrictEqual(root.model()?.heard, [{ key: "b", attempt }])
+
+          // Retried under the block still held, the attempt goes to that block.
+          root.send(GuardMessage.Confirm({ key: "b" }))
+          yield* TestHost.settle
+          assert.deepStrictEqual(root.model()?.heard, [
+            { key: "b", attempt },
+            { key: "a", attempt }
+          ])
+          assert.deepStrictEqual(history.entries(), ["/"])
+
+          // Releasing the last block and retrying in one update navigates.
+          root.send(GuardMessage.Confirm({ key: "a" }))
+          yield* TestHost.settle
+          assert.deepStrictEqual(history.entries(), ["/", "/other"])
+          assert.strictEqual(router.location().route._tag, "Other")
+        })
+      )
+    })
+
+    it.effect("reports a blocked load, Back and reverted pop, and Retry returns to the entry after pushes within the page", () => {
+      const history = Router.memoryHistory("/")
+      return run(
+        Router.make({ routes: GuardRoute, history }),
+        Effect.gen(function*() {
+          const router = yield* Router.Router
+          yield* router.push(GuardRoute.Edit({ search: {} }))
+          const root = yield* TestHost.mount(Guard, {})
+          root.send(GuardMessage.Hold({ key: "a" }))
+          yield* TestHost.settle
+          assert.strictEqual(
+            yield* router.load("https://example.com/"),
+            "blocked"
+          )
+          assert.strictEqual(yield* router.back, "blocked")
+          history.go(-1)
+          yield* TestHost.settle
+          assert.strictEqual(history.index(), 1)
+          assert.deepStrictEqual(
+            root.model()?.heard.map(({ attempt }) => attempt),
+            [
+              { _tag: "Load", href: "https://example.com/" },
+              { _tag: "Go", index: 0 },
+              { _tag: "Go", index: 0 }
+            ]
+          )
+
+          // A push within the page isn't blocked, so a step count would now land on /edit.
+          yield* router.patchSearch(router.location().route, { q: "x" }, {
+            history: "push"
+          })
+          root.send(GuardMessage.Confirm({ key: "a" }))
+          yield* TestHost.settle
+          assert.strictEqual(history.index(), 0)
+          assert.strictEqual(router.location().route._tag, "Home")
+          assert.deepStrictEqual(history.loaded(), [])
+        })
+      )
+    })
+  })
+
+  it.effect("reports to the newest acquisition when one block Effect is acquired twice", () =>
+    Effect.gen(function*() {
+      const router = yield* Router.Router
+      const heard: Array<string> = []
+      const outer = yield* Effect.scope
+      const [first, middle, last] = [
+        yield* Scope.fork(outer),
+        yield* Scope.fork(outer),
+        yield* Scope.fork(outer)
+      ]
+      const a = router.block("a", () => heard.push("a"))
+      yield* a.pipe(Scope.provide(first))
+      yield* router.block("b", () => heard.push("b")).pipe(
+        Scope.provide(middle)
+      )
+      yield* a.pipe(Scope.provide(last))
+      yield* Scope.close(last, Exit.void)
+      yield* router.push(AppRoute.Home())
+      assert.deepStrictEqual(heard, ["b"])
+    }).pipe(
+      Effect.provide(Router.memory({ routes: AppRoute, url: "/people/1" }))
+    ))
+
+  it("ignores a fractional move in memoryHistory", () => {
+    const history = Router.memoryHistory("/")
+    history.push("/other", undefined)
+    history.go(-0.5)
+    assert.strictEqual(history.current().url, "/other")
+  })
+
+  it.effect("returns blocked when a block's mapper throws", () => {
+    const Throwing = Component.define({
+      name: "Throwing",
+      model: Schema.Null,
+      message: Schema.Never
+    }).make({
+      init: () => null,
+      update: ($) => $.model,
+      subscriptions: () => [
+        Router.blocked("a", (): never => {
+          throw new Error("mapper")
+        })
+      ],
+      view: (h) => h.el("div")
+    })
+    return run(
+      Router.make({ routes: AppRoute, history: Router.memoryHistory("/") }),
+      Effect.gen(function*() {
+        const router = yield* Router.Router
+        yield* TestHost.mount(Throwing, {})
+        yield* TestHost.settle
+        assert.strictEqual(
+          yield* router.push(AppRoute.Person({ params: { id: 1 } })),
+          "blocked"
+        )
+      })
+    )
+  })
+
   it.effect("settles a navigation once the new page's Layer is built", () => {
     const { layer, settled } = setup()
     return run(
