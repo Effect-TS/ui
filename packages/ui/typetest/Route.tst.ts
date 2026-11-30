@@ -14,7 +14,7 @@ import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { describe, expect, it } from "tstyche"
 
-const AppRoute = Route.union({
+const AppRouteBase = Route.union({
   Home: Route.make("/"),
   Person: Route.make("/people/:id", {
     params: { id: Schema.Number },
@@ -23,9 +23,10 @@ const AppRoute = Route.union({
   Files: Route.make("/files/*"),
   NotFound: Route.make("/*")
 })
+const AppRoute = AppRouteBase
 type AppRoute = typeof AppRoute.Type
 
-const Search = Route.union({
+const SearchBase = Route.union({
   Search: Route.make("/search", {
     search: {
       q: Schema.optional(Schema.String),
@@ -33,6 +34,7 @@ const Search = Route.union({
     }
   })
 })
+const Search = SearchBase
 
 describe("Route", () => {
   it("requires a Schema for every :param", () => {
@@ -95,6 +97,8 @@ describe("Route", () => {
   })
 
   it("gives each constructor push, replace and href, which take its argument", () => {
+    const AppRoute = Router.navigable(AppRouteBase)
+    const Search = Router.navigable(SearchBase)
     expect(AppRoute.Person.push).type.not.toBeCallableWith()
     expect(AppRoute.Person.replace).type.not.toBeCallableWith({
       params: { id: "1" }
@@ -143,7 +147,9 @@ describe("Router", () => {
       update: ($, message) =>
         message._tag === "Go"
           ? $.run(
-            AppRoute.Home.push().pipe(Command.map(() => Message.Done()))
+            Router.navigable(AppRoute).Home.push().pipe(
+              Command.map(() => Message.Done())
+            )
           )
           : $.model,
       subscriptions: () => [Router.subscription(AppRoute, AppRoute.Home(), () =>

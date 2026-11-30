@@ -350,7 +350,7 @@ describe("Route", () => {
   })
 
   it.effect("links and navigates from a route's constructor", () => {
-    const routes = makeRoutes()
+    const routes = Router.navigable(makeRoutes())
     routes.setBase("/en")
     const history = Router.memoryHistory("/en")
     const search = routes.subset(["Search"])

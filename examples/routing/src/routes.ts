@@ -1,7 +1,7 @@
-import { Route } from "@effect/ui"
+import { Route, Router } from "@effect/ui"
 import { Effect, Schema } from "effect"
 
-export const AppRoute = Route.union({
+export const AppRoute = Router.navigable(Route.union({
   Home: Route.make("/"),
   Nested: Route.make("/nested/route/is/very/nested"),
   People: Route.make("/people", {
@@ -15,5 +15,5 @@ export const AppRoute = Route.union({
   FilesIndex: Route.make("/files"),
   Files: Route.make("/files/*"),
   NotFound: Route.make("/*")
-})
+}))
 export type AppRoute = typeof AppRoute.Type

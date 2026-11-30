@@ -98,7 +98,6 @@ import * as Stream from "effect/Stream"
 import type * as Types from "effect/Types"
 import * as Command from "./Command.ts"
 import type * as Component from "./Component.ts"
-import { navigate } from "./internal/navigate.ts"
 import * as prefetchWalk from "./internal/prefetch.ts"
 import * as queryCore from "./internal/queryCore.ts"
 import * as routeRun from "./internal/routeRun.ts"
@@ -373,8 +372,58 @@ export const replace = <U extends Routes>(
 ): Command.Issued<Outcome, Replace, Outcome, "Effect"> =>
   Replace.make({ route })
 
-navigate.push = (route) => Push.make({ route })
-navigate.replace = (route) => Replace.make({ route })
+/**
+ * A route union whose constructors also have `push` and `replace`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type Navigable<Routes extends Record<string, Route.Any>> =
+  & {
+    readonly [K in keyof Routes & string]:
+      & Route.Union.Constructors<
+        Routes
+      >[K]
+      & {
+        readonly push: (
+          ...args: Parameters<Route.Union.Constructors<Routes>[K]>
+        ) => Command.Issued<Outcome, Push, Outcome, "Effect">
+        readonly replace: (
+          ...args: Parameters<Route.Union.Constructors<Routes>[K]>
+        ) => Command.Issued<Outcome, Replace, Outcome, "Effect">
+      }
+  }
+  & {
+    readonly subset: <const Tags extends keyof Routes & string>(
+      tags: ReadonlyArray<Tags>
+    ) => Navigable<{ readonly [K in Tags]: Routes[K] }>
+  }
+  & Route.Union<Routes>
+
+/**
+ * Gives each constructor of a route union `push` and `replace`, which take
+ * the constructor's argument, and returns the union.
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const navigable = <Routes extends Record<string, Route.Any>>(
+  routes: Route.Union<Routes>
+): Navigable<Routes> => {
+  const union = routes as any
+  for (const tag of Object.keys(union.routes)) {
+    const constructor = union[tag]
+    constructor.push = (args?: object) =>
+      Push.make({ route: constructor(args) })
+    constructor.replace = (args?: object) =>
+      Replace.make({ route: constructor(args) })
+  }
+  const subset = union.subset
+  union.subset = (tags: ReadonlyArray<string>) => navigable(subset(tags))
+  return union
+}
 
 /** A search patch: the args Schema of `PatchSearch`. The log encodes it structurally. */
 const SearchPatchValue = Schema.declare(

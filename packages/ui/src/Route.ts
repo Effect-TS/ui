@@ -78,13 +78,11 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import type * as Command from "./Command.ts"
 import { setters } from "./internal/base.ts"
-import { navigate } from "./internal/navigate.ts"
 import {
   decodeComponent,
   decodeSearchComponent,
   encodeSearchComponent
 } from "./internal/url.ts"
-import type * as Router from "./Router.ts"
 
 /**
  * Marks a route definition.
@@ -362,25 +360,6 @@ export declare namespace Union {
    */
   export interface Constructor<In, A> {
     (...args: Command.MakeArgs<In>): A
-    /**
-     * Pushes a history entry for the route, as `Router.push` does. The
-     * component requires `Router.Push`.
-     */
-    readonly push: (
-      ...args: Command.MakeArgs<In>
-    ) => Command.Issued<Router.Outcome, Router.Push, Router.Outcome, "Effect">
-    /**
-     * Replaces the current history entry with the route, as `Router.replace`
-     * does. The component requires `Router.Replace`.
-     */
-    readonly replace: (
-      ...args: Command.MakeArgs<In>
-    ) => Command.Issued<
-      Router.Outcome,
-      Router.Replace,
-      Router.Outcome,
-      "Effect"
-    >
     /** Prints the route as an absolute URL path under the base, as `print` does. */
     readonly href: (...args: Command.MakeArgs<In>) => string
   }
@@ -986,8 +965,6 @@ const build = (
     const make = union.cases[tag]!.make
     const constructor = (args?: object) => make((args ?? {}) as any)
     result[tag] = Object.assign(constructor, {
-      push: (args?: object) => navigate.push!(constructor(args)),
-      replace: (args?: object) => navigate.replace!(constructor(args)),
       href: (args?: object) => result.print(constructor(args))
     })
   }
