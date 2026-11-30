@@ -28,6 +28,8 @@ interface Held {
   readonly owner: Kernel.Instance
   readonly rec: Kernel.Rec
   readonly path: string
+  // The slot it's placed in, as `Instance.under`.
+  readonly under: string | undefined
   readonly saved: Saved
   readonly notes: Saved | undefined
 }
@@ -265,11 +267,11 @@ export const make = (options: Options): StateRestore => {
   // Whether the child `held` waits for is where `sharedRun` looks for an owner: below it, by path or slot.
   const below = (owner: Kernel.Instance, held: Held) => {
     const prefix = owner.path + "/"
-    if (held.path.startsWith(prefix)) return true
+    const within = (slot: string | undefined) =>
+      slot !== undefined && (slot + "/").startsWith(prefix)
+    if (held.path.startsWith(prefix) || within(held.under)) return true
     for (let at: Kernel.Instance | undefined = held.owner; at; at = at.parent) {
-      if (at.under !== undefined && (at.under + "/").startsWith(prefix)) {
-        return true
-      }
+      if (within(at.under)) return true
     }
     return false
   }
@@ -328,6 +330,7 @@ export const make = (options: Options): StateRestore => {
       owner,
       rec,
       path,
+      under: undefined,
       saved: { [path]: found.state, "~reported": { [path]: found.reported } },
       notes: undefined
     })
@@ -382,7 +385,7 @@ export const make = (options: Options): StateRestore => {
         notes[author] = kept[author]
       }
     }
-    waitingFor.set(rec, { owner, rec, path, saved, notes })
+    waitingFor.set(rec, { owner, rec, path, under: at, saved, notes })
     decoded.addObserver((exit) => {
       const tree = owner.tree
       tree.schedule(() => {

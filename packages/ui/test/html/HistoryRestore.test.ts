@@ -1,5 +1,13 @@
 // @vitest-environment happy-dom
-import { Command, Component, Query, Route, Router, UiSchema } from "@effect/ui"
+import {
+  Command,
+  Component,
+  Query,
+  Route,
+  Router,
+  UiSchema,
+  type View
+} from "@effect/ui"
 import { BrowserHost, Html, HtmlHydrate, HtmlServer } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Context, Deferred, Effect, Layer, Schema, SchemaGetter } from "effect"
@@ -252,7 +260,7 @@ const Counted = Component.define({
   update: ($) => $.model + 1,
   parts: (_, count) => ({ count })
 })
-const lateOwner = (model: typeof Late | typeof Schema.String) => {
+const lateOwner = (model: typeof Late | typeof Schema.String, kept = false) => {
   const Reader = Html.component({
     name: "Reader",
     model,
@@ -270,20 +278,27 @@ const lateOwner = (model: typeof Late | typeof Schema.String) => {
   }).make({
     init: () => true,
     update: (_, shown) => shown,
-    view: (h, shown) =>
-      Counted(h, {
-        key: "g",
-        view: (group) =>
-          h.div(
-            h.p(`collected ${group.count}`),
-            h.button.on("click", () => false).children("hide"),
-            shown ? Reader(h, { key: "r" }) : null
-          )
-      })
+    view: (h, shown) => {
+      const group = <R>(reader: View.Child<boolean, R> | null) =>
+        Counted(h, {
+          key: "g",
+          view: (group) =>
+            h.div(
+              h.p(`collected ${group.count}`),
+              h.button.on("click", () => false).children("hide"),
+              reader
+            )
+        })
+      // Kept, the reader is the owner's child, placed beneath `Counted`.
+      return kept
+        ? h.keepAlive((s) => group(shown ? Reader(s, { key: "r" }) : null))
+        : group(shown ? Reader(h, { key: "r" }) : null)
+    }
   })
 }
 const LateOwner = lateOwner(Late)
 const PlainOwner = lateOwner(Schema.String)
+const KeptLateOwner = lateOwner(Late, true)
 
 const CardHolder = Html.component({
   name: "CardHolder",
@@ -336,6 +351,7 @@ type Page =
   | "open contact"
   | "late contact"
   | "late owner"
+  | "kept late owner"
   | "owner beside late form"
 const Routes = Route.union({
   Home: Route.make("/"),
@@ -421,6 +437,8 @@ const appOf = (page: Page) =>
           ? CardHolder(h, { key: "f" })
           : page === "late owner"
           ? LateOwner(h, { key: "f" })
+          : page === "kept late owner"
+          ? KeptLateOwner(h, { key: "f" })
           : page === "owner beside late form"
           ? h.div(PlainOwner(h, { key: "f" }), LateForm(h, { key: "l" }))
           : page === "open contact" || page === "late contact"
@@ -974,12 +992,15 @@ describe("history restore of a page whose hydration hasn't settled", {
     )
   })
 
-  it.effect.each([false, true])(
-    "Back restores an owner's reports and keeps them while a reader's state decodes (reader hidden meanwhile: %s)",
-    (hidden) => {
+  it.effect.each([[false, false], [true, false], [false, true], [true, true]])(
+    "Back restores an owner's reports and keeps them while a reader's state decodes (reader hidden meanwhile: %s, kept: %s)",
+    ([hidden, kept]) => {
       const history = Router.memoryHistory("/")
       return Effect.gen(function*() {
-        const { app, root } = yield* visit("late owner", true)
+        const { app, root } = yield* visit(
+          kept ? "kept late owner" : "late owner",
+          true
+        )
         const shown = () => app.querySelector("p")?.textContent
         assert.strictEqual(shown(), "collected 1")
         root.send(Msg.Go())
