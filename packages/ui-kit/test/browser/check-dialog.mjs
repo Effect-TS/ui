@@ -97,50 +97,69 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     typed
   )
 
-  // The same from an iframe in the popup, a move the dialog's document gets no
-  // event for. It hears of the move from the popup iframe's document, or
-  // checks each frame when that document is another origin's.
+  // The same from an iframe in the popup, by way of a second one, moves the
+  // dialog's document gets no event for. It hears of them from each iframe's
+  // document, or checks each frame when that document is another origin's.
+  const input = (name) => page.frame(name).locator("input")
+  const focus = (name) => input(name).evaluate((input) => input.focus())
   for (
-    const [origin, source, wait] of [
-      ["its origin", { srcdoc: "<input>" }, 0],
-      ["another origin", { src: "data:text/html,<input>" }, 50]
+    const [what, query, source, move] of [
+      ["its origin", "", { srcdoc: "<input>" }, () =>
+        // Both moves before the dialog's next frame.
+        input("next").evaluate(async (input) => {
+          input.focus()
+          await Promise.resolve()
+          parent.frames.above.document.querySelector("input").focus()
+        })],
+      [
+        "another origin, with the dialog in a closed root",
+        "?shadow=closed",
+        { src: "data:text/html,<input>" },
+        async () => {
+          await focus("next")
+          await focus("above")
+          await page.waitForTimeout(50)
+        }
+      ]
     ]
   ) {
-    await page.goto(url + "dialog.html")
-    const field = page.locator("[data-dialog-portal] input")
-    await field.waitFor()
-    await page.evaluate(async (source) => {
-      const add = (parent) =>
+    await page.goto(url + "dialog.html" + query)
+    const field = await page.waitForFunction(() =>
+      (shadow ?? document).querySelector("[data-dialog-portal] input")
+    )
+    await field.evaluate(async (field, source) => {
+      const add = (parent, name) =>
         new Promise((resolve) => {
           const frame = Object.assign(document.createElement("iframe"), source)
+          frame.name = name
           frame.onload = () => resolve(frame)
           parent.append(frame)
         })
-      // In a shadow root, as a component in the popup would hold it.
+      // In a shadow root, as a component in the popup would hold them.
       const host = document.createElement("div")
-      document.querySelector("[data-dialog-portal] input").after(host)
-      await add(host.attachShadow({ mode: "open" }))
-      const above = await add(document.body)
+      field.after(host)
+      const held = host.attachShadow({ mode: "open" })
+      await add(held, "inside")
+      await add(held, "next")
+      const above = await add(document.body, "above")
       above.popover = "manual"
       above.showPopover()
     }, source)
-    const inside = page.frameLocator("[data-dialog-portal] iframe")
-      .locator("input")
-    const above = page.frameLocator("body > iframe").locator("input")
-    await inside.evaluate((input) => input.focus())
+    await focus("inside")
     await page.keyboard.type("in")
-    await above.evaluate((input) => input.focus())
-    await page.waitForTimeout(wait)
+    await move()
     await page.keyboard.type("test")
     const moved = {
-      inside: await inside.inputValue(),
-      above: await above.inputValue(),
-      dialog: await field.inputValue()
+      inside: await input("inside").inputValue(),
+      next: await input("next").inputValue(),
+      above: await input("above").inputValue(),
+      dialog: await field.evaluate((field) => field.value)
     }
     expect(
-      moved.inside === "in" && moved.above === "" && moved.dialog === "test",
-      "Keys typed after focus moves from the popup's iframe to an iframe of " +
-        origin + " above a modal stay in the dialog",
+      moved.inside === "in" && moved.next === "" && moved.above === "" &&
+        moved.dialog === "test",
+      "Keys typed after focus moves between the popup's iframes and on to " +
+        "an iframe above a modal, all of " + what + ", stay in the dialog",
       moved
     )
   }

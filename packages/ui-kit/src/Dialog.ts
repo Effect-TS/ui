@@ -900,16 +900,19 @@ const TrackDialog = Mount.makeStream(
       let polling = false
       const follow = () => {
         reclaim(focusedNow())
-        let focused = activeOf(document)
+        // The document can't see into a closed root the dialog is in.
+        let focused = activeOf(rootOf(node)) ?? activeOf(document)
         if (
-          polling || signal.aborted || !current.open ||
-          current.modal !== true || focused?.localName !== "iframe"
+          signal.aborted || !current.open || current.modal !== true ||
+          focused?.localName !== "iframe"
         ) return
-        polling = true
-        frame(() => {
-          polling = false
-          follow()
-        })
+        if (!polling) {
+          polling = true
+          frame(() => {
+            polling = false
+            follow()
+          })
+        }
         try {
           while (focused?.localName === "iframe") {
             const view = (focused as HTMLIFrameElement).contentWindow!
