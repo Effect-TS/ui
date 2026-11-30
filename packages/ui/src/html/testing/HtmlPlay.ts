@@ -525,15 +525,8 @@ const Keys = Context.Service<DocumentKeys>(
   "@effect/ui/html/testing/HtmlPlay/Keys"
 )
 
-const start = (
-  start: Play.Start,
-  caller: Function
-): Effect.Effect<
-  Play.Play<any, any, any, any>,
-  Play.StepError,
-  TestHost.TestHost | Scope.Scope
-> => {
-  const play = Play.custom({
+const start = (start: Play.Start, caller: Function) =>
+  Play.custom({
     module: "HtmlPlay",
     caller,
     start,
@@ -541,20 +534,21 @@ const start = (
     refuse: (element, step) =>
       defaults.refusal(step, internal.ancestors(element)),
     steps: (driver) =>
-      Effect.map(Effect.service(Keys), (keys) => htmlSteps(driver, keys))
-  })
-  return Effect.gen(function*() {
-    const { host } = yield* TestHost.TestHost
-    const keys = documentKeys(
-      yield* HtmlSubscription.GlobalEvents,
-      Option.getOrUndefined(
-        yield* Effect.serviceOption(TestGlobalEvents.TestGlobalEvents)
+      Effect.map(Effect.service(Keys), (keys) => htmlSteps(driver, keys)),
+    around: Effect.fnUntraced(function*<A, R>(
+      run: Effect.Effect<A, Play.StepError, R>
+    ) {
+      const { host } = yield* TestHost.TestHost
+      const keys = documentKeys(
+        yield* HtmlSubscription.GlobalEvents,
+        Option.getOrUndefined(
+          yield* Effect.serviceOption(TestGlobalEvents.TestGlobalEvents)
+        )
       )
-    )
-    return yield* play.pipe(
-      Effect.provideService(Keys, keys),
-      Effect.provideService(Renderer.Renderer, { host: htmlHost(host) }),
-      Effect.provideService(HtmlSubscription.GlobalEvents, keys.source)
-    )
+      return yield* run.pipe(
+        Effect.provideService(Keys, keys),
+        Effect.provideService(Renderer.Renderer, { host: htmlHost(host) }),
+        Effect.provideService(HtmlSubscription.GlobalEvents, keys.source)
+      )
+    })
   })
-}

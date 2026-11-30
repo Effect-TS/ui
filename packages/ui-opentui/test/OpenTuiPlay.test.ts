@@ -9,7 +9,7 @@ import {
   OpenTuiTest,
   TestOpenTuiEvents
 } from "@effect/ui-opentui/testing"
-import { Locator, TestHost } from "@effect/ui/testing"
+import { Case, Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Layer, Schema } from "effect"
 
@@ -361,6 +361,41 @@ describe("OpenTuiPlay", () => {
         Effect.provide(Layer.merge(TestHost.layer(), TestOpenTuiEvents.layer))
       ))
 
+    it.effect("uses the events and host a Case's layer provides", () =>
+      play(Effect.gen(function*() {
+        const Ref = OpenTui.ref("Area", "textarea")
+        const Message = UiSchema.TaggedEnum({
+          Focus: {},
+          Resized: {},
+          Done: {}
+        })
+        const App = OpenTui.component({
+          name: "Layered",
+          model: Schema.Number,
+          message: Message
+        }).make({
+          init: () => 0,
+          update: {
+            Focus: ($) =>
+              $.run(OpenTuiCommand.focus(Ref, () => Message.Done())),
+            Resized: ($) => $.model + 1,
+            Done: ($) => $.model
+          },
+          subscriptions: () => [
+            OpenTuiSubscription.onResize(() => Message.Resized())
+          ],
+          view: (h) => h.textarea.ref(Ref)
+        })
+        const cases = Case.make(App, {
+          layered: { props: {}, layer: TestOpenTuiEvents.layer }
+        })
+        const app = yield* OpenTuiPlay.fromCase(cases.layered)
+        yield* app.resize(100, 30)
+        assert.strictEqual(app.root.model(), 1)
+        app.root.send(Message.Focus())
+        yield* app.expect(Locator.tag("textarea")).toBeFocused()
+      })))
+
     it.effect("pastes, resizes and scrolls", () =>
       play(Effect.gen(function*() {
         const App = OpenTui.component({
@@ -592,7 +627,11 @@ describe("OpenTuiPlay", () => {
             width: 20,
             height: 5
           })
-          yield* app.click(0, 0)
+          // The press's re-render lands before the release, as the Play settles.
+          yield* Effect.promise(() => app.setup.mockMouse.pressDown(0, 0))
+          yield* app.settle
+          yield* Effect.promise(() => app.setup.mockMouse.release(0, 0))
+          yield* app.settle
           return app.root.model()?.log
         }))
         const simulated = yield* play(Effect.gen(function*() {

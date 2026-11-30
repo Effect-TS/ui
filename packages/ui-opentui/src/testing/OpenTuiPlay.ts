@@ -626,15 +626,8 @@ const Run = Context.Service<Terminal>(
   "@effect/ui-opentui/testing/OpenTuiPlay/Run"
 )
 
-const start = (
-  start: Play.Start,
-  caller: Function
-): Effect.Effect<
-  Play.Play<any, any, any, any>,
-  Play.StepError,
-  TestHost.TestHost | Scope.Scope
-> => {
-  const play = Play.custom({
+const start = (start: Play.Start, caller: Function) =>
+  Play.custom({
     module: "OpenTuiPlay",
     caller,
     start,
@@ -643,58 +636,59 @@ const start = (
       Effect.map(
         Effect.service(Run),
         (terminal) => terminalSteps(driver, terminal)
+      ),
+    around: Effect.fnUntraced(function*<A, R>(
+      run: Effect.Effect<A, Play.StepError, R>
+    ) {
+      const { host } = yield* TestHost.TestHost
+      const upstream = yield* OpenTuiSubscription.GlobalEvents
+      const shared = Option.getOrUndefined(
+        yield* Effect.serviceOption(TestOpenTuiEvents.TestOpenTuiEvents)
       )
-  })
-  return Effect.gen(function*() {
-    const { host } = yield* TestHost.TestHost
-    const upstream = yield* OpenTuiSubscription.GlobalEvents
-    const shared = Option.getOrUndefined(
-      yield* Effect.serviceOption(TestOpenTuiEvents.TestOpenTuiEvents)
-    )
-    const recorder = Option.getOrElse(
-      yield* Effect.serviceOption(OpenTui.Host),
-      () => TestOpenTuiEvents.makeHostRecorder()
-    )
-    const own = shared === undefined ? TestOpenTuiEvents.make() : undefined
-    const terminal: Terminal = {
-      events: own ?? shared!,
-      focus: new Focus(),
-      selected: new WeakMap()
-    }
-    // `TestOpenTuiEvents.layer` makes its events the global ones. Otherwise a
-    // listener goes to `upstream` too, so the events a test fires there still arrive.
-    const source: OpenTuiSubscription.GlobalEvents = own === undefined
-      ? upstream
-      : {
-        listen: (event, listener) => {
-          const offUpstream = upstream.listen(event, listener)
-          const offOwn = own.listen(event, listener)
-          return () => {
-            offOwn()
-            offUpstream()
+      const recorder = Option.getOrElse(
+        yield* Effect.serviceOption(OpenTui.Host),
+        () => TestOpenTuiEvents.makeHostRecorder()
+      )
+      const own = shared === undefined ? TestOpenTuiEvents.make() : undefined
+      const terminal: Terminal = {
+        events: own ?? shared!,
+        focus: new Focus(),
+        selected: new WeakMap()
+      }
+      // `TestOpenTuiEvents.layer` makes its events the global ones. Otherwise a
+      // listener goes to `upstream` too, so the events a test fires there still arrive.
+      const source: OpenTuiSubscription.GlobalEvents = own === undefined
+        ? upstream
+        : {
+          listen: (event, listener) => {
+            const offUpstream = upstream.listen(event, listener)
+            const offOwn = own.listen(event, listener)
+            return () => {
+              offOwn()
+              offUpstream()
+            }
           }
         }
-      }
-    return yield* play.pipe(
-      Effect.provideService(Run, terminal),
-      Effect.provideService(Renderer.Renderer, {
-        host: terminalHost(host, terminal.focus, terminal.selected)
-      }),
-      Effect.provideService(OpenTuiSubscription.GlobalEvents, source),
-      Effect.provideService(OpenTui.Host, {
-        ...recorder,
-        focus: (node) => {
-          terminal.focus.focus(node as unknown as TestHost.TestElement)
-          recorder.focus(node)
-        },
-        blur: (node) => {
-          terminal.focus.blur(node as unknown as TestHost.TestElement)
-          recorder.blur(node)
-        }
-      })
-    )
+      return yield* run.pipe(
+        Effect.provideService(Run, terminal),
+        Effect.provideService(Renderer.Renderer, {
+          host: terminalHost(host, terminal.focus, terminal.selected)
+        }),
+        Effect.provideService(OpenTuiSubscription.GlobalEvents, source),
+        Effect.provideService(OpenTui.Host, {
+          ...recorder,
+          focus: (node) => {
+            terminal.focus.focus(node as unknown as TestHost.TestElement)
+            recorder.focus(node)
+          },
+          blur: (node) => {
+            terminal.focus.blur(node as unknown as TestHost.TestElement)
+            recorder.blur(node)
+          }
+        })
+      )
+    })
   })
-}
 
 /**
  * Mounts `component` on `TestHost` with `props`, settles, and returns an

@@ -440,7 +440,8 @@ type CheckStart<S> = S extends Case.Case<any, any> ? unknown
 export interface CustomOptions<
   Steps extends object,
   S extends Start = Start,
-  RS = never
+  RS = never,
+  RA = RS
 > {
   /** Names the steps in failures, as in `"HtmlPlay.click: ..."`. */
   readonly module: string
@@ -464,6 +465,23 @@ export interface CustomOptions<
    * around the run, such as the event source it gave the mount.
    */
   readonly steps: (driver: Driver) => Steps | Effect.Effect<Steps, never, RS>
+  /**
+   * Wraps each run, mount and steps, inside a `Case`'s layer: the host
+   * reads that layer's services and provides what its mount and steps need.
+   */
+  readonly around?:
+    | ((
+      run: Effect.Effect<
+        Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+        StepError,
+        RS
+      >
+    ) => Effect.Effect<
+      Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+      StepError,
+      RA
+    >)
+    | undefined
 }
 
 /**
@@ -480,10 +498,11 @@ export interface CustomOptions<
  * Call `custom` in the module's constructor, not inside an Effect, so that
  * check points at the test.
  *
- * To act as the host does, provide its services around the returned
- * Effect, such as a `Renderer.Renderer` whose host wraps `TestHost`'s.
- * Make that state inside the run, and have `steps` read it from the
- * services, so two runs of one Effect don't share it.
+ * To act as the host does, provide its services in `around`, such as a
+ * `Renderer.Renderer` whose host wraps `TestHost`'s. `around` runs inside
+ * a `Case`'s layer, so it sees the services the layer gives the mount.
+ * Make per-run state there, and have `steps` read it from the services, so
+ * two runs of one Effect don't share it.
  *
  * @stability experimental
  * @category constructors
@@ -492,11 +511,12 @@ export interface CustomOptions<
 export const custom: <
   Steps extends object,
   S extends Start,
-  RS = never
+  RS = never,
+  RA = RS
 >(
-  options: CustomOptions<Steps, S, RS>
+  options: CustomOptions<Steps, S, RS, RA>
 ) => Effect.Effect<
   Omit<Play<any, any, any, any>, keyof Steps> & Steps,
   StepError,
-  StartRequirements<S> | RS | TestHost.TestHost | Scope.Scope
+  StartRequirements<S> | RA | TestHost.TestHost | Scope.Scope
 > = internal.custom

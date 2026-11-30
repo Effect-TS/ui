@@ -2,7 +2,7 @@ import { Command, Component, type Query, UiSchema, type View } from "@effect/ui"
 import type { HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
 import type { Steps, TestHost } from "@effect/ui/testing"
 import { Case, Play, Scene, Story } from "@effect/ui/testing"
-import { Effect, type Layer, Schema, type Scope, Stream } from "effect"
+import { Context, Effect, type Layer, Schema, type Scope, Stream } from "effect"
 import { describe, expect, it } from "tstyche"
 import {
   Counter,
@@ -507,6 +507,18 @@ describe("Case", () => {
         Config | Base
       >
     >()
+    // What `around` provides, the run no longer needs.
+    expect(Play.custom({
+      ...pad,
+      start: cases.provided,
+      steps: () => Effect.as(config, {}),
+      around: (run) =>
+        Effect.provideService(
+          run,
+          Context.Service<Config>("Config"),
+          {} as Config
+        )
+    })).type.toBe<PadPlay<never>>()
   })
 })
 

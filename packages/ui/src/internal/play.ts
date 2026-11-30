@@ -1,6 +1,7 @@
 /** @internal */
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as Layer from "effect/Layer"
 import * as Mount from "../Mount.ts"
 import * as Locator from "../testing/Locator.ts"
 import type * as Play from "../testing/Play.ts"
@@ -329,11 +330,11 @@ class PlaySteps {
 
 /** @internal */
 export const custom = <Steps extends object>(
-  options: Play.CustomOptions<Steps, any, unknown>
+  options: Play.CustomOptions<Steps, any, any, any>
 ): Effect.Effect<any, Play.StepError, any> => {
   const site = callSite(options.caller)
-  const c = options.start as caseRun.Start
-  return Effect.gen(function*() {
+  const { layer, ...c } = options.start as caseRun.Start
+  const run = Effect.gen(function*() {
     const testHost = yield* TestHost.TestHost
     const root: TestHost.TestRoot<any, any, any, any> = yield* caseRun.mount(
       c,
@@ -360,6 +361,12 @@ export const custom = <Steps extends object>(
     yield* Effect.addFinalizer((exit) =>
       Exit.isSuccess(exit) ? cursor.finish(site) : Effect.void
     )
-    return play
+    return play as any
   })
+  const around = options.around === undefined ? run : options.around(run)
+  // The layer wraps the host's part too, so the host and the mount see one set of services.
+  return layer === undefined ? around : Effect.flatMap(
+    Layer.build(layer),
+    (context) => Effect.provide(around, context)
+  )
 }
