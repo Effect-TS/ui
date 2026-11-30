@@ -50,10 +50,11 @@
  *   About: Route.make("/about"),
  *   NotFound: Route.make("/*")
  * })
+ * const AppNavigation = Router.navigable(AppRoute)
  *
  * const Message = UiSchema.TaggedEnum({
  *   ChangedRoute: { route: AppRoute },
- *   ClickedLink: { route: AppRoute }
+ *   ClickedHome: {}
  * })
  *
  * const App = Component.define({
@@ -67,7 +68,7 @@
  *     Message.match(message, {
  *       ChangedRoute: ({ route }) => ({ route }),
  *       // The new route comes back through the subscription: the push itself sends nothing.
- *       ClickedLink: ({ route }) => $.run(Router.push(AppRoute, route).pipe(Command.asNoop))
+ *       ClickedHome: () => $.run(AppNavigation.Home.push().pipe(Command.asNoop))
  *     }),
  *   subscriptions: ({ model }) => [Router.subscription(AppRoute, model.route, (route) => Message.ChangedRoute({ route }))],
  *   view: (h, model) => h.el("p", model.route._tag)
@@ -75,7 +76,7 @@
  *
  * // The initial route comes from the Router, here at "/about".
  * const mount = TestHost.mount(App, Router.props(AppRoute)).pipe(
- *   Effect.provide(Router.memory({ routes: AppRoute, url: "/about" }))
+ *   Effect.provide(Router.memory({ routes: AppRoute, url: AppRoute.About.href() }))
  * )
  * ```
  *
@@ -782,7 +783,7 @@ export const currentRoute = <U extends Routes>(
  *
  * // Requires the Router: the initial route comes from its URL.
  * const mount = TestHost.mount(App, Router.props(AppRoute)).pipe(
- *   Effect.provide(Router.memory({ routes: AppRoute, url: "/" }))
+ *   Effect.provide(Router.memory({ routes: AppRoute, url: AppRoute.Home.href() }))
  * )
  * ```
  *

@@ -32,4 +32,7 @@ export default Layer.mergeAll(
   })
 ).pipe(Layer.provide(Domains.layerSample))
 
-export const prerender = [homeUrl, "/404"]
+export const prerender = [
+  homeUrl,
+  AppRoute.NotFound.href({ params: { "*": "404" } })
+]

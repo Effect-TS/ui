@@ -100,6 +100,9 @@ export class LogError extends Command.Service<LogError>()(
   )
 }
 
+const AppNavigation = Router.navigable(AppRoute)
+
+// The guard's route is a value, so it's replaced with `Router.replace`.
 const redirectTo = (route: AppRoute) =>
   Router.replace(AppRoute, route).pipe(Command.asNoop)
 
@@ -133,13 +136,13 @@ export const AppNoDeps = Html.component({
       $.set(AppModel.LoggedIn({ route: LoggedInRoute.Dashboard(), session }))
         .run(
           SaveSession.make({ session }),
-          redirectTo(LoggedInRoute.Dashboard())
+          AppNavigation.Dashboard.replace().pipe(Command.asNoop)
         ),
 
     SignedOut: ($) =>
       $.set(AppModel.LoggedOut({ route: LoggedOutRoute.Home() })).run(
         ClearSession.make(),
-        redirectTo(LoggedOutRoute.Home())
+        AppNavigation.Home.replace().pipe(Command.asNoop)
       ),
 
     FailedSaveSession: ($, { error }) =>

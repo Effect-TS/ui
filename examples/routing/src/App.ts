@@ -52,20 +52,24 @@ const AppDef = Html.component({
 })
 
 const navLinks = (route: AppRoute) => [
-  { label: "Home", to: AppRoute.Home(), active: route._tag === "Home" },
+  { label: "Home", href: AppRoute.Home.href(), active: route._tag === "Home" },
   {
     label: "People",
-    to: AppRoute.People(),
+    href: AppRoute.People.href(),
     active: route._tag === "People",
     inSection: route._tag === "Person"
   },
   {
     label: "Files",
-    to: AppRoute.FilesIndex(),
+    href: AppRoute.FilesIndex.href(),
     active: route._tag === "FilesIndex",
     inSection: route._tag === "Files"
   },
-  { label: "Nested", to: AppRoute.Nested(), active: route._tag === "Nested" }
+  {
+    label: "Nested",
+    href: AppRoute.Nested.href(),
+    active: route._tag === "Nested"
+  }
 ]
 
 export const App = AppDef.make({
@@ -115,10 +119,10 @@ export const App = AppDef.make({
               navigationLinks.list(
                 h.ul.class("max-w-4xl mx-auto flex gap-6 list-none")
               ).children(
-                navLinks(route).map(({ active, inSection, label, to }) =>
+                navLinks(route).map(({ active, href, inSection, label }) =>
                   navigationLinks.item(h.li.key(label)).children(
                     navigationLinks.link({
-                      element: h.a.attr("href", AppRoute.print(to))
+                      element: h.a.attr("href", href)
                         .class(
                           "hover:bg-blue-600 font-medium px-3 py-1 rounded transition data-active:bg-blue-700/50",
                           inSection && "bg-blue-700/50"

@@ -89,7 +89,7 @@
  *   yield* TestHost.settle
  *   root.model()?._tag // => "Person"
  * }).pipe(
- *   Effect.provide(Router.memory({ routes: AppRoute, url: "/people/1" })),
+ *   Effect.provide(Router.memory({ routes: AppRoute, url: AppRoute.Person.href({ params: { id: 1 } }) })),
  *   Effect.scoped,
  *   Effect.provide(TestHost.layer())
  * ))
