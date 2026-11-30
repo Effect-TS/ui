@@ -363,6 +363,21 @@ it.layer(TestHost.layer(), { buildPerTest: true })("Play", (it) => {
       yield* pad.expectIgnored()
     }))
 
+  it.effect("custom calls around once per run", () =>
+    Effect.gen(function*() {
+      const State = Context.Service<{}>("State")
+      const make = Play.custom({
+        module: "Pad",
+        caller: Play.custom,
+        start: { component: Page, props: {} },
+        steps: () => Effect.map(Effect.service(State), (state) => ({ state })),
+        around: (run) => Effect.provideService(run, State, {})
+      })
+      const first = yield* Effect.scoped(make)
+      const second = yield* Effect.scoped(make)
+      assert.notStrictEqual(first.state, second.state)
+    }))
+
   it.effect("custom keeps its own step and end check when a host names a step step or finish", () =>
     Effect.gen(function*() {
       const pad = yield* Play.custom({

@@ -440,8 +440,7 @@ type CheckStart<S> = S extends Case.Case<any, any> ? unknown
 export interface CustomOptions<
   Steps extends object,
   S extends Start = Start,
-  RS = never,
-  RA = RS
+  RS = never
 > {
   /** Names the steps in failures, as in `"HtmlPlay.click: ..."`. */
   readonly module: string
@@ -465,23 +464,38 @@ export interface CustomOptions<
    * around the run, such as the event source it gave the mount.
    */
   readonly steps: (driver: Driver) => Steps | Effect.Effect<Steps, never, RS>
+}
+
+/**
+ * The options of {@link custom} with a wrapper around each run, which
+ * provides what the steps need: the Play needs `RA` in place of `RS`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface AroundOptions<
+  Steps extends object,
+  S extends Start = Start,
+  RS = never,
+  RA = never
+> extends CustomOptions<Steps, S, RS> {
   /**
    * Wraps each run, mount and steps, inside a `Case`'s layer: the host
    * reads that layer's services and provides what its mount and steps need.
+   * It's called once per run.
    */
-  readonly around?:
-    | ((
-      run: Effect.Effect<
-        Omit<Play<any, any, any, any>, keyof Steps> & Steps,
-        StepError,
-        RS
-      >
-    ) => Effect.Effect<
+  readonly around: (
+    run: Effect.Effect<
       Omit<Play<any, any, any, any>, keyof Steps> & Steps,
       StepError,
-      RA
-    >)
-    | undefined
+      RS
+    >
+  ) => Effect.Effect<
+    Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+    StepError,
+    RA
+  >
 }
 
 /**
@@ -508,15 +522,19 @@ export interface CustomOptions<
  * @category constructors
  * @since 0.1.0
  */
-export const custom: <
-  Steps extends object,
-  S extends Start,
-  RS = never,
-  RA = RS
->(
-  options: CustomOptions<Steps, S, RS, RA>
-) => Effect.Effect<
-  Omit<Play<any, any, any, any>, keyof Steps> & Steps,
-  StepError,
-  StartRequirements<S> | RA | TestHost.TestHost | Scope.Scope
-> = internal.custom
+export const custom: {
+  <Steps extends object, S extends Start, RS = never, RA = never>(
+    options: AroundOptions<Steps, S, RS, RA>
+  ): Effect.Effect<
+    Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+    StepError,
+    StartRequirements<S> | RA | TestHost.TestHost | Scope.Scope
+  >
+  <Steps extends object, S extends Start, RS = never>(
+    options: CustomOptions<Steps, S, RS>
+  ): Effect.Effect<
+    Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+    StepError,
+    StartRequirements<S> | RS | TestHost.TestHost | Scope.Scope
+  >
+} = internal.custom

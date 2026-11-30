@@ -330,7 +330,9 @@ class PlaySteps {
 
 /** @internal */
 export const custom = <Steps extends object>(
-  options: Play.CustomOptions<Steps, any, any, any>
+  options: Play.CustomOptions<Steps, any, any> & {
+    readonly around?: Play.AroundOptions<Steps, any, any, any>["around"]
+  }
 ): Effect.Effect<any, Play.StepError, any> => {
   const site = callSite(options.caller)
   const { layer, ...c } = options.start as caseRun.Start
@@ -363,7 +365,9 @@ export const custom = <Steps extends object>(
     )
     return play as any
   })
-  const around = options.around === undefined ? run : options.around(run)
+  const wrap = options.around
+  // Suspended, so each run gets what the wrapper makes.
+  const around = wrap === undefined ? run : Effect.suspend(() => wrap(run))
   // The layer wraps the host's part too, so the host and the mount see one set of services.
   return layer === undefined ? around : Effect.flatMap(
     Layer.build(layer),

@@ -519,6 +519,15 @@ describe("Case", () => {
           {} as Config
         )
     })).type.toBe<PadPlay<never>>()
+    // Only a wrapper can drop what the steps need.
+    const needsConfig: Play.CustomOptions<{}, typeof cases.provided, Config> = {
+      ...pad,
+      start: cases.provided,
+      steps: () => Effect.as(config, {})
+    }
+    expect(Play.custom(needsConfig)).type.toBe<PadPlay<Config>>()
+    expect<Play.AroundOptions<{}, typeof cases.provided, Config, never>>()
+      .type.not.toBeAssignableFrom(needsConfig)
   })
 })
 
