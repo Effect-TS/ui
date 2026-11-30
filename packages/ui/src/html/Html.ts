@@ -2355,14 +2355,7 @@ export interface CustomElementBuilder<
    *
    * @since 0.1.0
    */
-  props(
-    properties: {
-      readonly [K in keyof Properties<P, Node> & string]?: Properties<
-        P,
-        Node
-      >[K]
-    }
-  ): this
+  props(properties: Partial<Properties<P, Node>>): this
   disabled(
     this: Undeclared<P, "disabled">,
     disabled: boolean

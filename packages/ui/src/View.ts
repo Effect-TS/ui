@@ -1375,6 +1375,21 @@ const put = <A>(record: Record<string, A>, name: string, value: A): void => {
 
 type Mutable<A> = { -readonly [K in keyof A]: A[K] }
 
+/** Calls `set` once per own entry, for a subclass that overrides it. */
+const eachOwn = <B extends ElementBuilder<any, any, any, any>>(
+  builder: B,
+  record: Readonly<Record<string, any>>,
+  set: "attr" | "prop"
+): B => {
+  let out: B | undefined
+  for (const name in record) {
+    if (Object.hasOwn(record, name)) {
+      out = (out ?? builder)[set](name, record[name])
+    }
+  }
+  return out ?? copyBuilder(builder)
+}
+
 const blankFields = {
   elementKey: undefined,
   elementAttrs: noFields,
@@ -1662,13 +1677,7 @@ export class ElementBuilder<
    */
   attrs(attributes: Readonly<Record<string, string | undefined>>): this {
     if (this.attr !== ElementBuilder.prototype.attr) {
-      let out: this | undefined
-      for (const name in attributes) {
-        if (Object.hasOwn(attributes, name)) {
-          out = (out ?? this).attr(name, attributes[name])
-        }
-      }
-      return out ?? copyBuilder(this)
+      return eachOwn(this, attributes, "attr")
     }
     const out = copyBuilder(this) as Mutable<this>
     const current = this.elementAttrs
@@ -1717,13 +1726,7 @@ export class ElementBuilder<
    */
   props(properties: Readonly<Record<string, unknown>>): this {
     if (this.prop !== ElementBuilder.prototype.prop) {
-      let out: this | undefined
-      for (const name in properties) {
-        if (Object.hasOwn(properties, name)) {
-          out = (out ?? this).prop(name, properties[name])
-        }
-      }
-      return out ?? copyBuilder(this)
+      return eachOwn(this, properties, "prop")
     }
     const out = copyBuilder(this) as Mutable<this>
     let next: Record<string, unknown> | undefined
