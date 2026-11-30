@@ -874,7 +874,7 @@ describe("a query that follows another entry", { concurrent: false }, () => {
           Stream.map((result) => result.value.filter((n) => n % 2 === 0))
         )
       ).pipe(
-        Layer.provideMerge(Items.toLayer(() => Stream.fromQueue(items)))
+        Layer.provide(Items.toLayer(() => Stream.fromQueue(items)))
       )
       yield* run(
         layer,

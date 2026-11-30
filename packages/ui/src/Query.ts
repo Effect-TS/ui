@@ -213,7 +213,9 @@ export interface Service<
   Context.ServiceClass<
     Self,
     Name,
-    (args: Args["Type"]) => Effect.Effect<Success["Type"], Error["Type"]>
+    (
+      args: Args["Type"]
+    ) => Effect.Effect<Success["Type"], Error["Type"], Cache>
   >,
   Query<Args["Type"], Success["Type"], Error["Type"]>
 {
@@ -391,7 +393,9 @@ export declare namespace Service {
  * Layer build. Retries go inside the fetcher (`Effect.retry`); the cache never
  * retries. The fetcher may require services: the Layer captures them when it's
  * built, except `Query.Cache`, which each fetch gets from the cache running
- * it. So a fetcher can `get` another query's server value.
+ * it. So a fetcher can `get` another query's server value. A service the
+ * fetch's own context also holds, such as one the app provides to a mount, is
+ * the fetch's.
  *
  * **Gotchas**
  *
@@ -547,7 +551,7 @@ const queryClass = (def: QueryDef) => {
           const scope = yield* Effect.scope
           const captured = yield* Effect.context<never>()
           const fetcher = Effect.isEffect(build) ? yield* build : build
-          // The fetch's own context wins, so the cache and span are the fetch's.
+          // The fetch's context wins: the cache, span and host's runtime are the fetch's.
           const provide = (context: Context.Context<never>) =>
             Context.merge(captured, context)
           const built = makeBuild((args, cursor) => {
@@ -848,7 +852,7 @@ export interface InfiniteService<
     (
       args: Args["Type"],
       cursor: Option.Option<Cursor["Type"]>
-    ) => Effect.Effect<Page["Type"], Error["Type"]>
+    ) => Effect.Effect<Page["Type"], Error["Type"], Cache>
   >,
   InfiniteQuery<Args["Type"], Page["Type"], Item, Error["Type"]>
 {
@@ -1215,7 +1219,9 @@ export interface StreamService<
   Context.ServiceClass<
     Self,
     Name,
-    (args: Args["Type"]) => Stream.Stream<Success["Type"], Error["Type"]>
+    (
+      args: Args["Type"]
+    ) => Stream.Stream<Success["Type"], Error["Type"], Cache>
   >,
   Query<Args["Type"], Success["Type"], Error["Type"]>
 {
