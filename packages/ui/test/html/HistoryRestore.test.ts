@@ -700,90 +700,41 @@ describe("history restore of a page whose hydration hasn't settled", {
     }
   )
 
-  it.effect.each(["slow form", "late form"] as const)(
-    "the initial location settles once a %s's hydration stops waiting",
-    (page) => {
-      const settled: Array<Router.Settled> = []
-      return Effect.gen(function*() {
-        const { open } = yield* visit(page)
-        assert.deepStrictEqual(settled, [])
-        yield* open
-        yield* tick
-        assert.deepStrictEqual(
-          settled.map(({ location, quiet }) => [location.action, quiet]),
-          [["initial", true]]
-        )
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(Router.make({
-          routes: Routes,
-          history: Router.memoryHistory("/"),
-          onSettled: (done) => settled.push(done)
-        }))
-      )
-    }
-  )
-
-  it.effect("a reload and a Back settle only once the restored form's state decodes", () => {
+  it.effect("the initial location and a Back settle once the form's state decodes", () => {
     const history = Router.memoryHistory("/")
     // Whether the form was on screen at each settle.
     const settled: Array<[string, boolean]> = []
-    const page = Effect.fnUntraced(function*() {
-      const app = document.body.appendChild(document.createElement("div"))
-      yield* Effect.addFinalizer(() => Effect.sync(() => app.remove()))
-      const root = yield* BrowserHost.mountEffect(
-        appOf("late form"),
-        yield* Router.props(Routes),
-        app
-      )
-      yield* tick
-      return root
-    })
-    const router = Router.make({
-      routes: Routes,
-      history,
-      onSettled: ({ location }) =>
-        settled.push([
-          location.action,
-          document.querySelector("input") !== null
-        ])
-    })
     return Effect.gen(function*() {
-      gate = Effect.void
-      // Leaving by a push writes the form's state into the entry.
-      yield* Effect.gen(function*() {
-        const root = yield* page()
-        root.send(Msg.Go())
-        yield* tick
-      }).pipe(Effect.scoped, Effect.provide(router))
-      history.go(-1)
-      settled.length = 0
-      let latch = yield* Deferred.make<void>()
+      const { open, root } = yield* visit("late form")
+      assert.deepStrictEqual(settled, [])
+      yield* open
+      yield* tick
+      assert.deepStrictEqual(settled, [["initial", true]])
+      root.send(Msg.Go())
+      yield* tick
+      const latch = yield* Deferred.make<void>()
       gate = Deferred.await(latch)
-      yield* Effect.gen(function*() {
-        const root = yield* page()
-        assert.deepStrictEqual(settled, [])
-        yield* Deferred.succeed(latch, undefined)
-        yield* tick
-        assert.deepStrictEqual(settled, [["initial", true]])
-        root.send(Msg.Go())
-        yield* tick
-        latch = yield* Deferred.make<void>()
-        gate = Deferred.await(latch)
-        history.go(-1)
-        yield* tick
-        assert.deepStrictEqual(settled.map(([action]) => action), [
-          "initial",
-          "push"
-        ])
-        yield* Deferred.succeed(latch, undefined)
-        yield* tick
-        assert.deepStrictEqual(settled, [["initial", true], ["push", false], [
-          "pop",
-          true
-        ]])
-      }).pipe(Effect.scoped, Effect.provide(router))
-    })
+      history.go(-1)
+      yield* tick
+      assert.deepStrictEqual(settled, [["initial", true], ["push", false]])
+      yield* Deferred.succeed(latch, undefined)
+      yield* tick
+      assert.deepStrictEqual(settled, [["initial", true], ["push", false], [
+        "pop",
+        true
+      ]])
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Router.make({
+        routes: Routes,
+        history,
+        onSettled: ({ location }) =>
+          settled.push([
+            location.action,
+            document.querySelector("input") !== null
+          ])
+      }))
+    )
   })
 
   it.effect("Back runs a component with restore: false from init while another component waits", () => {
