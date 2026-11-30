@@ -618,40 +618,64 @@ map that replaces only the changed row, so `h.lazy` skips unchanged rows. A
 run that only patches an open stream doesn't reopen it, and the stream's next
 element confirms the patch, even an element for another row. To keep a write
 on screen until its own echo arrives, the command records what it wrote, and
-the stream shows each record newer than its row:
+the stream shows each record newer than its row. Keep the records in a
+service, so each client has its own, and by team, so a stream reads only its
+own team's records:
 
 ```ts
-// What this client wrote, by id, until the stream holds that version.
-const written = new Map<string, Issue>()
-
-const overlay = (rows: ReadonlyMap<string, Issue>) => {
-  if (written.size === 0) return rows
-  const next = new Map(rows)
-  for (const [id, row] of written) {
-    const current = rows.get(id)
-    if (current === undefined || current.version >= row.version) {
-      written.delete(id)
-    } else next.set(id, row)
-  }
-  return next
+// What this client wrote, by team and id, until that team's stream holds the version.
+class Written extends Context.Service<Written, {
+  readonly record: (teamId: string, row: Issue) => void
+  readonly overlay: (
+    teamId: string,
+    rows: ReadonlyMap<string, Issue>
+  ) => ReadonlyMap<string, Issue>
+}>()("issues/Written") {
+  static readonly layer = Layer.sync(this, () => {
+    const teams = new Map<string, Map<string, Issue>>()
+    return {
+      record: (teamId, row) => {
+        let mine = teams.get(teamId)
+        if (mine === undefined) teams.set(teamId, mine = new Map())
+        // Responses can arrive out of order: keep the newest.
+        if ((mine.get(row.id)?.version ?? -1) < row.version) {
+          mine.set(row.id, row)
+        }
+      },
+      overlay: (teamId, rows) => {
+        const mine = teams.get(teamId)
+        if (mine === undefined || mine.size === 0) return rows
+        const next = new Map(rows)
+        for (const [id, row] of mine) {
+          const current = rows.get(id)
+          if (current === undefined || current.version >= row.version) {
+            mine.delete(id)
+          } else next.set(id, row)
+        }
+        return next
+      }
+    }
+  })
 }
 
 class Issues extends Query.StreamService<Issues>()("issues/Issues", {
   args: { teamId: Schema.String },
   success: Schema.ReadonlyMap(Schema.String, Issue)
 }) {
-  static readonly layer = this.toLayer(({ teamId }) =>
-    // `changes` streams Snapshot | Upsert | Delete, and `applyChange` folds one into the map.
-    changes(teamId).pipe(
-      Stream.mapAccum(
-        () => new Map() as ReadonlyMap<string, Issue>,
-        (rows, change) => {
-          const next = applyChange(rows, change)
-          return [next, [overlay(next)]] as const
-        }
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const written = yield* Written
+    return ({ teamId }) =>
+      // `changes` streams Snapshot | Upsert | Delete, and `applyChange` folds one into the map.
+      changes(teamId).pipe(
+        Stream.mapAccum(
+          () => new Map() as ReadonlyMap<string, Issue>,
+          (rows, change) => {
+            const next = applyChange(rows, change)
+            return [next, [written.overlay(teamId, next)]] as const
+          }
+        )
       )
-    )
-  )
+  }))
 }
 
 class RenameIssue extends Command.Service<RenameIssue>()("issues/RenameIssue", {
@@ -664,11 +688,13 @@ class RenameIssue extends Command.Service<RenameIssue>()("issues/RenameIssue", {
     })
   ]
 }) {
-  static readonly layer = this.toLayer(({ id, title }) =>
-    rename(id, title).pipe(
-      Effect.tap((row) => Effect.sync(() => written.set(row.id, row)))
-    )
-  )
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const written = yield* Written
+    return ({ teamId, id, title }) =>
+      rename(id, title).pipe(
+        Effect.tap((row) => Effect.sync(() => written.record(teamId, row)))
+      )
+  }))
 }
 ```
 

@@ -6410,6 +6410,8 @@ const buildCache = (
       const deferredParent = entry.deferredParent
       entry.deferred = undefined
       entry.deferredParent = undefined
+      // An invalidation held back by the patch closes an open stream now, watched or not.
+      if (deferred !== undefined && entry.live !== undefined) dropFetch(entry)
       if (entry.fetch === undefined && entry.watchers.size > 0) {
         if (isStale(entry) || (intervalElapsed(entry) && !paused())) {
           const build = survivingBuild(entry)

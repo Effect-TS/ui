@@ -362,7 +362,7 @@ describe("Stream queries", () => {
     }).pipe(provide)
   })
 
-  it.effect("reactivityKeys restarts a watched stream and closes an unwatched one", () => {
+  it.effect("reactivityKeys restarts a watched stream and closes an unwatched one, also once a patch stops holding it", () => {
     const { GetNote, provide, streams } = makeNotes({
       reactivityKeys: ({ id }) => [`notes:${id}`]
     })
@@ -384,8 +384,16 @@ describe("Stream queries", () => {
       yield* flush
       assert.deepStrictEqual(watched.seen, ["v1", "v1 waiting", "v2"])
 
-      // Unwatched entry: closes and stays closed until asked for again.
+      // Unwatched entry: closes and stays closed until asked for again, after a live patch it waited for.
+      const run = Query.internals(yield* Query.Cache).beginRun({
+        command: "Edit",
+        invalidates: [],
+        optimistic: [GetNote.patch({ id: "2" }, (note) => note)]
+      })
       yield* Reactivity.invalidate(["notes:2"])
+      yield* flush
+      assert.isFalse(streams[1].closed)
+      yield* run.run(Effect.void)
       yield* flush
       assert.isTrue(streams[1].closed)
       assert.strictEqual(streams.length, 3)
