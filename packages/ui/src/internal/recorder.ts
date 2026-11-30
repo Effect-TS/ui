@@ -147,8 +147,16 @@ export const make = (
         seqs.set(inst, next)
         break
       }
-      // A mounting instance's first render isn't a `Render`, so it would keep the cause.
-      case "QueryChanged":
+      // A query change names the render only when nothing else has, so an update
+      // that shares the render keeps it. A mounting instance's first render isn't
+      // a `Render`, so it would keep the cause.
+      case "QueryChanged": {
+        if (
+          origin !== undefined && inst.rendered !== undefined &&
+          !causes.has(inst)
+        ) causes.set(inst, origin)
+        break
+      }
       case "PropsChanged": {
         if (origin !== undefined && inst.rendered !== undefined) {
           causes.set(inst, origin)

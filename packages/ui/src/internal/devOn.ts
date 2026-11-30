@@ -158,28 +158,48 @@ export const checkDeclarer = (inst: Instance, view: View.Outlet): void => {
   }
 }
 
-// The instances whose updates are issuing Commands, innermost last.
-const issuers: Array<Instance> = []
-const dirtiedBy = new WeakMap<Instance, ReadonlyArray<Instance>>()
+// An update that issues Commands, one object per send.
+interface Dispatch {
+  readonly inst: Instance
+}
+
+// The updates issuing Commands, innermost last.
+const issuers: Array<Dispatch> = []
+const dispatchOf = new WeakMap<object, Dispatch>()
+const dirtiedBy = new WeakMap<Instance, ReadonlyArray<Dispatch>>()
 // The renders in progress that consume what made them dirty, innermost last.
 const drawing: Array<
-  { readonly inst: Instance; readonly by: ReadonlyArray<Instance> }
+  { readonly inst: Instance; readonly by: ReadonlyArray<Dispatch> }
 > = []
+const doomed = new WeakMap<object, Instance>()
 
 export const issuing = (inst: Instance): void => {
-  issuers.push(inst)
+  issuers.push({ inst })
 }
 
 export const issued = (): void => {
   issuers.pop()
 }
 
-/** Called before `inst` is marked dirty: an update owns its next render only if it made every mark. */
+/** Notes the update issuing `run`. */
+export const issuedRun = (run: object): void => {
+  const dispatch = issuers.at(-1)
+  if (dispatch !== undefined) dispatchOf.set(run, dispatch)
+}
+
+/** Called before `inst` is marked dirty: an instance's updates own its next render only if it made every mark. */
 export const dirtied = (inst: Instance): void => {
-  const by = inst.dirty
-    ? dirtiedBy.get(inst)?.filter((at) => issuers.includes(at))
-    : issuers.slice()
-  if (by !== undefined && by.length > 0) dirtiedBy.set(inst, by)
+  const before = inst.dirty ? dirtiedBy.get(inst) : undefined
+  const by = !inst.dirty
+    ? issuers.slice()
+    : before === undefined
+    ? []
+    : before.filter((d) => issuers.some((at) => at.inst === d.inst)).concat(
+      issuers.filter((at) =>
+        !before.includes(at) && before.some((d) => d.inst === at.inst)
+      )
+    )
+  if (by.length > 0) dirtiedBy.set(inst, by)
   else dirtiedBy.delete(inst)
 }
 
@@ -195,11 +215,20 @@ export const drawEnd = (inst: Instance): void => {
   if (drawing.at(-1)?.inst === inst) drawing.pop()
 }
 
-/** The render that closes `inst`, when an update of `inst` that issued Commands made it dirty. */
-export const closedBy = (inst: Instance): Instance | undefined => {
-  for (let index = drawing.length - 1; index >= 0; index--) {
-    const at = drawing[index]!
-    if (at.by.includes(inst)) return at.inst
+/** Called as the instance owning `runs` closes: notes each run whose own update made the closing render. */
+export const doom = (runs: ReadonlyArray<object>): void => {
+  for (const run of runs) {
+    const dispatch = dispatchOf.get(run)
+    if (dispatch === undefined) continue
+    for (let index = drawing.length - 1; index >= 0; index--) {
+      const at = drawing[index]!
+      if (at.by.includes(dispatch)) {
+        doomed.set(run, at.inst)
+        break
+      }
+    }
   }
-  return undefined
 }
+
+/** The instance whose render, made by `run`'s own update, closed its owner. */
+export const doomedBy = (run: object): Instance | undefined => doomed.get(run)

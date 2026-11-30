@@ -1,4 +1,4 @@
-import { closedBy, dev } from "#dev"
+import { dev, doom, doomedBy, issuedRun } from "#dev"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -59,25 +59,20 @@ type CleanupFailed = (
   cause: Cause.Cause<unknown>
 ) => unknown
 
-// Its own update made the render that removes it, which ends its unfinished runs.
-const warnClosed = (
-  inst: Kernel.Instance,
-  runs: ReadonlyArray<Run>
-): void => {
-  const by = closedBy(inst)
+// Its own update made the render that removed its instance, which interrupts it.
+const warnDoomed = (inst: Kernel.Instance, run: Run): void => {
+  const by = doomedBy(run)
   if (by === undefined) return
   const path = inst.path
-  for (const run of runs) {
-    const from = run.message === undefined ? "" : ` (from ${run.message})`
-    const ended = run.span === undefined ? "never started" : "was interrupted"
-    fork(
-      inst.tree,
-      inst.env.ctx ?? (Context.empty() as Context.Context<any>),
-      Effect.logWarning(
-        `${path}: Command ${run.command.name}${from} ${ended}. ${path}'s update re-rendered ${by.path}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${by.path}.`
-      )
+  const from = run.message === undefined ? "" : ` (from ${run.message})`
+  const ended = run.span === undefined ? "never started" : "was interrupted"
+  fork(
+    inst.tree,
+    inst.env.ctx ?? (Context.empty() as Context.Context<any>),
+    Effect.logWarning(
+      `${path}: Command ${run.command.name}${from} ${ended}. ${path}'s update re-rendered ${by.path}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${by.path}.`
     )
-  }
+  )
 }
 
 class Runs implements Kernel.Runs {
@@ -93,7 +88,7 @@ class Runs implements Kernel.Runs {
   }
   close(): void {
     const inst = this.inst
-    if (dev) warnClosed(inst, this.list)
+    if (dev) doom(this.list)
     queryCore.loaded?.run.closing(inst)
     this.left = follow(inst.tree)
     const waits = heldBy(inst)
@@ -625,6 +620,7 @@ export const issue = (
     cancelWait: undefined
   }
   runs.list.push(run)
+  if (dev) issuedRun(run)
   if (
     handle === undefined && command.service !== undefined &&
     command.writes !== undefined
@@ -659,6 +655,7 @@ const interrupted = (
   run: Run,
   reason: MessageLog.InterruptReason
 ): void => {
+  if (dev && reason === "unmount") warnDoomed(inst, run)
   inst.tree.log?.(inst, {
     _tag: "CommandInterrupted",
     name: run.command.name,

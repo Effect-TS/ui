@@ -1610,9 +1610,15 @@ describe("Runtime", () => {
         optimistic: ({ id, title }) => [GetTodos.patch({}, renamed(id, title))]
       }
     ) {}
+    class SaveTodo extends Command.Service<SaveTodo>()("todos/SaveTodo", {
+      args: { id: Schema.String },
+      mode: "queue"
+    }) {}
     const todos = (
       app: Component.Component<string, {}, any, any, any, any, any, any, never>,
-      act: (root: TestHost.TestRoot<any, any, any>) => Effect.Effect<void>
+      act: (
+        root: TestHost.TestRoot<any, any, any>
+      ) => Effect.Effect<void, unknown, TestHost.TestHost>
     ) => {
       const warnings: Array<string> = []
       const logger = Logger.make<unknown, void>((options) => {
@@ -1638,7 +1644,8 @@ describe("Runtime", () => {
         Effect.provide(
           Layer.mergeAll(
             DeleteTodo.toLayer(({ id }) => write(without(id))),
-            RenameTodo.toLayer(({ id, title }) => write(renamed(id, title)))
+            RenameTodo.toLayer(({ id, title }) => write(renamed(id, title))),
+            SaveTodo.toLayer(() => Effect.sleep("1 minute"))
           ).pipe(
             Layer.provideMerge(
               GetTodos.toLayer(() => Effect.sync(() => server))
@@ -1699,10 +1706,16 @@ describe("Runtime", () => {
         // The patch removes the row that owns the run, so it ends before it starts.
         const row = yield* todos(list("row"), clickAll("a"))
         assert.deepStrictEqual(row.ids, ["a", "b"])
-        assert.strictEqual(row.warnings.length, 1)
-        assert.include(row.warnings[0], "todos/DeleteTodo")
-        assert.include(row.warnings[0], "/List/Row[a]")
         const log = row.root.log()
+        // Where the render falls among the scheduler's tasks decides whether the delete starts first.
+        const started = log.some((entry) => entry._tag === "CommandStarted")
+        assert.strictEqual(row.warnings.length, 1)
+        assert.include(
+          row.warnings[0],
+          `/List/Row[a]: Command todos/DeleteTodo ${
+            started ? "was interrupted" : "never started"
+          }`
+        )
         const issued = log.find((entry) =>
           entry._tag === "Update" && entry.path === "/List/Row[a]"
         )!
@@ -1834,6 +1847,142 @@ describe("Runtime", () => {
         ) {
           const { warnings } = yield* todos(List, clickAll(...clicks))
           assert.deepStrictEqual(warnings, [], clicks.join())
+        }
+      }))
+
+    it.effect("a row's self-removing delete warns about the delete alone, not the row's earlier saves", () =>
+      Effect.gen(function*() {
+        const RowMessage = UiSchema.TaggedEnum({ Save: {}, Delete: {} })
+        const Row = Component.define({
+          name: "Row",
+          props: Todo,
+          model: Schema.Null,
+          message: RowMessage
+        }).make({
+          init: () => null,
+          update: ($, message) =>
+            RowMessage.match(message, {
+              Save: () => $.run(SaveTodo.make({ id: $.props.id })),
+              Delete: () => $.run(DeleteTodo.make({ id: $.props.id }))
+            }),
+          view: (h) =>
+            h.el("li", [
+              h.el("button").on("click", RowMessage.Save()).children(
+                "save " + h.props.id
+              ),
+              h.el("button").on("click", RowMessage.Delete()).children(
+                "delete " + h.props.id
+              )
+            ])
+        })
+        const List = Component.define({
+          name: "List",
+          model: Schema.Null,
+          message: Schema.Null,
+          queries: { todos: { query: GetTodos, args: () => ({}) } }
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) =>
+            h.el(
+              "ul",
+              AsyncResult.getOrElse(h.queries.todos, () => []).map((todo) =>
+                Row(h, { key: todo.id, props: todo })
+              )
+            )
+        })
+        const { root, warnings } = yield* todos(
+          List,
+          (root) =>
+            Effect.gen(function*() {
+              click(root, "save a")
+              yield* TestHost.settle
+              click(root, "save a")
+              click(root, "delete a")
+            })
+        )
+        // The started save and the queued one end with the row, but only the delete removed it.
+        assert.strictEqual(
+          warnings.length,
+          1,
+          TestHost.formatTimeline(root.log())
+        )
+        assert.include(warnings[0], "Command todos/DeleteTodo (from Delete)")
+      }))
+
+    it.effect("a sibling's rename that shares a render with a close leaves the row's teardown on the close", () =>
+      Effect.gen(function*() {
+        const Row = Component.define({
+          name: "Row",
+          props: Todo,
+          model: Schema.Null,
+          message: Schema.Null
+        }).make({
+          init: () => null,
+          update: ($) => $.run(SaveTodo.make({ id: $.props.id })),
+          view: (h) => h.el("button").on("click", null).children("save")
+        })
+        const Toolbar = Component.define({
+          name: "Toolbar",
+          model: Schema.Null,
+          message: Schema.Null
+        }).make({
+          init: () => null,
+          update: ($) => $.run(RenameTodo.make({ id: "b", title: "z" })),
+          view: (h) => h.el("button").on("click", null).children("rename")
+        })
+        const List = Component.define({
+          name: "List",
+          model: Schema.Boolean,
+          message: Schema.Literal("Close"),
+          queries: { todos: { query: GetTodos, args: () => ({}) } }
+        }).make({
+          init: () => true,
+          update: () => false,
+          view: (h, open) =>
+            h.el("div", [
+              h.el("button").on("click", "Close").children("close"),
+              h.text(
+                AsyncResult.getOrElse(h.queries.todos, () => []).map((t) =>
+                  t.title
+                ).join()
+              ),
+              open ? Row(h, { props: { id: "a", title: "x" } }) : null
+            ])
+        })
+        const App = Component.define({
+          name: "App",
+          model: Schema.Null,
+          message: Schema.Null
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) =>
+            h.el("main", [Toolbar(h, { props: {} }), List(h, { props: {} })])
+        })
+        for (const order of [["close", "rename"], ["rename", "close"]]) {
+          const { root, warnings } = yield* todos(
+            App,
+            (root) =>
+              Effect.gen(function*() {
+                click(root, "save")
+                yield* TestHost.settle
+                yield* clickAll(...order)(root)
+              })
+          )
+          assert.deepStrictEqual(warnings, [])
+          const log = root.log()
+          const close = log.find((entry) =>
+            entry._tag === "Update" && entry.path === "/App/List[]"
+          )!
+          const teardown = log.filter((entry) =>
+            entry._tag === "Unmounted" || entry._tag === "CommandInterrupted"
+          )
+          assert.deepStrictEqual(
+            teardown.map((entry) => [entry._tag, entry.causedBy]),
+            [["Unmounted", close.seq], ["CommandInterrupted", close.seq]],
+            order.join()
+          )
         }
       }))
 

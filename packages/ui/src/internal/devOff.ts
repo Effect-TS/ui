@@ -28,4 +28,8 @@ export const drawStart: typeof On.drawStart = () => {}
 
 export const drawEnd: typeof On.drawEnd = () => {}
 
-export const closedBy: typeof On.closedBy = () => undefined
+export const issuedRun: typeof On.issuedRun = () => {}
+
+export const doom: typeof On.doom = () => {}
+
+export const doomedBy: typeof On.doomedBy = () => undefined
