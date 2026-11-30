@@ -104,7 +104,9 @@
  * takes back focus that a script moves into an iframe behind it, from the
  * page or from an iframe in the popup. That focus goes to the element of the
  * dialog's own document that had it last, or else to the popup. A field
- * inside an iframe in the popup doesn't get it back.
+ * inside an iframe in the popup doesn't get it back. From a popup iframe of
+ * another origin, the modal takes focus back on the next animation frame, so
+ * a key pressed before then reaches the iframe behind.
  *
  * **Modes**
  *
@@ -270,6 +272,7 @@ import {
 } from "./internal/attributes.ts"
 import { blockers } from "./internal/blocker.ts"
 import {
+  activeOf,
   byAttribute,
   focusable,
   focusedOf,
@@ -890,19 +893,34 @@ const TrackDialog = Mount.makeStream(
         return true
       }
       // Focus moving into an iframe's document sends this one only `blur`,
-      // and from there into another iframe's nothing, so a modal checks each
-      // animation frame while focus is in one.
-      let following = false
+      // and from there into another iframe's nothing. So while focus is in an
+      // iframe, a modal hears `blur` in each document it can reach, which
+      // comes before the next key, and checks each animation frame for the
+      // documents it can't.
+      let polling = false
       const follow = () => {
         reclaim(focusedNow())
-        following = !signal.aborted && current.open &&
-          current.modal === true && focusedNow()?.localName === "iframe"
-        if (following) frame(follow)
-      }
-      const onBlur = () =>
-        queueMicrotask(() => {
-          if (!following) follow()
+        let focused = activeOf(document)
+        if (
+          polling || signal.aborted || !current.open ||
+          current.modal !== true || focused?.localName !== "iframe"
+        ) return
+        polling = true
+        frame(() => {
+          polling = false
+          follow()
         })
+        try {
+          while (focused?.localName === "iframe") {
+            const view = (focused as HTMLIFrameElement).contentWindow!
+            view.addEventListener("blur", onBlur, { signal })
+            focused = activeOf(view.document)
+          }
+        } catch {
+          // Another origin's document.
+        }
+      }
+      const onBlur = () => queueMicrotask(follow)
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
         if (reclaim(target)) return
