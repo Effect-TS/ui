@@ -32,15 +32,14 @@
  *
  * **Pending state**
  *
- * To block a button while its action runs, pass `disabled: model.saving`
- * with `focusableWhenDisabled: true`, as in the example below, and style it
- * with `[data-disabled]`. The button only cancels its own clicks:
- * `form.requestSubmit()` or another submit button still submits the form, so
- * `update` should ignore a submit while saving.
+ * While saving, use `disabled: model.saving` with `focusableWhenDisabled: true`
+ * to keep the button focusable, and style it with `[data-disabled]`.
+ * In `update`, ignore submissions while saving: `form.requestSubmit()` and
+ * other submit buttons bypass this button's click cancellation.
  *
- * Screen readers don't reliably announce a label change or `aria-busy` on a
- * focused button. To announce progress, update a `role="status"` element
- * rendered before saving began.
+ * Screen readers don't reliably announce label changes or `aria-busy` on a
+ * focused button. Announce progress by updating a `role="status"` element
+ * rendered before saving starts.
  *
  * **Forms and click handlers**
  *
