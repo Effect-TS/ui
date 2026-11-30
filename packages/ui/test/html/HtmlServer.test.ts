@@ -459,27 +459,35 @@ describe("HtmlServer", { concurrent: false }, () => {
     }))
 
   describe("reports across hydration", () => {
-    const Plain = UiSchema.TaggedEnum({ ChangedOn: { on: Schema.Boolean } })
-    // An unrelated variant holds a secret, so the last message can't be shipped.
-    const Secret = UiSchema.TaggedEnum({
-      ChangedOn: { on: Schema.Boolean },
-      Unlocked: { key: Schema.Redacted(Schema.String) }
-    })
+    const Changed = UiSchema.TaggedEnum({ ChangedOn: { on: Schema.Boolean } })
+    const Plain = Schema.Boolean
+    // A report schema that can hold a secret, so the reports can't be shipped.
+    const Secret = Schema.Union([
+      Schema.Boolean,
+      Schema.Redacted(Schema.String)
+    ])
+    // A report schema whose decode suspends, as one that loads a module would.
+    const Late = Schema.Boolean.pipe(Schema.decode({
+      decode: SchemaGetter.transformEffect((on: boolean) =>
+        Effect.promise(() => Promise.resolve(on))
+      ),
+      encode: SchemaGetter.passthrough()
+    }))
     /** An owner that counts the messages its reports send, so a duplicate and a missed one both show. */
     const counting = (
-      message: typeof Plain | typeof Secret,
+      report: typeof Plain | typeof Secret | typeof Late,
       item?: (component: any) => any
     ) => {
       const Group = Component.define({
         name: "Group",
         model: Schema.Number,
-        message: message as typeof Plain,
+        message: Changed,
         shares: {
           value: ({ model: count }) => count,
           collects: {
-            schema: Schema.Boolean,
+            schema: report as typeof Plain,
             onChange: (collected) =>
-              Plain.ChangedOn({ on: collected.includes(true) })
+              Changed.ChangedOn({ on: collected.includes(true) })
           }
         }
       }).make({
@@ -521,43 +529,53 @@ describe("HtmlServer", { concurrent: false }, () => {
     }
     const cases = [
       {
-        name: "the same report, with a Redacted message variant",
-        message: Secret,
+        name: "the same report, with a report schema that holds a Redacted",
+        report: Secret,
         server: true,
         client: true,
-        count: 1
+        count: 1,
+        updates: 1
+      },
+      {
+        name:
+          "the same report, with a report schema that decodes asynchronously",
+        report: Late,
+        server: true,
+        client: true,
+        count: 1,
+        updates: 0
       },
       {
         name: "a report that changes on the client",
-        message: Plain,
+        report: Plain,
         server: true,
         client: false,
-        count: 2
+        count: 2,
+        updates: 1
       },
       {
         name: "the only reader gone on the client",
-        message: Plain,
+        report: Plain,
         server: true,
         client: null,
-        count: 2
+        count: 2,
+        updates: 1
       }
     ] as const
-    for (const { client, count, message, name, server } of cases) {
+    for (const { client, count, name, report, server, updates } of cases) {
       it.effect(`delivers each report once: ${name}`, () =>
         Effect.gen(function*() {
-          const Page = counting(message)
+          const Page = counting(report)
           const rendered = yield* HtmlServer.renderToHtml(Page, {
             item: server
           })
           expect(rendered.html).toContain("<p>collected 1</p>")
-          // An owner whose last message can't ship is built fresh, with its subtree.
+          // An owner whose reports can't ship is built fresh, with its subtree.
           expect(rendered.state["~deferred"]).toEqual(
-            message === Secret ? ["/Page/Group[g]"] : []
+            report === Secret ? ["/Page/Group[g]"] : []
           )
           expect(rendered.state["~reported"]).toEqual(
-            message === Secret
-              ? undefined
-              : { "/Page/Group[g]": { _tag: "ChangedOn", on: true } }
+            report === Secret ? undefined : { "/Page/Group[g]": [true] }
           )
           const app = yield* container(rendered.html)
           const log = MessageLog.makeMemory({ size: 1000 })
@@ -571,13 +589,13 @@ describe("HtmlServer", { concurrent: false }, () => {
           )
           yield* tick
           expect(app.querySelector("p")!.textContent).toBe(`collected ${count}`)
-          // One on the client each: the Redacted owner is built fresh from 0, the others change.
+          // The Redacted owner is built fresh from 0, so it gets one, as a changed report does.
           expect(
             log.entries().filter((entry) =>
               entry._tag === "Update" && entry.source._tag === "Collected"
             )
           )
-            .toHaveLength(1)
+            .toHaveLength(updates)
         }).pipe(Effect.scoped))
     }
 
@@ -616,7 +634,7 @@ describe("HtmlServer", { concurrent: false }, () => {
         expect(collected).toEqual([])
       }).pipe(Effect.scoped))
 
-    it.effect("adopts the server's nodes when the last message ships", () =>
+    it.effect("adopts the server's nodes when the reports ship", () =>
       Effect.gen(function*() {
         const Page = counting(Plain)
         const rendered = yield* HtmlServer.renderToHtml(Page, { item: true })
@@ -2375,7 +2393,7 @@ describe("HtmlServer", { concurrent: false }, () => {
           ["~deferred", ["/Page/Off[o]"]],
           ["~status", { "/Page/Slow[s]": "Pending" }],
           ["~query", { GetText: [["{}", 0, "data", 0]] }],
-          ["~reported", { "/Page/Group[g]": { _tag: "ChangedOn", on: true } }],
+          ["~reported", { "/Page/Group[g]": [true] }],
           ["~static", true]
         ]
         assert.deepStrictEqual(

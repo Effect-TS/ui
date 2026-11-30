@@ -107,7 +107,8 @@ export interface Runnable {
     message: never,
     props: any,
     results?: unknown,
-    shared?: unknown
+    shared?: unknown,
+    collected?: ReadonlyArray<unknown>
   ) => Next | undefined
   readonly view: Function
   readonly layer?: unknown
@@ -287,6 +288,14 @@ export class Rec {
 }
 
 /** @internal */
+export interface Owned {
+  /** The reports of the mounted readers as the last render pass settled them. */
+  collected: ReadonlyArray<unknown>
+  /** Preserve saved reports until hydration or pending reader restores settle. */
+  held: boolean
+}
+
+/** @internal */
 export class Instance {
   declare readonly tree: Tree
   declare readonly component: Runnable
@@ -314,7 +323,7 @@ export class Instance {
   declare look: ((owner: any, optional?: boolean) => unknown) | undefined
   // Rebinds a reader whose `select` picks another member, before it renders.
   declare reselect: (() => void) | undefined
-  declare owning: unknown
+  declare owning: Owned | undefined
   declare reading: unknown
   declare kept:
     | {
@@ -614,7 +623,8 @@ export const send = (
       message as never,
       inst.props,
       inst.results,
-      inst.look
+      inst.look,
+      inst.owning?.collected
     )
   } catch (error) {
     return fail(inst, "update", Cause.die(error), { message, source })

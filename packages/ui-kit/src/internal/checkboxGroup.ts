@@ -2,18 +2,9 @@ import * as Component from "@effect/ui/Component"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Schema from "effect/Schema"
 
-export const CheckboxGroupItem = Schema.Struct({
-  value: Schema.String,
-  disabled: Schema.Boolean,
-  id: Schema.String
-})
-
-export type CheckboxGroupItem = typeof CheckboxGroupItem.Type
-
 export const CheckboxGroupMessage = UiSchema.TaggedEnum({
   ToggledItem: { value: Schema.String },
-  ToggledParent: {},
-  ChangedItems: { items: Schema.Array(CheckboxGroupItem) }
+  ToggledParent: {}
 })
 
 export const CheckboxGroupShared = Schema.Struct({
@@ -27,7 +18,11 @@ export const CheckboxGroupShared = Schema.Struct({
   }))
 })
 
-export const CheckboxGroupReport = Schema.NullOr(CheckboxGroupItem)
+export const CheckboxGroupReport = Schema.NullOr(Schema.Struct({
+  value: Schema.String,
+  disabled: Schema.Boolean,
+  id: Schema.String
+}))
 
 // Checkboxes name the group by its key, so a standalone checkbox doesn't bundle `CheckboxGroup`.
 export const CheckboxGroupKey = Component.sharedKey({

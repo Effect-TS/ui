@@ -261,6 +261,9 @@ export const replayLog = <
         shared: entry._tag === "Update"
           ? (entry as MessageLog.Update).shared
           : undefined,
+        collected: entry._tag === "Update"
+          ? (entry as MessageLog.Update).collected
+          : undefined,
         props: entry.props as Props,
         model: entry.model as Model,
         events: entry.events as ReadonlyArray<Events>,
@@ -288,6 +291,15 @@ export const replayLog = <
         ) as Component.Results
         : undefined,
       shared: wire._tag === "Update" ? sharedOf(wire) : undefined,
+      collected: wire._tag === "Update" && wire.collected !== undefined &&
+          component.definition.collects !== undefined
+        ? decodeWith(
+          entry,
+          "collected",
+          sharedReads.reportsSchemaOf(component.definition),
+          wire.collected
+        ) as ReadonlyArray<unknown>
+        : undefined,
       props: decode(entry, "props", wire.props) as Props,
       model: decode(entry, "model", wire.model) as Model,
       events: wire.events.map((emitted) =>
@@ -440,7 +452,8 @@ export const replayLog = <
       recorded.message as Msg,
       recorded.props as Props,
       state.results,
-      recorded.shared
+      recorded.shared,
+      recorded.collected
     )
     replayed++
     const recomputed = {

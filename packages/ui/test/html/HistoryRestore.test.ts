@@ -1,5 +1,13 @@
 // @vitest-environment happy-dom
-import { Command, Component, Query, Route, Router, UiSchema } from "@effect/ui"
+import {
+  Command,
+  Component,
+  Query,
+  Route,
+  Router,
+  UiSchema,
+  type View
+} from "@effect/ui"
 import { BrowserHost, Html, HtmlHydrate, HtmlServer } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Context, Deferred, Effect, Layer, Schema, SchemaGetter } from "effect"
@@ -233,6 +241,65 @@ const Card = Html.component({
   update: ($) => $.model,
   view: (h) => h.div(LateCard(h, { key: "l" }))
 })
+const Changed = UiSchema.TaggedEnum({ ChangedOn: { on: Schema.Boolean } })
+// Counts its reports' onChange messages, so a repeated one shows.
+const Counted = Component.define({
+  name: "Counted",
+  model: Schema.Number,
+  message: Changed,
+  shares: {
+    value: ({ model }) => model,
+    collects: {
+      schema: Schema.Boolean,
+      onChange: (collected) =>
+        Changed.ChangedOn({ on: collected.includes(true) })
+    }
+  }
+}).make({
+  init: () => 0,
+  update: ($) => $.model + 1,
+  parts: (_, count) => ({ count })
+})
+const lateOwner = (model: typeof Late | typeof Schema.String, kept = false) => {
+  const Reader = Html.component({
+    name: "Reader",
+    model,
+    message: Schema.Never,
+    reads: { group: { owner: Counted, report: () => true } }
+  }).make({
+    init: () => "client",
+    update: ($) => $.model,
+    view: (h, text) => h.span(text)
+  })
+  return Html.component({
+    name: "Owner",
+    model: Schema.Boolean,
+    message: Schema.Boolean
+  }).make({
+    init: () => true,
+    update: (_, shown) => shown,
+    view: (h, shown) => {
+      const group = <R>(reader: View.Child<boolean, R> | null) =>
+        Counted(h, {
+          key: "g",
+          view: (group) =>
+            h.div(
+              h.p(`collected ${group.count}`),
+              h.button.on("click", () => false).children("hide"),
+              reader
+            )
+        })
+      // Kept, the reader is the owner's child, placed beneath `Counted`.
+      return kept
+        ? h.keepAlive((s) => group(shown ? Reader(s, { key: "r" }) : null))
+        : group(shown ? Reader(h, { key: "r" }) : null)
+    }
+  })
+}
+const LateOwner = lateOwner(Late)
+const PlainOwner = lateOwner(Schema.String)
+const KeptLateOwner = lateOwner(Late, true)
+
 const CardHolder = Html.component({
   name: "CardHolder",
   model: Schema.Null,
@@ -283,6 +350,9 @@ type Page =
   | "open card"
   | "open contact"
   | "late contact"
+  | "late owner"
+  | "kept late owner"
+  | "owner beside late form"
 const Routes = Route.union({
   Home: Route.make("/"),
   Next: Route.make("/next"),
@@ -365,6 +435,12 @@ const appOf = (page: Page) =>
           ? LateHolder(h, { key: "f" })
           : page === "late card" || page === "open card"
           ? CardHolder(h, { key: "f" })
+          : page === "late owner"
+          ? LateOwner(h, { key: "f" })
+          : page === "kept late owner"
+          ? KeptLateOwner(h, { key: "f" })
+          : page === "owner beside late form"
+          ? h.div(PlainOwner(h, { key: "f" }), LateForm(h, { key: "l" }))
           : page === "open contact" || page === "late contact"
           ? LateCard(h, { key: "f" })
           : SlowForm(h, { key: "f" })
@@ -910,6 +986,65 @@ describe("history restore of a page whose hydration hasn't settled", {
       yield* open
       yield* tick
       assert.strictEqual(app.querySelector("input")!.value, "client")
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Router.make({ routes: Routes, history }))
+    )
+  })
+
+  it.effect.each([false, true])(
+    "Back restores an owner's reports and holds them while a reader's state decodes (kept: %s)",
+    (kept) => {
+      const history = Router.memoryHistory("/")
+      return Effect.gen(function*() {
+        const { app, root } = yield* visit(
+          kept ? "kept late owner" : "late owner",
+          true
+        )
+        const shown = () => app.querySelector("p")?.textContent
+        assert.strictEqual(shown(), "collected 1")
+        root.send(Msg.Go())
+        yield* tick
+        const latch = yield* Deferred.make<void>()
+        gate = Deferred.await(latch)
+        history.go(-1)
+        yield* tick
+        assert.strictEqual(shown(), "collected 1")
+        app.querySelector("button")!.click()
+        yield* tick
+        assert.strictEqual(shown(), "collected 1")
+        yield* Deferred.succeed(latch, undefined)
+        yield* tick
+        yield* tick
+        // The hidden reader is reconciled once, when nothing waits.
+        assert.isNull(app.querySelector("span"))
+        assert.strictEqual(shown(), "collected 2")
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Router.make({ routes: Routes, history }))
+      )
+    }
+  )
+
+  it.effect("Back doesn't hold an owner's reports for a sibling whose state decodes", () => {
+    const history = Router.memoryHistory("/")
+    return Effect.gen(function*() {
+      const { app, root } = yield* visit("owner beside late form", true)
+      const shown = () => app.querySelector("p")?.textContent
+      root.send(Msg.Go())
+      yield* tick
+      const latch = yield* Deferred.make<void>()
+      gate = Deferred.await(latch)
+      history.go(-1)
+      yield* tick
+      assert.strictEqual(shown(), "collected 1")
+      app.querySelector("button")!.click()
+      yield* tick
+      assert.isNull(app.querySelector("span"))
+      assert.strictEqual(shown(), "collected 2")
+      yield* Deferred.succeed(latch, undefined)
+      yield* tick
+      assert.strictEqual(shown(), "collected 2")
     }).pipe(
       Effect.scoped,
       Effect.provide(Router.make({ routes: Routes, history }))

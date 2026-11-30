@@ -186,15 +186,48 @@ describe("reports", () => {
       Component.Shared.Of<typeof Provider>
     >()
   })
-  it("rejects collects without its onChange", () => {
+  it("types collected from collects.schema in shares, parts and update, with onChange optional", () => {
     Component.define({
-      name: "Bad",
+      name: "Derived",
       model: Schema.Null,
       message: ProviderMessage,
       shares: {
-        value: () => null,
-        // @ts-expect-error  Property 'onChange' is missing
+        value: ({ collected }) => {
+          expect(collected).type.toBe<ReadonlyArray<boolean>>()
+          return collected.includes(true)
+        },
         collects: { schema: Schema.Boolean }
+      }
+    }).make({
+      init: () => null,
+      update: ($) => {
+        expect($.collected).type.toBe<ReadonlyArray<boolean>>()
+        return $.model
+      },
+      parts: (p) => {
+        expect(p.collected).type.toBe<ReadonlyArray<boolean>>()
+        return {}
+      }
+    })
+    Component.define({
+      name: "Plain",
+      model: Schema.Null,
+      message: Schema.Never,
+      shares: {
+        value: (input) => {
+          expect(input).type.not.toHaveProperty("collected")
+          return null
+        }
+      }
+    }).make({
+      init: () => null,
+      update: ($) => {
+        expect($).type.not.toHaveProperty("collected")
+        return $.model
+      },
+      parts: (p) => {
+        expect(p).type.not.toHaveProperty("collected")
+        return {}
       }
     })
   })

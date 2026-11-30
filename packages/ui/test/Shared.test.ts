@@ -537,6 +537,66 @@ const makePage = (Reader: ReturnType<typeof makeReader>) =>
 const group = "/Page/Group[g]"
 const reader = group + "/Reader[r]"
 
+const DirtyMessage = UiSchema.TaggedEnum({ Pinged: {} })
+
+/** An owner with no copy of its reports: dirty while any field is. Its Model is what each ping saw. */
+const Dirty = Component.define({
+  name: "Dirty",
+  model: Schema.Array(Schema.Boolean),
+  message: DirtyMessage,
+  shares: {
+    value: ({ collected }) => ({ any: collected.includes(true) }),
+    receives: ["Pinged"],
+    collects: { schema: Schema.Boolean }
+  }
+}).make({
+  init: () => [],
+  update: ($) => [...$.model, $.collected.includes(true)],
+  parts: (p, seen) => ({ any: p.collected.includes(true), seen })
+})
+
+const FieldMessage = UiSchema.TaggedEnum({ Changed: {}, Pinged: {} })
+
+const Field = Component.define({
+  name: "Field",
+  model: Schema.Boolean,
+  message: FieldMessage,
+  reads: { form: { owner: Dirty, report: (dirty) => dirty } }
+}).make({
+  init: () => false,
+  update: ($, message) =>
+    FieldMessage.match(message, {
+      Changed: () => !$.model,
+      Pinged: () => $.send(Dirty, DirtyMessage.Pinged())
+    }),
+  view: (h) =>
+    h.el(
+      "div",
+      h.el("button").on("click", FieldMessage.Changed()).children("change"),
+      h.el("button").on("click", FieldMessage.Pinged()).children("ping"),
+      h.el("b", h.reads.form.any ? "reads dirty" : "reads clean")
+    )
+})
+
+const Form = Component.define({
+  name: "Form",
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    Dirty(h, {
+      key: "d",
+      view: (dirty) =>
+        h.el(
+          "div",
+          h.el("p", `${dirty.any ? "dirty" : "clean"} [${dirty.seen}]`),
+          Field(h, { key: "f" })
+        )
+    })
+})
+
 describe("optional owners, reports and onChange", () => {
   it.effect("an optional reader with no owner reads undefined, and its send to the owner is dropped", () =>
     provideHost(Effect.gen(function*() {
@@ -565,7 +625,7 @@ describe("optional owners, reports and onChange", () => {
       ])
     })))
 
-  it.effect("an owner reads its readers' reports once the pass settles: a swap in one render sends nothing, an unmount does", () =>
+  it.effect("an owner's onChange runs whenever its readers' reports change, even to the same message", () =>
     provideHost(Effect.gen(function*() {
       const Toggle = Component.define({
         name: "Toggle",
@@ -578,41 +638,71 @@ describe("optional owners, reports and onChange", () => {
         update: ($) => $.model,
         view: (h) => h.text("")
       })
-      const Open = UiSchema.TaggedEnum({ Open: { which: Schema.String } })
+      const Show = UiSchema.TaggedEnum({
+        Show: { opens: Schema.Array(Schema.Boolean) }
+      })
       const Bar = Component.define({
         name: "Bar",
-        model: Schema.String,
-        message: Open
+        model: Schema.Array(Schema.Boolean),
+        message: Show
       }).make({
-        init: () => "a",
-        update: (_, { which }) => which,
-        view: (h, open) =>
+        init: () => [true, false],
+        update: (_, { opens }) => opens,
+        view: (h, opens) =>
           Group(h, {
             key: "g",
             view: () =>
-              // `gone` unmounts the open "b", and its report goes with it.
               h.el(
                 "div",
-                (open === "gone" ? ["a"] : ["a", "b"]).map((key) =>
-                  Toggle(h, { key, props: { open: open === key } })
+                opens.map((open, index) =>
+                  Toggle(h, { key: String(index), props: { open } })
                 )
               )
           })
       })
       const root = yield* TestHost.mount(Bar, {})
       yield* TestHost.settle
-      root.send(Open.Open({ which: "b" }))
+      // Unmounting the closed reader changes the reports, not the message.
+      root.send(Show.Show({ opens: [true] }))
       yield* TestHost.settle
-      root.send(Open.Open({ which: "gone" }))
+      root.send(Show.Show({ opens: [] }))
       yield* TestHost.settle
       const updates = updatesAt(root.log(), "/Bar/Group[g]")
       assert.deepStrictEqual(
         updates.map((entry) => [entry.message, entry.source]),
         [
           [{ _tag: "ChangedOn", on: true }, { _tag: "Collected" }],
+          [{ _tag: "ChangedOn", on: true }, { _tag: "Collected" }],
           [{ _tag: "ChangedOn", on: false }, { _tag: "Collected" }]
         ]
       )
+    })))
+
+  it.effect("an owner reads its settled reports as collected in shares, parts and update, and replays them", () =>
+    provideHost(Effect.gen(function*() {
+      const root = yield* TestHost.mount(Form, {})
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "clean []changepingreads clean")
+      click(root, "change")
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "dirty []changepingreads dirty")
+      // An owner-only update sees the reports, and can't leave a stale copy of them.
+      click(root, "ping")
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "dirty [true]changepingreads dirty")
+      click(root, "change")
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "clean [true]changepingreads clean")
+      const log = root.log()
+      for (
+        const replay of [
+          Story.fromLog(Dirty, log),
+          Story.fromLog(Dirty, log.map(MessageLog.makeEncoder().encode))
+        ]
+      ) {
+        assert.isUndefined(replay.divergence)
+        assert.deepStrictEqual(replay.model, [true])
+      }
     })))
 
   it.effect("a report's id is the reader's own, in an app and in a Scene", () =>
@@ -694,7 +784,8 @@ describe("optional owners, reports and onChange", () => {
       yield* TestHost.settle
       click(root, "reader")
       yield* TestHost.settle
-      const [changed] = updatesAt(root.log(), group)
+      // The first is the reader's report as it mounted.
+      const [, changed] = updatesAt(root.log(), group)
       assert.deepStrictEqual(
         updatesAt(root.log(), reader).map((
           entry
@@ -712,6 +803,7 @@ describe("optional owners, reports and onChange", () => {
       assert.deepStrictEqual(
         updatesAt(root.log(), group).map((entry) => entry.message),
         [
+          { _tag: "ChangedOn", on: false },
           { _tag: "ChangedOn", on: true }
         ]
       )
@@ -751,7 +843,8 @@ describe("optional owners, reports and onChange", () => {
       yield* TestHost.settle
       click(root, "bump")
       yield* TestHost.settle
-      assert.lengthOf(updatesAt(root.log(), group), 150)
+      // The bumps, after the reader's report as it mounted.
+      assert.lengthOf(updatesAt(root.log(), group), 151)
       assert.deepStrictEqual(
         updatesAt(root.log(), reader).map((entry) => entry.message),
         [
@@ -918,7 +1011,8 @@ describe("onChange rounds and declarations", () => {
       yield* TestHost.settle
       click(root, "bump")
       yield* TestHost.settle
-      const [first, second] = updatesAt(root.log(), group)
+      // The first is the reader's report as it mounted.
+      const [, first, second] = updatesAt(root.log(), group)
       assert.deepStrictEqual(
         updatesAt(root.log(), reader).map((
           entry
@@ -1022,14 +1116,16 @@ describe("optional owners, reports and onChange in a Story", () => {
       assert.strictEqual(story.model, false)
     }))
 
-  it.effect("collected sends the owner's collects.onChange message when it differs from the last", () =>
+  it.effect("collected gives the owner its reports, and sends its collects.onChange when they change", () =>
     Effect.gen(function*() {
+      const dirty = yield* Scene.make(Dirty, {}, {
+        view: (dirty, h) => h.el("p", dirty.any ? "dirty" : "clean")
+      })
+      dirty.collected([false, true])
+      assert.strictEqual(Locator.textOf(dirty.root), "dirty")
       const scene = yield* Scene.make(Group, {}, {
         view: (group, h) => h.el("p", group.on ? "on" : "off")
       })
-      // The same message as for no reports.
-      scene.collected([false, false])
-      assert.strictEqual(Locator.textOf(scene.root), "off")
       scene.collected([false, true])
       assert.strictEqual(Locator.textOf(scene.root), "on")
     }))

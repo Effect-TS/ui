@@ -4,6 +4,7 @@
  *
  * @internal
  */
+import * as Schema from "effect/Schema"
 import type * as Component from "../Component.ts"
 
 /** @internal */
@@ -98,7 +99,28 @@ export const values = (
 }
 
 /**
- * What an owner shares, reading the owners above it through `lookup`.
+ * An owner's reports before any reader has reported.
+ *
+ * @internal
+ */
+export const noReports: ReadonlyArray<never> = []
+
+const reportSchemas = new WeakMap<object, Schema.Codec<any, any>>()
+
+/** @internal */
+export const reportsSchemaOf = (
+  definition: Component.Definition.Any
+): Schema.Codec<ReadonlyArray<unknown>, any> => {
+  const collects = definition.collects!
+  let schema = reportSchemas.get(collects)
+  if (schema === undefined) {
+    reportSchemas.set(collects, schema = Schema.Array(collects.schema))
+  }
+  return schema
+}
+
+/**
+ * What an owner shares, reading the owners above it through `lookup` and its readers' reports as `collected`.
  *
  * @internal
  */
@@ -106,12 +128,14 @@ export const ownerValue = (
   definition: Component.Definition.Any,
   model: unknown,
   props: unknown,
-  lookup: Component.SharedLookup | undefined
+  lookup: Component.SharedLookup | undefined,
+  collected: ReadonlyArray<unknown> = noReports
 ): unknown =>
   definition.shares!({
     model,
     props,
-    reads: values(definition.name, readsOf(definition), lookup)
+    reads: values(definition.name, readsOf(definition), lookup),
+    collected
   })
 
 /** @internal */

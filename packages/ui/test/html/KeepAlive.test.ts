@@ -273,6 +273,98 @@ describe("keep-alive children on the client after hydration", () => {
     }).pipe(Effect.scoped))
 })
 
+const Changed = Schema.TaggedUnion({ ChangedOn: { on: Schema.Boolean } })
+const Group = Component.define({
+  name: "Group",
+  model: Schema.Number,
+  message: Changed,
+  shares: {
+    value: ({ model: count }) => count,
+    collects: {
+      schema: Schema.Boolean,
+      onChange: (collected) =>
+        Changed.cases.ChangedOn.make({ on: collected.includes(true) })
+    }
+  }
+}).make({
+  init: () => 0,
+  update: ($) => $.model + 1,
+  parts: (_, count) => ({ count })
+})
+const Item = Html.component({
+  name: "Item",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { group: { owner: Group, report: () => true } }
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => h.span("item")
+})
+// The owner sits in a kept child, so it's in the page state but not drawn when the client first hides it.
+const Panel = Html.component({
+  name: "Panel",
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    Group(h, {
+      key: "g",
+      view: (group) =>
+        h.div(h.p(`collected ${group.count}`), Item(h, { key: "i" }))
+    })
+})
+const Owners = Html.component({
+  name: "Owners",
+  props: Schema.Struct({ shown: Schema.Boolean }),
+  model: Schema.NullOr(Schema.Boolean),
+  message: Schema.Boolean
+}).make({
+  init: () => null,
+  update: (_, shown) => shown,
+  view: (h, shown) =>
+    h.keepAlive((s) =>
+      h.main(
+        (shown ?? h.props.shown)
+          ? Frame(h, { key: "a", slots: { body: Panel(s, { key: "p" }) } })
+          : null
+      )
+    )
+})
+
+describe("a kept owner of shared state first shown after hydration", () => {
+  it.effect("compares its readers' reports with the server's", () =>
+    Effect.gen(function*() {
+      const rendered = yield* HtmlServer.renderToHtml(Owners, { shown: true })
+      assert.include(rendered.html, "collected 1")
+      const app = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const element = document.body.appendChild(
+            document.createElement("div")
+          )
+          element.innerHTML = rendered.html
+          return element
+        }),
+        (element) => Effect.sync(() => element.remove())
+      )
+      const root = yield* HtmlHydrate.hydrateEffect(
+        Owners,
+        { shown: false },
+        app,
+        rendered.state
+      )
+      yield* root.adopted
+      assert.strictEqual(app.querySelector("p"), null)
+      root.send(true)
+      yield* Effect.promise(() =>
+        new Promise<void>((resolve) => setTimeout(resolve, 30))
+      )
+      assert.strictEqual(app.querySelector("p")?.textContent, "collected 1")
+    }).pipe(Effect.scoped))
+})
+
 const tick = Effect.promise(() =>
   new Promise<void>((resolve) => setTimeout(resolve, 0))
 )

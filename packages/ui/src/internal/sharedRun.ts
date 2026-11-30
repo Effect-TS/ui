@@ -3,18 +3,16 @@ import type * as Component from "../Component.ts"
 import * as View from "../View.ts"
 import { sharedEqual } from "./equal.ts"
 import * as Kernel from "./kernel.ts"
-import { keyOf, ownerValue, readsOf } from "./shared.ts"
+import { keyOf, noReports, ownerValue, readsOf } from "./shared.ts"
 
 type Inst = Kernel.Instance
 
 /** @internal */
-export interface Owning {
+export interface Owning extends Kernel.Owned {
   value: unknown
   readonly readers: Set<Inst>
   seq: number | undefined | void
   round: boolean
-  collected: { readonly message: unknown } | undefined
-  held: boolean
 }
 
 interface Reading {
@@ -186,15 +184,16 @@ export const first = (inst: Inst): void => {
       (reading.owners.get(keyOf(owner))?.owning as Owning | undefined)?.value
   }
   if (definition.shares !== undefined) {
-    const saved = inst.owning as Partial<Owning> | undefined
-    inst.owning = {
+    const saved = inst.owning
+    const owning: Owning = {
       value: undefined,
       readers: new Set(),
       seq: undefined,
       round: false,
-      collected: saved?.collected,
-      held: saved?.held === true
-    } satisfies Owning
+      collected: saved?.collected ?? noReports,
+      held: saved?.held ?? false
+    }
+    inst.owning = owning
     sharedOf(inst.tree).owners.add(inst)
     refresh(inst, undefined)
     if (saved?.collected !== undefined && !saved.held) due(inst)
@@ -247,7 +246,13 @@ const refresh = (inst: Inst, seq: number | undefined | void): boolean => {
   const owning = inst.owning as Owning
   let value: unknown
   try {
-    value = ownerValue(definitionOf(inst), inst.model, inst.props, inst.look)
+    value = ownerValue(
+      definitionOf(inst),
+      inst.model,
+      inst.props,
+      inst.look,
+      owning.collected
+    )
   } catch (error) {
     fail(inst, "shares", error)
     return false
@@ -310,7 +315,7 @@ const countShared = (owner: Inst): boolean =>
     sharedOf(owner.tree).passes,
     owner,
     "shares",
-    " sent its readers' onChange or its own collects.onChange " + max +
+    " sent its readers' onChange or changed its reports " + max +
       " times in one flush. A reader whose onChange or report answers the shared value with a change of it loops: answer with a value that settles."
   )
 
@@ -381,18 +386,18 @@ const collect = (owner: Inst): void => {
       }
     }
   }
+  if (sharedEqual(owning.collected, reports) || !countShared(owner)) return
+  owning.collected = reports
+  // Its parts read `p.collected`, and its shared value may derive from it.
+  Kernel.markDirty(owner)
+  if (!refresh(owner, undefined) || collects.onChange === undefined) return
   let message: unknown
   try {
-    owning.collected ??= { message: collects.onChange([]) }
     message = collects.onChange(reports as Array<never>)
   } catch (error) {
     return fail(owner, "shares", error)
   }
-  if (sharedEqual(owning.collected.message, message)) return
-  owning.collected = { message }
-  if (countShared(owner)) {
-    Kernel.send(owner, message, { _tag: "Collected" })
-  }
+  Kernel.send(owner, message, { _tag: "Collected" })
 }
 
 const send = (

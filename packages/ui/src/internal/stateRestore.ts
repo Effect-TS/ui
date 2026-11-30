@@ -13,10 +13,11 @@ import { segmentOf } from "./paths.ts"
 import type * as componentQueries from "./queries.ts"
 import * as queryCore from "./queryCore.ts"
 import type * as services from "./services.ts"
+import { restored as release } from "./sharedRun.ts"
 import {
   type Decoded,
+  decodePage,
   encodePage,
-  reportedOf,
   stateCodecOf
 } from "./stateCodec.ts"
 
@@ -27,6 +28,7 @@ interface Held {
   readonly owner: Kernel.Instance
   readonly rec: Kernel.Rec
   readonly path: string
+  readonly under: string | undefined
   readonly saved: Saved
   readonly notes: Saved | undefined
 }
@@ -196,7 +198,7 @@ export const make = (options: Options): StateRestore => {
           component,
           model,
           savedResults(component, inst.results as never),
-          inst.owning
+          inst.owning?.collected
         )
       )
     )
@@ -259,6 +261,28 @@ export const make = (options: Options): StateRestore => {
     return undefined
   }
   const waitingFor = new Map<Kernel.Rec, Held>()
+  // Restored owners keep their saved reports while a child that may read them still decodes its state.
+  let owners: Array<Kernel.Instance> = []
+  // Match sharedRun's owner lookup: kept readers can be placed outside their saved path.
+  const below = (owner: Kernel.Instance, held: Held) => {
+    const prefix = owner.path + "/"
+    const within = (slot: string | undefined) =>
+      slot !== undefined && (slot + "/").startsWith(prefix)
+    if (held.path.startsWith(prefix) || within(held.under)) return true
+    for (let at: Kernel.Instance | undefined = held.owner; at; at = at.parent) {
+      if (within(at.under)) return true
+    }
+    return false
+  }
+  const releaseOwners = () => {
+    owners = owners.filter((owner) => {
+      for (const held of waitingFor.values()) {
+        if (!owner.closed && below(owner, held)) return true
+      }
+      release(owner)
+      return false
+    })
+  }
   const keepHeld = (held: Held, out: Saved, top: Saved) => {
     const { path, saved } = held
     const view = held.rec.v as View.Child<any, any>
@@ -305,10 +329,14 @@ export const make = (options: Options): StateRestore => {
       owner,
       rec,
       path,
+      under: undefined,
       saved: { [path]: found.state, "~reported": { [path]: found.reported } },
       notes: undefined
     })
-    return () => waitingFor.delete(rec)
+    return () => {
+      waitingFor.delete(rec)
+      releaseOwners()
+    }
   }
   const taken = new Map<
     string,
@@ -333,7 +361,9 @@ export const make = (options: Options): StateRestore => {
     }
     const found = own === undefined ? restoreAt(path) : pageAt(own, path)
     if (found === undefined) return false
-    const decoded = runCodec(stateCodecOf(component).decode(found.state))
+    const decoded = runCodec(
+      decodePage(component, found.state, found.reported)
+    )
     if (Exit.isExit(decoded)) {
       taken.set(path, [found, decoded])
       return false
@@ -354,7 +384,7 @@ export const make = (options: Options): StateRestore => {
         notes[author] = kept[author]
       }
     }
-    waitingFor.set(rec, { owner, rec, path, saved, notes })
+    waitingFor.set(rec, { owner, rec, path, under: at, saved, notes })
     decoded.addObserver((exit) => {
       const tree = owner.tree
       tree.schedule(() => {
@@ -363,6 +393,7 @@ export const make = (options: Options): StateRestore => {
         Kernel.settle(owner, rec, at)
         taken.delete(path)
         Kernel.flush(tree)
+        releaseOwners()
       })
     })
     return true
@@ -386,7 +417,7 @@ export const make = (options: Options): StateRestore => {
         : pageAt(own, inst.path)
       if (found === undefined) return first
       const exit = held?.[1] ?? Effect.runSyncExit(
-        stateCodecOf(component).decode(found.state)
+        decodePage(component, found.state, found.reported)
       )
       if (Exit.isFailure(exit)) {
         onDecodeFailure?.(inst, exit.cause)
@@ -394,7 +425,12 @@ export const make = (options: Options): StateRestore => {
       }
       restored.add(inst)
       inst.results = restoreQueries(inst, exit.value.results)
-      inst.owning = reportedOf(component, found.reported, false)
+      if (exit.value.collected !== undefined) {
+        inst.owning = { collected: exit.value.collected, held: true }
+        owners.push(inst)
+        // Its readers render in this pass, so whether one waits is known once it ends.
+        inst.tree.schedule(releaseOwners)
+      }
       return {
         model: exit.value.model,
         commands: first.commands,

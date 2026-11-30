@@ -711,6 +711,18 @@ export type SharedHelpers<SR> = [keyof SR] extends [never] ? {}
   : { readonly reads: SharedValues<SR> }
 
 /**
+ * Adds `collected` to `update`, `parts` and `shares.value` for owners with
+ * `collects`: the last settled reports, one per mounted reader, in no
+ * promised order.
+ *
+ * @stability experimental
+ * @category utility types
+ * @since 0.1.0
+ */
+export type CollectedHelpers<Rp> = [Rp] extends [never] ? {}
+  : { readonly collected: ReadonlyArray<Rp> }
+
+/**
  * The requirements a component's `reads` option adds: one
  * `Shared.Of<typeof Owner>` per owner it reads, optional ones aside.
  *
@@ -978,7 +990,8 @@ export interface Step<
  *
  * `Cur` is the message being handled: the whole message type in an update
  * function, and one tag's member in a slice for that tag. `$.combine` takes
- * functions over it. `SR` is what the component's `reads` lists.
+ * functions over it. `SR` is what the component's `reads` lists, and `Rp`
+ * what the readers of an owner whose `shares` has `collects` report.
  *
  * `$.props` is what the Models above the instance give it now, whether or
  * not the flush that renders them has run: an ancestor waiting to render
@@ -993,18 +1006,35 @@ export interface Step<
  * reader answers the owner within the same round, `$.reads` is already
  * newer than the `onChange` message being handled.
  *
+ * `$.collected` holds the reports from the last settled render pass. A
+ * reader's change earlier in the same step is not available yet. An owner
+ * that needs that change can receive it in the reader's message or react
+ * through `collects.onChange`, whose `update` sees the new reports.
+ *
  * @stability experimental
  * @category models
  * @since 0.1.0
  */
-export interface Update<
+export type Update<
+  Model,
+  Msg,
+  Events,
+  Props,
+  L = {},
+  Cur = Msg,
+  SR = {},
+  Rp = never
+> = UpdateBase<Model, Msg, Events, Props, L, Cur, SR, Rp> & CollectedHelpers<Rp>
+
+interface UpdateBase<
   in out Model,
   in out Msg,
   in out Events,
   out Props,
-  L = {},
-  out Cur = Msg,
-  out SR = {}
+  L,
+  out Cur,
+  out SR,
+  Rp
 > extends Step<Model, Msg, Events, never, L> {
   readonly props: Props
   /** The queries' results, as `h.queries` shows them for the Model before this `update`. */
@@ -1059,7 +1089,7 @@ export interface Update<
   combine<
     F extends ReadonlyArray<
       (
-        $: Update<Model, Msg, Events, Props, L, Cur, SR>,
+        $: Update<Model, Msg, Events, Props, L, Cur, SR, Rp>,
         msg: Cur
       ) => Model | Step<Model, Msg, Events, any, L>
     >
@@ -1178,6 +1208,7 @@ type AnyUpdate = ($: Update<any, any, any, any>, msg: unknown) => unknown
 type AnyUpdate$ = Update<any, any, any, any> & {
   readonly "~message": unknown
   readonly "~self": Any
+  readonly collected: ReadonlyArray<unknown> | undefined
 }
 
 const UpdateProto = {
@@ -1206,7 +1237,8 @@ const UpdateProto = {
             this.queries,
             this.reads,
             msg,
-            this["~self"]
+            this["~self"],
+            this.collected
           ),
           msg
         )
@@ -1229,7 +1261,8 @@ const makeUpdate = (
   queries: unknown,
   reads: unknown,
   message: unknown,
-  self: Any
+  self: Any,
+  collected: ReadonlyArray<unknown> | undefined
 ): Update<any, any, any, any> =>
   Object.assign(Object.create(UpdateProto), {
     model,
@@ -1241,6 +1274,7 @@ const makeUpdate = (
     props,
     queries,
     reads,
+    collected,
     "~message": message,
     "~self": self
   })
@@ -1362,13 +1396,15 @@ export declare namespace Mountable {
     /**
      * `queries` is the instance's query results. Without it every result is empty. `shared` is what
      * `$.reads` holds, by local name. Without it, reading a required owner's value throws.
+     * `collected` is what an owner's `$.collected` holds. Without it, no reports.
      */
     readonly update: (
       model: any,
       msg: never,
       props: Props,
       queries?: Results | undefined,
-      shared?: SharedRecord | undefined
+      shared?: SharedRecord | undefined,
+      collected?: ReadonlyArray<unknown> | undefined
     ) => Next<any, any, Events, R>
     /** `running` answers `h.isRunning` for the instance being rendered. Without it nothing is running. */
     readonly view: (
@@ -1561,7 +1597,8 @@ export interface Members<
     msg: Msg,
     props: Props,
     queries?: Results | undefined,
-    shared?: SharedRecord | undefined
+    shared?: SharedRecord | undefined,
+    collected?: ReadonlyArray<unknown> | undefined
   ) => Next<Model, Msg, Events, R>
   readonly view: (
     model: Model,
@@ -1780,6 +1817,8 @@ export interface PartsContext {
   readonly queries?: Results | undefined
   /** Answers `p.reads`: an owner's current value. Without it, a component that reads shared state throws. */
   readonly shared?: SharedLookup | undefined
+  /** What an owner's `p.collected` holds. Without it, no reports. */
+  readonly collected?: ReadonlyArray<unknown> | undefined
 }
 
 /**
@@ -2529,7 +2568,8 @@ const HeadlessProto = Object.assign(Object.create(Function.prototype), {
           owner: inst,
           running,
           queries,
-          shared
+          shared,
+          collected: (inst as unknown as Kernel.Instance).owning?.collected
         }),
         inst.at.v.view!,
         failed
@@ -2642,12 +2682,14 @@ type SharesReads<SO, SOpt, SA> = {
     : Shared.Value<SO[K]>
 }
 
-type SharesValue<Model, Props, SO, SOpt, SA, SV> = (
-  $: {
-    readonly model: Model
-    readonly props: Props
-    readonly reads: SharesReads<SO, SOpt, SA>
-  }
+type SharesValue<Model, Props, SO, SOpt, SA, SV, Rp> = (
+  $:
+    & {
+      readonly model: Model
+      readonly props: Props
+      readonly reads: SharesReads<SO, SOpt, SA>
+    }
+    & CollectedHelpers<Rp>
 ) => SV
 
 // An owner listed in `reads` is a headless component with `shares`, or the component itself. `make` checks
@@ -2697,8 +2739,8 @@ type ResolveSelf<SR, S> = {
 
 /**
  * What an owner collects from the readers that report to it, the `collects`
- * of its `shares`: the Schema of one report, and the message for all of
- * them.
+ * of its `shares`: the Schema of one report, and the message to send when
+ * the reports change, if any.
  *
  * @stability experimental
  * @category models
@@ -2706,7 +2748,7 @@ type ResolveSelf<SR, S> = {
  */
 export interface SharesCollects<out Msg, in out Rp> {
   readonly schema: Schema.Codec<Rp, any>
-  readonly onChange: (collected: ReadonlyArray<Rp>) => Msg
+  readonly onChange?: ((collected: ReadonlyArray<Rp>) => Msg) | undefined
 }
 
 // The tags of a message union, and the member with one tag.
@@ -2721,9 +2763,9 @@ type UnknownTag<T> =
 
 // A record `update`: a function for each tag, returning what `UR` holds for it. `UR` is inferred from the
 // record, so a key that is no tag is in it too, and its value is the error.
-type UpdateRecord<Model, Msg, Events, Props, L, SR, UR> = {
+type UpdateRecord<Model, Msg, Events, Props, L, SR, UR, Rp = never> = {
   readonly [T in keyof UR]: T extends TagOf<Msg> ? (
-      $: Update<Model, Msg, Events, Props, L, Tagged<Msg, T>, SR>,
+      $: Update<Model, Msg, Events, Props, L, Tagged<Msg, T>, SR, Rp>,
       msg: Tagged<Msg, T>
     ) => UR[T]
     : UnknownTag<T>
@@ -2793,11 +2835,15 @@ export interface Definition<
   readonly reads: SR | undefined
   /** What an owner shares with the components below it, from its Model, props and reads: the `value` of `shares`. */
   readonly shares:
-    | (($: {
-      readonly model: Model
-      readonly props: Props
-      readonly reads: SharedValues<SR>
-    }) => SV)
+    | ((
+      $:
+        & {
+          readonly model: Model
+          readonly props: Props
+          readonly reads: SharedValues<SR>
+        }
+        & CollectedHelpers<Rp>
+    ) => SV)
     | undefined
   /** The Schema of what an owner shares: the `schema` of `shares`. */
   readonly sharesSchema: Schema.Codec<SV, any> | undefined
@@ -2823,17 +2869,20 @@ export interface Definition<
   >(
     tag: Tag,
     update: (
-      $: Update<Model, Msg, Events, Props, L, Tagged<Msg, Tag>, SR>,
+      $: Update<Model, Msg, Events, Props, L, Tagged<Msg, Tag>, SR, Rp>,
       msg: Tagged<Msg, Tag>
     ) => U
   ): (
-    $: Update<Model, Msg, Events, Props, L, Msg, SR>,
+    $: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>,
     msg: Tagged<Msg, Tag>
   ) => U
   /** An update function over the whole message type. */
   update<U extends Model | Step<Model, Msg, Events, any, L>>(
-    update: ($: Update<Model, Msg, Events, Props, L, Msg, SR>, msg: Msg) => U
-  ): ($: Update<Model, Msg, Events, Props, L, Msg, SR>, msg: Msg) => U
+    update: (
+      $: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>,
+      msg: Msg
+    ) => U
+  ): ($: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>, msg: Msg) => U
   /**
    * An update function over the whole message type, built from a record with a
    * handler for every `_tag` of the message.
@@ -2844,10 +2893,10 @@ export interface Definition<
     }
   >(
     update:
-      & UpdateRecord<Model, Msg, Events, Props, L, SR, UR>
+      & UpdateRecord<Model, Msg, Events, Props, L, SR, UR, Rp>
       & DispatchedByTag<Msg>
   ): (
-    $: Update<Model, Msg, Events, Props, L, Msg, SR>,
+    $: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>,
     msg: Msg
   ) => UR[keyof UR]
   /** A subscriptions function, with the definition's Model, props and query results. */
@@ -2901,8 +2950,11 @@ export interface Definition<
       & {
         readonly init: ($: Init<Model, Msg, Events, Props>) => UI
         readonly update:
-          | (($: Update<Model, Msg, Events, Props, L, Msg, SR>, msg: Msg) => U)
-          | UpdateRecord<Model, Msg, Events, Props, L, SR, UR>
+          | ((
+            $: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>,
+            msg: Msg
+          ) => U)
+          | UpdateRecord<Model, Msg, Events, Props, L, SR, UR, Rp>
         /**
          * A headless component has no view to place slots in, so a definition with slots can't take `parts`.
          */
@@ -2910,7 +2962,8 @@ export interface Definition<
             p:
               & PartsHelper<Msg, Props, V>
               & QueryHelpers<L>
-              & SharedHelpers<SR>,
+              & SharedHelpers<SR>
+              & CollectedHelpers<Rp>,
             model: Model
           ) => Parts
           : never
@@ -2965,8 +3018,11 @@ export interface Definition<
       & {
         readonly init: ($: Init<Model, Msg, Events, Props>) => UI
         readonly update:
-          | (($: Update<Model, Msg, Events, Props, L, Msg, SR>, msg: Msg) => U)
-          | UpdateRecord<Model, Msg, Events, Props, L, SR, UR>
+          | ((
+            $: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>,
+            msg: Msg
+          ) => U)
+          | UpdateRecord<Model, Msg, Events, Props, L, SR, UR, Rp>
         readonly parts?: never
         readonly view?: never
         readonly subscriptions?:
@@ -3016,8 +3072,11 @@ export interface Definition<
       & {
         readonly init: ($: Init<Model, Msg, Events, Props>) => UI
         readonly update:
-          | (($: Update<Model, Msg, Events, Props, L, Msg, SR>, msg: Msg) => U)
-          | UpdateRecord<Model, Msg, Events, Props, L, SR, UR>
+          | ((
+            $: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>,
+            msg: Msg
+          ) => U)
+          | UpdateRecord<Model, Msg, Events, Props, L, SR, UR, Rp>
         readonly view: (
           h: ViewHelper<Model, Props, Msg, V, L, Sl, SR>,
           model: Model
@@ -3094,6 +3153,7 @@ export declare namespace Definition {
         readonly model: any
         readonly props: any
         readonly reads: any
+        readonly collected: any
       }) => unknown)
       | undefined
     /** The Schema of what the component shares, or `undefined` when its `shares` gives none. */
@@ -3102,7 +3162,9 @@ export declare namespace Definition {
     readonly collects:
       | {
         readonly schema: Schema.Codec<any, any>
-        readonly onChange: (collected: ReadonlyArray<never>) => unknown
+        readonly onChange?:
+          | ((collected: ReadonlyArray<never>) => unknown)
+          | undefined
       }
       | undefined
     /** The `SharedKey` the component adopts as an owner, or `undefined` when it is its own key. */
@@ -3288,7 +3350,8 @@ export interface DefineOptions<
   SV,
   Rp,
   SA = SelfAbove<SV>,
-  SK = never
+  SK = never,
+  Rc = Rp
 > {
   readonly name: Name
   readonly props?: Schema.Codec<Props, any> | undefined
@@ -3378,13 +3441,13 @@ export interface DefineOptions<
    *
    * `value` takes `{ model, props, reads }`, with `reads` as `p.reads` holds them, so an owner can
    * share what it derives from the owners above it. To read its own kind there, give `schema` or
-   * annotate what `value` returns.
+   * annotate what `value` returns. With `collects`, it takes `collected` too.
    */
   readonly shares?:
-    | SharesValue<Model, Props, SO, SOpt, SA, SV>
+    | SharesValue<Model, Props, SO, SOpt, SA, SV, never>
     | {
-      /** What the readers below read, from the owner's Model, props and reads. */
-      readonly value: SharesValue<Model, Props, SO, SOpt, SA, SV>
+      /** What the readers below read, from the owner's Model, props, reads and `collected`. */
+      readonly value: SharesValue<Model, Props, SO, SOpt, SA, SV, Rc>
       /** The Schema of the value. */
       readonly schema?: Schema.Codec<SV, any> | undefined
       /**
@@ -3397,29 +3460,27 @@ export interface DefineOptions<
        * owner's name, `schema`, `receives` and `collects.schema`; give `schema` too.
        */
       readonly key?:
-        | (SK & NoInfer<SharedKey<Name, SV, Tagged<Msg, Tags>>>)
-        | undefined
-    }
-    | {
-      readonly value: SharesValue<Model, Props, SO, SOpt, SA, SV>
-      readonly schema?: Schema.Codec<SV, any> | undefined
-      readonly receives?: ReadonlyArray<Tags> | undefined
-      readonly key?:
         | (SK & NoInfer<SharedKey<Name, SV, Tagged<Msg, Tags>, Rp>>)
         | undefined
-      /** What the owner collects from the readers below it. */
-      readonly collects: {
-        /** The Schema of what each reader below reports with `report`. */
-        readonly schema: Schema.Codec<Rp, any>
-        /**
-         * The message for the current reports, one per reader, in no promised order. It's
-         * dispatched once a render pass has nothing left to render, when it differs from the last
-         * one, which starts as `onChange([])`.
-         */
-        readonly onChange: (
-          collected: ReadonlyArray<NoInfer<Rp>>
-        ) => NoInfer<Msg>
-      }
+      /**
+       * What the owner collects from the readers below it: what each one's `report` returns. The
+       * owner reads the reports as `collected` in `value`, `p` and `$`, one per mounted reader, in
+       * no promised order, as the last render pass settled them.
+       */
+      readonly collects?:
+        | {
+          /** The Schema of what each reader below reports with `report`. */
+          readonly schema: Schema.Codec<Rp, any>
+          /**
+           * The message to send when the reports change, once a render pass has nothing left to
+           * render. Its `update` sees the new reports in `$.collected`. Leave it out to only read
+           * `collected`.
+           */
+          readonly onChange?:
+            | ((collected: ReadonlyArray<NoInfer<Rp>>) => NoInfer<Msg>)
+            | undefined
+        }
+        | undefined
     }
     | undefined
   /**
@@ -3509,7 +3570,8 @@ export interface Define<V extends View.Elements> {
     SV = never,
     Rp = never,
     SA = SelfAbove<SV>,
-    SK = never
+    SK = never,
+    Rc = Rp
   >(
     options: DefineOptions<
       Name,
@@ -3528,7 +3590,8 @@ export interface Define<V extends View.Elements> {
       SV,
       Rp,
       SA,
-      SK
+      SK,
+      Rc
     >
   ): Defined<Name, Props, Model, Msg, Events, V, L, Tags, Sl, SR, SV, Rp, SK>
 }
@@ -3831,7 +3894,10 @@ export const define = <
   Rp = never,
   // Only inferred: typing `shares`'s self read by `SV` directly would fix `SV` to `never`.
   SA = SelfAbove<SV>,
-  SK = never
+  SK = never,
+  // `Rp` as `value` sees it in `collected`. Typing it by `Rp` directly would fix `Rp` before `value` is
+  // inferred, and leave a self read's `onChange` with `SV` as `never`.
+  Rc = Rp
 >(
   options:
     & DefineOptions<
@@ -3851,7 +3917,8 @@ export const define = <
       SV,
       Rp,
       SA,
-      SK
+      SK,
+      Rc
     >
     & {
       readonly elements?: View.Vocabulary<V> | undefined
@@ -3906,7 +3973,8 @@ export const define = <
             $.queries,
             $.reads,
             msg,
-            ($ as AnyUpdate$)["~self"]
+            ($ as AnyUpdate$)["~self"],
+            ($ as AnyUpdate$).collected
           ),
           msg
         )
@@ -4043,7 +4111,8 @@ const finish = (
         msg: unknown,
         props: unknown,
         results?: Results,
-        shared?: SharedRecord | SharedLookup
+        shared?: SharedRecord | SharedLookup,
+        collected?: ReadonlyArray<unknown>
       ) =>
         toNext(
           updateFn(
@@ -4057,7 +4126,10 @@ const finish = (
                 ? sharedReads.values(definition.name, reads, shared)
                 : shared,
               msg,
-              component
+              component,
+              definition.collects === undefined
+                ? undefined
+                : collected ?? sharedReads.noReports
             ),
             msg
           )
@@ -4143,6 +4215,9 @@ const finish = (
               reads,
               context.shared
             )
+          }
+          if (definition.collects !== undefined) {
+            p.collected = context.collected ?? sharedReads.noReports
           }
           return parts(p, model)
         },
