@@ -2989,7 +2989,10 @@ export interface Definition<
             $: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>,
             msg: Msg
           ) => U)
-          | UpdateRecord<Model, Msg, Events, Props, L, SR, UR, Rp>
+          | (
+            & UpdateRecord<Model, Msg, Events, Props, L, SR, UR, Rp>
+            & DispatchedByTag<Msg>
+          )
         readonly subscriptions?:
           | ((
             $: Current<Model, Props, QueryResults<L>>
@@ -3239,7 +3242,8 @@ export interface Logic<
  * the host's messages, and may handle a shared one too, after the logic's
  * handler, on the Model it returned. `init` returns the host's own Model
  * fields, and its Commands run after the logic's. `subscriptions` and `head`
- * are appended to the logic's.
+ * are appended to the logic's. A message both Schemas accept goes to the
+ * logic first. `update` is a function when a message has no `_tag`.
  *
  * @stability experimental
  * @category models
@@ -3305,7 +3309,11 @@ export interface Hosted<
           $: Update<Model, Msg, Events, Props, L, Msg, SR>,
           msg: Msg
         ) => U)
-        | UpdateRecord<Model, Msg, Events, Props, L, SR, UR>
+        // A record only when every message has a tag to find its handler by.
+        | (
+          & UpdateRecord<Model, Msg, Events, Props, L, SR, UR>
+          & DispatchedByTag<Msg>
+        )
       >
   ): Component<
     Name,
@@ -3797,14 +3805,20 @@ export interface Define<V extends View.Elements> {
     logic: Logic<Name, Props, Model, Msg, Events, R, L, Sl, SR>,
     extra?: {
       readonly message?: Schema.Codec<HMsg, any> | undefined
+      // A Struct: the hosted Model is one Struct of the logic's fields and these.
       readonly model?:
-        | (Schema.Codec<HModel, any> & NewFields<HModel, Model>)
+        | (
+          & Schema.Codec<HModel, any>
+          & { readonly fields: Schema.Struct.Fields }
+          & NewFields<HModel, Model>
+        )
         | undefined
     }
   ): Hosted<
     Name,
     Props,
-    Model & HModel,
+    // Just `Model` without host fields: `Model & {}` would drop `null` from a nullable Model.
+    [keyof HModel] extends [never] ? Model : Model & HModel,
     Msg | HMsg,
     Events,
     R,
@@ -4302,16 +4316,22 @@ const host = (
   const definition = logic.definition
   const shared: LogicOptions = (logic as any)["~logic"]
   const own = rest.update as AnyUpdate | Record<string, AnyUpdate> | undefined
-  const fields = model?.fields
-  const field = fields && Object.keys(fields)[0]
-  if (field !== undefined && !("fields" in definition.model)) {
+  // Reflect.ownKeys, so a symbol field counts too.
+  const keys = model ? Reflect.ownKeys(model.fields) : []
+  const fields = keys.length > 0
+  if (fields && !("fields" in definition.model)) {
     throw new Error(
       `${definition.name}: a host's Model fields need a Schema.Struct Model`
     )
   }
-  // A shared Model that lost the host's fields gets them back.
-  const keep = (model: any, next: any) =>
-    field === undefined || field in next ? next : { ...model, ...next }
+  // `next` with each host field it lacks taken from `model`. Nothing else is taken, so a field the logic
+  // dropped stays dropped.
+  const keep = (model: any, next: any) => {
+    for (const key of keys) {
+      if (key in model && !(key in next)) next = { ...next, [key]: model[key] }
+    }
+    return next
+  }
   const sharedUpdate = toUpdateFn(shared.update)
   const kept: AnyUpdate = ($, msg) => {
     const next = sharedUpdate($, msg)
@@ -4319,7 +4339,8 @@ const host = (
       ? next.set(keep($.model, next.model))
       : keep($.model, next)
   }
-  const isHost = message && Schema.is(message)
+  // The logic sees every message its Schema accepts first, even one the host's Schema accepts too.
+  const isShared = message && Schema.is(definition.message)
   const init = rest.init
   const restore = definition.restore
   const both = <A extends ($: any) => any>(
@@ -4332,22 +4353,23 @@ const host = (
     message: message
       ? Schema.Union([definition.message, message])
       : definition.message,
-    model: field === undefined
-      ? definition.model
-      : Schema.Struct({
+    model: fields
+      ? Schema.Struct({
         ...(definition.model as any).fields,
-        ...fields
-      }) as any,
-    restore: field === undefined || !restore
-      ? restore
-      : (model, props) => keep(model, restore(model, props))
+        ...model!.fields
+      }) as any
+      : definition.model,
+    restore: fields && restore
+      ? (model, props) => keep(model, restore(model, props))
+      : restore
   }, {
     init: init
       ? ($) => {
         const a = toNext(shared.init($))
         const b = toNext(init($))
         return makeStep(
-          field === undefined ? a.model : { ...a.model, ...b.model },
+          // The logic's Model has none of the host's fields, so this takes only those from the host's init.
+          keep(b.model, a.model),
           [...a.commands, ...b.commands],
           [...a.events, ...b.events],
           noEffects,
@@ -4358,7 +4380,7 @@ const host = (
       : shared.init,
     update: ($, msg: any) => {
       const after = typeof own === "function" ? own : own?.[msg?._tag]
-      return isHost && isHost(msg)
+      return isShared && !isShared(msg)
         ? after!($, msg)
         : after
         ? $.combine(kept, after)

@@ -262,4 +262,36 @@ describe("Definition.logic", () => {
       Effect.scoped,
       Effect.provide(Layer.merge(TestHost.layer(), GetName.layer))
     ))
+
+  it.effect("the logic sees its messages first and keeps a field it clears; the host keeps only its declared fields", () =>
+    Effect.gen(function*() {
+      const NoteMessage = UiSchema.TaggedEnum({ Saved: {} })
+      const NoteLogic = Component.define({
+        name: "Note",
+        model: Schema.Struct({
+          saves: Schema.Number,
+          draft: Schema.optionalKey(Schema.String)
+        }),
+        message: NoteMessage
+      }).logic({
+        init: () => ({ saves: 0, draft: "" }),
+        // A whole new Model without `draft`, which clears it.
+        update: { Saved: ($) => ({ saves: $.model.saves + 1 }) }
+      })
+      // The host's Schema accepts `Saved` too.
+      const AnyTagged = Schema.Struct({ _tag: Schema.String })
+      const Note = Html.component(NoteLogic, {
+        message: AnyTagged,
+        model: Schema.Struct({ open: Schema.Boolean })
+      }).make({
+        // `saves` isn't the host's, so it's left out.
+        init: () => ({ open: true, saves: 9 }),
+        update: ($) => $.model,
+        view: (h) => h.p("")
+      })
+      const story = yield* Story.make(Note, {})
+      assert.deepStrictEqual(story.model, { saves: 0, draft: "", open: true })
+      story.send(NoteMessage.Saved())
+      assert.deepStrictEqual(story.model, { saves: 1, open: true })
+    }))
 })

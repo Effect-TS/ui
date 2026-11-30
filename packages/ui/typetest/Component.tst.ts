@@ -694,5 +694,31 @@ describe("Component", () => {
       // @ts-expect-error Property 'init' is missing
       Open.make({ view })
     })
+
+    it("needs an update function for messages without a tag", () => {
+      const view = (h: View.Helper<any, any>) => h.el("p")
+      const Strings = Html.component(CounterLogic, { message: Schema.String })
+      // @ts-expect-error Type '{}' is not assignable to type '($
+      Strings.make({ update: {}, view })
+      expect(Strings.make({ update: ($) => $.model, view })).type.not
+        .toRaiseError()
+    })
+
+    it("keeps a nullable Model with no host fields, and takes only a Struct of them", () => {
+      const NullLogic = Component.define({
+        name: "Null",
+        model: Schema.Null,
+        message: LogicMessage
+      }).logic({ init: () => null, update: { Saved: () => null } })
+      const view = (h: View.Helper<any, any>) => h.el("p")
+      const Null = Html.component(NullLogic).make({ view })
+      expect<Component.Model<typeof Null>>().type.toBe<null>()
+      const Either = Schema.Union([
+        Schema.Struct({ open: Schema.Boolean, a: Schema.String }),
+        Schema.Struct({ open: Schema.Boolean })
+      ])
+      // @ts-expect-error Property 'fields' is missing
+      Html.component(CounterLogic, { model: Either })
+    })
   })
 })
