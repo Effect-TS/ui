@@ -1,5 +1,4 @@
 import { Router } from "@effect/ui"
-import { DevTools } from "@effect/ui-devtools"
 import { BrowserRouter, HtmlHydrate } from "@effect/ui/html"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
@@ -20,12 +19,10 @@ const Main = Layer.effectDiscard(Effect.gen(function*() {
 })).pipe(
   Layer.provide([
     BrowserRouter.layer({ routes: AppRoute }),
-    // A build is static files with no `/api/domains`, so it searches the
-    // sample catalog in the browser.
+    // Static builds have no /api/domains endpoint; search the sample catalog.
     import.meta.env.PROD
       ? Domains.layerSample
-      : Domains.layerHttp.pipe(Layer.provide(FetchHttpClient.layer)),
-    DevTools.layer()
+      : Domains.layerHttp.pipe(Layer.provide(FetchHttpClient.layer))
   ])
 )
 
