@@ -195,7 +195,7 @@ describe("VirtualList", () => {
     await list.close()
   })
 
-  it("keeps the active sticky row with spacers, holds rows when content grows, and anchors scroll on the window's first row", async () => {
+  it("pins section headers, hands off at the next header, and preserves the visible row through resizing and prepending", async () => {
     const keys = Array.from({ length: 1000 }, (_, i) => "k" + i)
     const list = await setup({ keys, itemSize: 40, sticky: [0, 100, 400] })
     await list.layOut()
@@ -204,6 +204,8 @@ describe("VirtualList", () => {
       list.children(),
       "header s4000 100 s7840 " + span(297, 312) + " s27480"
     )
+
+    assert.strictEqual(list.row(100).props.top, 8000)
 
     // Rows 100 and 297 to 312 grow to 80 around the spacers native still has.
     const rows = [100, ...Array.from({ length: 16 }, (_, i) => 297 + i)]
@@ -225,11 +227,22 @@ describe("VirtualList", () => {
     assert.include(list.children(), " 300 ")
     assert.strictEqual(list.events[list.events.length - 1]!.first, 300)
 
-    // Native keeps row 300 in place, then a scroll moves to row 301.
-    await list.scrollTo(11940 + 3 * 80, grown)
+    assert.strictEqual(list.scrolls().at(-1), 24020)
+    await list.scrollTo(24020, grown)
     assert.strictEqual(list.events[list.events.length - 1]!.first, 300)
-    await list.scrollTo(11940 + 4 * 80, grown)
+    await list.scrollTo(24100, grown)
     assert.strictEqual(list.events[list.events.length - 1]!.first, 301)
+
+    await list.scrollTo(20 + 400 * 80 - 16)
+    assert.strictEqual(list.row(100).props.top, 23920)
+    await list.scrollTo(20 + 400 * 80 + 8)
+    assert.strictEqual(list.row(400).props.top, 8)
+    await list.setProps({
+      keys: ["prepended", ...keys],
+      itemSize: 40,
+      sticky: [1, 101, 401]
+    })
+    assert.strictEqual(list.scrolls().at(-1), 32108)
     await list.close()
   })
 

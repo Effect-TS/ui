@@ -33,6 +33,7 @@ pnpm bundle    # dist/main.jsbundle
 - The app launches with no red screen and shows the first screen.
 - Clicking the counter increments it. Typing in the input updates the name, and Reset clears it.
 - Add 20 rows and scroll with a trackpad or wheel. The count stays visible at the top, halfway down, and at the bottom. The divider fades in as the rows scroll, and new rows fade in when added.
+- Open **Long list** and scroll quickly through its 10,000 mixed-height rows. Each section header pins to the top until the next pushes it away. **Row 5000** and **End** jump to sections 50 and 99.
 - The About link pushes the second screen with a slide. Its Back button returns to the first screen with the count kept.
 - Resizing the window lays the screen out again.
 - Editing `../native/src/App.ts` swaps the component in place and keeps its state.
