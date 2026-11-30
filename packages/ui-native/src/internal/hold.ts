@@ -179,3 +179,22 @@ export const hold = (
     put(run.spacer, "height", size)
   }
 }
+
+/**
+ * Gives the spacers of a scroll view that no longer holds its items the
+ * geometry the list gave them.
+ *
+ * @internal
+ */
+export const unhold = (n: NativeNode) => {
+  for (let k = n.inner?.first; k !== undefined; k = k.next) {
+    if (!spacers.has(k)) continue
+    const held = sizes.get(k)
+    sizes.delete(k)
+    // A size the list changed since is already the list's.
+    if (held !== undefined && same(held[1], k.props.height as number)) {
+      put(k, "height", held[0])
+    }
+    if (k.props.marginTop !== undefined) k.host.set(k, "marginTop", undefined)
+  }
+}

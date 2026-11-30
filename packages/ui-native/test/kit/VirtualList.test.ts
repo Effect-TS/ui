@@ -5,6 +5,7 @@ import {
   type VirtualListProps
 } from "@effect/ui-native/kit/VirtualList"
 import * as Native from "@effect/ui-native/Native"
+import type * as NativeHost from "@effect/ui-native/NativeHost"
 import * as Renderer from "@effect/ui/Renderer"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Virtualizer from "@effect/ui/Virtualizer"
@@ -350,21 +351,24 @@ const Sections = Native.component({
     scrollTo: Schema.NullOr(Virtualizer.ScrollTo),
     // The keys of rows that grew, which show a `+`.
     grown: Schema.Array(Schema.String),
-    measure: Schema.Boolean
+    measure: Schema.Boolean,
+    pinned: Schema.Boolean
   }),
   message: UiSchema.TaggedEnum({
     Jumped: { key: Schema.String },
     Prepended: {},
     Appended: {},
     Grown: { key: Schema.String },
-    Fixed: {}
+    Fixed: {},
+    Unpinned: {}
   })
 }).make({
   init: () => ({
     ...rowsOf(0, 10_000),
     scrollTo: null,
     grown: [],
-    measure: true
+    measure: true,
+    pinned: true
   }),
   update: {
     Appended: ({ model }) => ({
@@ -373,6 +377,7 @@ const Sections = Native.component({
     }),
     Grown: ($, { key }) => $.evolve({ grown: (keys) => [...keys, key] }),
     Fixed: ($) => $.evolve({ measure: () => false }),
+    Unpinned: ($) => $.evolve({ pinned: () => false }),
     Jumped: ($, { key }) =>
       $.evolve({
         scrollTo: (last) => ({
@@ -401,13 +406,13 @@ const Sections = Native.component({
             const header = row % section === 0
             return list.item({
               element: h.view.key(model.keys[index]!).pipe(
-                header ? Animation.stickyHeader() : identity
+                header && model.pinned ? Animation.stickyHeader() : identity
               ),
               index
             }).children(
               h.text.children(
                 header
-                  ? "S" + row / section
+                  ? (model.pinned ? "S" : "H") + row / section
                   : String(row) +
                     (model.grown.includes(model.keys[index]!) ? "+" : "")
               )
@@ -423,7 +428,7 @@ const Sections = Native.component({
 const sizeOf = (label: string): number =>
   label === "End"
     ? 60
-    : label.startsWith("S")
+    : /^[SH]/.test(label)
     ? 30
     : label.endsWith("+")
     ? sizeOf(label.slice(0, -1)) + 50
@@ -623,6 +628,13 @@ const sections = async () => {
     ...t,
     /** The length of the content native last laid out. */
     length: () => length,
+    /** Where native last laid out the item showing `text`. */
+    at: (text: string) => {
+      const k = contentOf(fabric.committed())!.children.find((k) =>
+        textOf(k) === text
+      )
+      return k && frames.get(k.tag)![0]
+    },
     errors,
     idle,
     drag,
@@ -699,6 +711,71 @@ describe("VirtualList with sticky headers", () => {
       t.root.send({ _tag: "Appended" })
       await t.idle()
       assert.strictEqual(t.length(), length + 20 * 48)
+      assert.deepStrictEqual(t.errors, [])
+    } finally {
+      await t.close()
+    }
+  })
+
+  it("puts the rows back where the list has them once its headers stop docking", async () => {
+    const t = await sections()
+    try {
+      t.root.send({ _tag: "Fixed" })
+      await t.idle()
+      t.root.send({ _tag: "Jumped", key: "5000" })
+      await t.idle()
+      await t.drag(10, 1)
+      t.root.send({ _tag: "Prepended" })
+      await t.idle()
+      t.root.send({ _tag: "Unpinned" })
+      await t.idle()
+      await t.drag(-1_000_000, 1)
+      assert.strictEqual(t.at("-20"), 0)
+    } finally {
+      await t.close()
+    }
+  })
+
+  it("holds the items of a new surface after a commit that throws", async () => {
+    const first = await sections()
+    try {
+      // A spacer's margin the hold takes back has it commit again, which
+      // throws.
+      const find = (
+        n: NativeHost.NativeNode
+      ): NativeHost.NativeNode | undefined => {
+        if (n.inner !== undefined) return n
+        for (let k = n.first; k !== undefined; k = k.next) {
+          const found = find(k)
+          if (found !== undefined) return found
+        }
+      }
+      const spacer = find(first.made.root)!.inner!.first!
+      const { ui } = first.fabric
+      const complete = ui.completeRoot
+      let calls = 0
+      ui.completeRoot = (tag, set) => {
+        if (++calls === 2) throw new Error("boom")
+        complete(tag, set)
+      }
+      spacer.host.set(spacer, "marginTop", 100)
+      try {
+        assert.throws(() => spacer.host.commit(), "boom")
+      } finally {
+        ui.completeRoot = complete
+      }
+    } finally {
+      await first.close()
+    }
+    const t = await sections()
+    try {
+      t.root.send({ _tag: "Fixed" })
+      await t.idle()
+      t.root.send({ _tag: "Jumped", key: "5000" })
+      await t.idle()
+      await t.drag(10, 1)
+      t.root.send({ _tag: "Prepended" })
+      await t.idle()
       assert.deepStrictEqual(t.errors, [])
     } finally {
       await t.close()

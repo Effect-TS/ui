@@ -70,7 +70,7 @@
  */
 import * as View from "@effect/ui/View"
 import { dual } from "effect/Function"
-import { hold, installHold, record } from "../internal/hold.ts"
+import { hold, installHold, record, unhold } from "../internal/hold.ts"
 import { commits, listeners, precommits, props } from "../internal/kinds.ts"
 import { container, mounted, rootOf, surface } from "../internal/node.ts"
 import { rectOf } from "../internal/touch.ts"
@@ -1061,6 +1061,7 @@ const assign = (host: Native.ViewHost) => {
     } else {
       clearTimeout(st.timer)
       d.sticky.delete(n)
+      unhold(n)
       restore(n, headers.has(n) ? [] : ["onLayout"])
     }
   }
@@ -1284,8 +1285,11 @@ const flush = (host: Native.ViewHost) => {
   // frame.
   if (docking?.measure(d) === true && again < 2) {
     again++
-    host.commit()
-    again--
+    try {
+      host.commit()
+    } finally {
+      again--
+    }
     return
   }
   for (const [n, e] of d.entries) {
