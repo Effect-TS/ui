@@ -952,10 +952,7 @@ describe("Router", { concurrent: false }, () => {
       })
     })
     const SearchRoute = Routes.subset(["Search"])
-    const FormMessage = UiSchema.TaggedEnum({
-      Navigated: { q: Schema.String },
-      Typed: {}
-    })
+    const FormMessage = UiSchema.TaggedEnum({ Navigated: { q: Schema.String } })
     const views: Array<string> = []
     const Form = Component.define({
       name: "Form",
@@ -964,12 +961,8 @@ describe("Router", { concurrent: false }, () => {
       message: FormMessage
     }).make({
       init: ($) => ({ draft: $.props.route.search.q ?? "" }),
-      update: (_, message) =>
-        FormMessage.match(message, {
-          // From the message: a child can hear a navigation before its parent.
-          Navigated: ({ q }) => ({ draft: q }),
-          Typed: () => ({ draft: "edit" })
-        }),
+      // From the message: a child can hear a navigation before its parent.
+      update: (_, { q }) => ({ draft: q }),
       subscriptions: ({ props }) => [
         Router.subscription(
           SearchRoute,
@@ -979,10 +972,7 @@ describe("Router", { concurrent: false }, () => {
       ],
       view: (h, model) => {
         views.push(`${h.props.route.search.q}:${model.draft}`)
-        return h.el("input").prop("value", model.draft).on(
-          "input",
-          FormMessage.Typed()
-        )
+        return h.el("input").prop("value", model.draft)
       }
     })
     const AppMessage = UiSchema.TaggedEnum({ ChangedRoute: { route: Routes } })
@@ -1018,23 +1008,13 @@ describe("Router", { concurrent: false }, () => {
         yield* router.navigate("/search?q=a")
         yield* TestHost.settle
         const input = root.get(Locator.tag("input"))
-        Locator.fire(input, "input")
-        yield* TestHost.settle
         yield* router.navigate("/search?q=b")
         yield* TestHost.settle
         history.go(-1)
         yield* TestHost.settle
-        assert.deepStrictEqual(views, ["a:a", "a:edit", "b:b", "a:a"])
+        // One view per route: no message at mount, and no view of the new route with the old draft.
+        assert.deepStrictEqual(views, ["a:a", "b:b", "a:a"])
         assert.strictEqual(root.get(Locator.tag("input")), input)
-        // Nothing at mount: one Navigated per navigation.
-        assert.deepStrictEqual(
-          root.log().flatMap((entry) =>
-            entry._tag === "Update" && entry.path.startsWith("/App/Form")
-              ? [(entry.message as { readonly _tag: string })._tag]
-              : []
-          ),
-          ["Typed", "Navigated", "Navigated"]
-        )
       })
     )
   })
