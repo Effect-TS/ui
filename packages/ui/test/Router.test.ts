@@ -944,6 +944,101 @@ describe("Router", { concurrent: false }, () => {
     )
   })
 
+  it.effect("a child resets its draft from the route in the first view of the route, on the same input", () => {
+    const Routes = Route.union({
+      Home: Route.make("/"),
+      Search: Route.make("/search", {
+        search: { q: Schema.optional(Schema.String) }
+      })
+    })
+    const FormMessage = UiSchema.TaggedEnum({
+      Navigated: { q: Schema.String },
+      Typed: { value: Schema.String }
+    })
+    const views: Array<string> = []
+    const Form = Component.define({
+      name: "Form",
+      props: Schema.Struct({ route: Routes }),
+      model: Schema.Struct({ draft: Schema.String }),
+      message: FormMessage
+    }).make({
+      init: ($) => ({ draft: $.props.route.search.q ?? "" }),
+      update: (_, message) =>
+        FormMessage.match(message, {
+          // From the message: a child can hear a navigation before its parent.
+          Navigated: ({ q }) => ({ draft: q }),
+          Typed: ({ value }) => ({ draft: value })
+        }),
+      subscriptions: ({ props }) => [
+        Router.subscription(
+          Routes,
+          props.route,
+          (route) => FormMessage.Navigated({ q: route.search.q ?? "" })
+        )
+      ],
+      view: (h, model) => {
+        views.push(`${h.props.route.search.q}:${model.draft}`)
+        return h.el("input").prop("value", model.draft).on(
+          "input",
+          ({ value }: { readonly value: string }) =>
+            FormMessage.Typed({ value })
+        )
+      }
+    })
+    const AppMessage = UiSchema.TaggedEnum({ ChangedRoute: { route: Routes } })
+    const App = Component.define({
+      name: "App",
+      props: Schema.Struct({ route: Routes }),
+      model: Schema.Struct({ route: Routes }),
+      message: AppMessage
+    }).make({
+      init: ($) => ({ route: $.props.route }),
+      update: (_, { route }) => ({ route }),
+      subscriptions: ({ model }) => [
+        Router.subscription(
+          Routes,
+          model.route,
+          (route) => AppMessage.ChangedRoute({ route })
+        )
+      ],
+      view: (h, model) =>
+        Routes.match(model.route, {
+          Home: () => h.el("p", "home"),
+          Search: (route) => Form(h, { props: { route } })
+        })
+    })
+    const history = Router.memoryHistory("/")
+    return run(
+      Router.make({ routes: Routes, history }),
+      Effect.gen(function*() {
+        const router = yield* Router.Router
+        const root = yield* TestHost.mount(App, Router.props(Routes))
+        yield* TestHost.settle
+        // Mounted by a navigation, the form listens after the root, so the root hears each one first.
+        yield* router.navigate("/search?q=a")
+        yield* TestHost.settle
+        const input = root.get(Locator.tag("input"))
+        Locator.fire(input, "input", { value: "edit" })
+        yield* TestHost.settle
+        yield* router.navigate("/search?q=b")
+        yield* TestHost.settle
+        history.go(-1)
+        yield* TestHost.settle
+        assert.deepStrictEqual(views, ["a:a", "a:edit", "b:b", "a:a"])
+        assert.strictEqual(root.get(Locator.tag("input")), input)
+        // Nothing at mount: one Navigated per navigation.
+        assert.deepStrictEqual(
+          root.log().flatMap((entry) =>
+            entry._tag === "Update" && entry.path.startsWith("/App/Form")
+              ? [(entry.message as { readonly _tag: string })._tag]
+              : []
+          ),
+          ["Typed", "Navigated", "Navigated"]
+        )
+      })
+    )
+  })
+
   it.effect("starts changes with the current location", () => {
     const { layer } = setup("/people/3")
     return Effect.gen(function*() {
