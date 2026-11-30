@@ -85,17 +85,20 @@ export const ResponseType: Context.Reference<"text" | "binary"> = Context
 /** What native has sent for a request, and who is waiting on it. */
 class Exchange {
   readonly chunks: Array<string> = []
+  /** Native's `didReceiveNetworkResponse` payload: id, status, headers, url. */
+  head: Array<any> | undefined = undefined
   /** `undefined` while it loads, `null` once complete, else native's error. */
   error: string | null | undefined = undefined
-  streamed = false
+  id: number | undefined = undefined
   readonly listeners = new Set<() => void>()
-  onResponse:
-    | ((
-      status: number,
-      headers: Record<string, string> | null,
-      url: string | null
-    ) => void)
-    | undefined = undefined
+
+  readonly networking: any
+  readonly exchanges: Map<number, Exchange>
+
+  constructor(networking: any, exchanges: Map<number, Exchange>) {
+    this.networking = networking
+    this.exchanges = exchanges
+  }
 
   notify() {
     for (const listener of this.listeners) listener()
@@ -105,6 +108,19 @@ class Exchange {
     if (this.error !== undefined) return
     this.error = error
     this.notify()
+  }
+
+  start(id: number) {
+    this.id = id
+    this.exchanges.set(id, this)
+  }
+
+  // The signal's listener, so it keeps only the exchange alive.
+  readonly abort = () => {
+    if (this.id === undefined || this.error !== undefined) return
+    this.exchanges.delete(this.id)
+    this.networking.abortRequest(this.id)
+    this.end("aborted")
   }
 }
 
@@ -119,11 +135,10 @@ const exchangesOf = perDevice((device) => {
       const exchange = exchanges.get(payload[0])
       if (exchange !== undefined) f(exchange, payload)
     })
-  on(
-    "didReceiveNetworkResponse",
-    (exchange, [, status, headers, url]) =>
-      exchange.onResponse?.(status, headers, url)
-  )
+  on("didReceiveNetworkResponse", (exchange, payload) => {
+    exchange.head = payload
+    exchange.notify()
+  })
   const data = (exchange: Exchange, [, chunk]: Array<any>) => {
     exchange.chunks.push(chunk)
     exchange.notify()
@@ -160,75 +175,20 @@ const convert = (body: any): object | undefined =>
     }
     : typeof body.getParts === "function"
     ? { formData: body.getParts() }
-    : typeof FormData !== "undefined" && body instanceof FormData
-    ? partsOf(body)
     : undefined
-
-// A FormData without React Native's `getParts`, as in tests. Native sends a
-// file part only from a `uri`, which a standard FormData can't hold.
-const partsOf = (form: FormData): object | undefined => {
-  const formData = []
-  for (const [fieldName, value] of form) {
-    if (typeof value !== "string") return undefined
-    formData.push({
-      string: value,
-      fieldName,
-      headers: { "content-disposition": `form-data; name="${fieldName}"` }
-    })
-  }
-  return { formData }
-}
-
-const bodyOf = (
-  request: HttpClientRequest.HttpClientRequest
-): Effect.Effect<any, HttpClientError.HttpClientError> => {
-  const body = request.body
-  const encodeError = (
-    options: { readonly description: string } | { readonly cause: unknown }
-  ) =>
-    new HttpClientError.HttpClientError({
-      reason: new HttpClientError.EncodeError({ request, ...options })
-    })
-  if (body._tag === "Stream") {
-    return Effect.mapBoth(Stream.mkUint8Array(body.stream), {
-      onFailure: (cause) => encodeError({ cause }),
-      onSuccess: convert
-    })
-  }
-  const data = convert(
-    body._tag === "Empty"
-      ? undefined
-      : body._tag === "FormData"
-      ? body.formData
-      : body.body
-  )
-  return data
-    ? Effect.succeed(data)
-    : Effect.fail(encodeError({
-      description:
-        "React Native's Networking module can't send this body: send a string, bytes, or React Native's FormData"
-    }))
-}
 
 const client = HttpClient.make((request, url, signal, fiber) => {
   const transportError = (cause: unknown) =>
     new HttpClientError.HttpClientError({
       reason: new HttpClientError.TransportError({ request, cause })
     })
-  // Fails once the request's scope closes, which may be before it is sent.
-  const aborted = Effect.callback<never, HttpClientError.HttpClientError>(
-    (resume) => {
-      const onAbort = () => resume(Effect.fail(transportError(signal.reason)))
-      if (signal.aborted) return onAbort()
-      signal.addEventListener("abort", onAbort)
-      return Effect.sync(() => signal.removeEventListener("abort", onAbort))
-    }
-  )
-  if (signal.aborted) return aborted
-  const body = request.body._tag === "Stream"
-    ? Effect.raceFirst(bodyOf(request), aborted)
-    : bodyOf(request)
-  return Effect.flatMap(body, (data) =>
+  const encodeError = (
+    options: { readonly description: string } | { readonly cause: unknown }
+  ) =>
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.EncodeError({ request, ...options })
+    })
+  const send = (data: any) =>
     Effect.callback<
       HttpClientResponse.HttpClientResponse,
       HttpClientError.HttpClientError
@@ -241,57 +201,45 @@ const client = HttpClient.make((request, url, signal, fiber) => {
       if (networking === undefined) {
         return fail("React Native's Networking module isn't available")
       }
-      const exchanges = exchangesOf(device)
       const binary = fiber.getRef(ResponseType) === "binary"
-      const exchange = new Exchange()
-      let id: number | undefined
-      const abort = () => {
-        if (id === undefined || exchange.error !== undefined) return
-        exchanges.delete(id)
-        networking.abortRequest(id)
-        exchange.end("aborted")
-      }
-      const failed = () => fail(exchange.error)
-      exchange.listeners.add(failed)
-      exchange.onResponse = (status, headers, responseURL) => {
-        exchange.onResponse = undefined
-        exchange.listeners.delete(failed)
+      const exchange = new Exchange(networking, exchangesOf(device))
+      const ready = () => {
+        const head = exchange.head
+        if (head === undefined) {
+          if (exchange.error !== undefined) fail(exchange.error)
+          return
+        }
+        exchange.listeners.delete(ready)
         resume(Effect.succeed(
           new Response(
             request,
-            status,
-            Headers.fromInput(headers ?? {}),
-            responseURL || url.href.split("#")[0],
+            head[1],
+            Headers.fromInput(head[2] ?? {}),
+            head[3] || url.href.split("#")[0],
             exchange,
             binary
           )
         ))
       }
-      const started = (requestId: number) => {
-        id = requestId
-        exchanges.set(requestId, exchange)
+      exchange.listeners.add(ready)
+      const started = (id: number) => {
+        exchange.start(id)
         // iOS gives the id after the request is sent; it may be aborted since.
-        if (signal.aborted) abort()
+        if (signal.aborted) exchange.abort()
       }
-      signal.addEventListener("abort", abort, { once: true })
+      signal.addEventListener("abort", exchange.abort, { once: true })
       const devToolsRequestId = (globalThis as any).__NETWORK_REPORTER__
         ?.createDevToolsRequestId()
       const responseType = binary ? "base64" : "text"
       if (device.os === "android") {
-        if (data.formData) {
-          data = {
-            ...data,
-            formData: data.formData.map((part: any) => ({
-              ...part,
-              headers: Object.entries(part.headers)
-            }))
-          }
-        }
+        data.formData?.forEach((part: any) => {
+          part.headers = Object.entries(part.headers)
+        })
         started(nextId++)
         networking.sendRequest(
           request.method,
           url.href,
-          id,
+          exchange.id,
           Object.entries(request.headers),
           { ...data, devToolsRequestId },
           responseType,
@@ -312,7 +260,40 @@ const client = HttpClient.make((request, url, signal, fiber) => {
           unstable_devToolsRequestId: devToolsRequestId
         }, started)
       }
-    }))
+    })
+  const body = request.body
+  if (body._tag !== "Stream") {
+    const data = convert(
+      body._tag === "Empty"
+        ? undefined
+        : body._tag === "FormData"
+        ? body.formData
+        : body.body
+    )
+    return data
+      ? send(data)
+      : Effect.fail(encodeError({
+        description:
+          "React Native's Networking module can't send this body: send a string, bytes, or React Native's FormData"
+      }))
+  }
+  // Native can't stream an upload, so the body is read first, unless the
+  // request's scope closes before or during the read.
+  if (signal.aborted) return Effect.fail(transportError(signal.reason))
+  const aborted = Effect.callback<never, HttpClientError.HttpClientError>(
+    (resume) => {
+      const onAbort = () => resume(Effect.fail(transportError(signal.reason)))
+      signal.addEventListener("abort", onAbort)
+      return Effect.sync(() => signal.removeEventListener("abort", onAbort))
+    }
+  )
+  return Effect.raceFirst(
+    Effect.mapError(
+      Stream.mkUint8Array(body.stream),
+      (cause) => encodeError({ cause })
+    ),
+    aborted
+  ).pipe(Effect.flatMap((bytes) => send({ base64: Base64.encode(bytes) })))
 })
 
 // Native decodes these as text badly: iOS drops them, Android garbles them.
@@ -336,6 +317,7 @@ class Response extends Inspectable.Class
   readonly url: string
   private readonly exchange: Exchange
   private readonly binary: boolean
+  private streamed = false
 
   constructor(
     request: HttpClientRequest.HttpClientRequest,
@@ -368,6 +350,10 @@ class Response extends Inspectable.Class
     })
   }
 
+  private failed(error: string): HttpClientError.HttpClientError {
+    return this.decodeError(`The response failed: ${error}`, error)
+  }
+
   /** Why the body can't be read, if it can't. */
   private unreadable(): HttpClientError.HttpClientError | undefined {
     const type = this.headers["content-type"]
@@ -376,17 +362,19 @@ class Response extends Inspectable.Class
         `A ${type} body can't be read as text: set NativeHttpClient.ResponseType to "binary"`
       )
     }
-    if (this.exchange.streamed) {
+    if (this.streamed) {
       return this.decodeError("The body was already read as a stream")
     }
     const error = this.exchange.error
-    if (error) return this.decodeError(`The response failed: ${error}`, error)
+    if (error) return this.failed(error)
   }
 
-  private bytes(chunk: string): Result.Result<Uint8Array, unknown> {
-    return this.binary
-      ? Base64.decode(chunk)
-      : Result.succeed((encoder ??= new TextEncoder()).encode(chunk))
+  private bytes(chunk: string): Uint8Array | HttpClientError.HttpClientError {
+    if (!this.binary) return (encoder ??= new TextEncoder()).encode(chunk)
+    const bytes = Base64.decode(chunk)
+    return Result.isSuccess(bytes)
+      ? bytes.success
+      : this.decodeError("Native sent invalid base64", bytes.failure)
   }
 
   /** The whole body, as native sent it. */
@@ -419,30 +407,20 @@ class Response extends Inspectable.Class
             }
             const unreadable = this.unreadable()
             if (unreadable) return fail(unreadable)
-            exchange.streamed = true
+            this.streamed = true
             const flush = () => {
-              // Taken rather than kept, so a long-lived stream doesn't grow.
-              for (const chunk of exchange.chunks.splice(0)) {
+              const chunks = exchange.chunks
+              for (const chunk of chunks) {
                 if (chunk === "") continue
                 const bytes = this.bytes(chunk)
-                if (Result.isFailure(bytes)) {
-                  return fail(
-                    this.decodeError(
-                      "Native sent invalid base64",
-                      bytes.failure
-                    )
-                  )
-                }
-                Queue.offerUnsafe(queue, bytes.success)
+                if (!(bytes instanceof Uint8Array)) return fail(bytes)
+                Queue.offerUnsafe(queue, bytes)
               }
+              // Taken rather than kept, so a long-lived stream doesn't grow.
+              chunks.length = 0
               if (exchange.error === null) Queue.endUnsafe(queue)
               else if (exchange.error !== undefined) {
-                fail(
-                  this.decodeError(
-                    `The response failed: ${exchange.error}`,
-                    exchange.error
-                  )
-                )
+                fail(this.failed(exchange.error))
               }
             }
             exchange.listeners.add(flush)
@@ -470,11 +448,9 @@ class Response extends Inspectable.Class
   > {
     return Effect.flatMap(this.loaded, (body) => {
       const bytes = this.bytes(body)
-      return Result.isFailure(bytes)
-        ? Effect.fail(
-          this.decodeError("Native sent invalid base64", bytes.failure)
-        )
-        : Effect.succeed(bytes.success.buffer as ArrayBuffer)
+      return bytes instanceof Uint8Array
+        ? Effect.succeed(bytes.buffer as ArrayBuffer)
+        : Effect.fail(bytes)
     })
   }
 

@@ -15,19 +15,21 @@ export const make = (
   emit: (event: string, payload: ReadonlyArray<unknown>) => void,
   fetch: () => typeof globalThis.fetch
 ) => {
+  // React Native's FormData lists its parts for native; Node's doesn't.
+  ;(FormData.prototype as any).getParts ??= function(this: FormData) {
+    return Array.from(this, ([fieldName, value]) => ({
+      string: value,
+      fieldName,
+      headers: { "content-disposition": `form-data; name="${fieldName}"` }
+    }))
+  }
   const controllers = new Map<number, AbortController>()
   let nextId = 1
-  const send = async (
-    id: number,
-    method: string,
-    url: string,
-    headers: Record<string, string>,
-    data: Record<string, any>,
-    responseType: string,
-    incremental: boolean
-  ) => {
-    const controller = controllers.get(id) ?? new AbortController()
-    controllers.set(id, controller)
+  // The controller is registered first, so a request can be aborted before
+  // it starts, as iOS allows from its callback.
+  const send = async (id: number, query: Query) => {
+    const { method, url, headers, data, responseType } = query
+    const controller = controllers.get(id)!
     const complete = (error: string | null) =>
       emit("didCompleteNetworkResponse", ios ? [id, error, false] : [id, error])
     try {
@@ -47,7 +49,7 @@ export const make = (
       if (responseType === "base64") {
         const bytes = new Uint8Array(await response.arrayBuffer())
         emit("didReceiveNetworkData", [id, Base64.encode(bytes)])
-      } else if (incremental && response.body) {
+      } else if (query.incrementalUpdates && response.body) {
         let decoder = new TextDecoder("utf-8", { fatal: ios })
         let loaded = 0
         const total = Number(response.headers.get("content-length") ?? -1)
@@ -84,21 +86,12 @@ export const make = (
     ? {
       ...listeners,
       abortRequest,
-      sendRequest: (query: any, callback: (id: number) => void) => {
+      sendRequest: (query: Query, callback: (id: number) => void) => {
         const id = nextId++
         queueMicrotask(() => {
-          // Native can cancel the request from the callback, before it starts.
           controllers.set(id, new AbortController())
           callback(id)
-          send(
-            id,
-            query.method,
-            query.url,
-            query.headers,
-            query.data,
-            query.responseType,
-            query.incrementalUpdates
-          )
+          send(id, query)
         })
       }
     }
@@ -112,19 +105,28 @@ export const make = (
         headers: ReadonlyArray<readonly [string, string]>,
         data: Record<string, any>,
         responseType: string,
-        incremental: boolean
+        incrementalUpdates: boolean
       ) => {
-        send(
-          id,
+        controllers.set(id, new AbortController())
+        send(id, {
           method,
           url,
-          Object.fromEntries(headers),
+          headers: Object.fromEntries(headers),
           data,
           responseType,
-          incremental
-        )
+          incrementalUpdates
+        })
       }
     }
+}
+
+interface Query {
+  readonly method: string
+  readonly url: string
+  readonly headers: Record<string, string>
+  readonly data: Record<string, any>
+  readonly responseType: string
+  readonly incrementalUpdates: boolean
 }
 
 const bodyOf = (
@@ -137,7 +139,7 @@ const bodyOf = (
   if (data.formData !== undefined) {
     const form = new FormData()
     for (const part of data.formData) {
-      if (part.string === undefined) {
+      if (typeof part.string !== "string") {
         throw new Error("The fake Networking module sends only text parts")
       }
       form.append(part.fieldName, part.string)

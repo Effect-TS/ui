@@ -142,14 +142,6 @@ describe("NativeHttpClient", () => {
           ),
           { name: "Ada" }
         )
-        assert.strictEqual(
-          (yield* Effect.flip(client.execute(
-            HttpClientRequest.post("https://api.test/echo").pipe(
-              HttpClientRequest.bodyFormDataRecord({ file: new Blob(["a"]) })
-            )
-          ))).reason._tag,
-          "EncodeError"
-        )
 
         const get = (path: string) =>
           Effect.flatMap(
