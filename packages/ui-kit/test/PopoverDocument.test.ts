@@ -5,7 +5,14 @@ import { BrowserHost, Html } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { byId, click, container, popovers, tick } from "./utils/document.ts"
+import {
+  byId,
+  click,
+  container,
+  mouse,
+  popovers,
+  tick
+} from "./utils/document.ts"
 
 const Third = Schema.Literals(["on", "off", "gone"])
 
@@ -97,8 +104,10 @@ const Page = Html.component({
               delay: 30,
               disabled: model.third === "off"
             }).children("C"),
+            popover.trigger({ element: h.button.attr("data-generated", "") })
+              .children("D"),
             popover.finalFocus(h.button.attr("id", "final")).children("Final"),
-            popover.portal(h.dialog)?.children(
+            popover.portal(h.div)?.children(
               popover.positioner(h.div.attr("data-positioner", "")).children(
                 popover.popup(h.div).children(
                   popover.viewport(h.div.attr("id", "viewport")).children(
@@ -150,25 +159,7 @@ const elsewhere = Effect.acquireRelease(
   (element) => Effect.sync(() => element.remove())
 )
 
-const hover = (target: Element) => {
-  target.dispatchEvent(
-    new MouseEvent("mouseenter", { clientX: 10, clientY: 10 })
-  )
-  target.dispatchEvent(
-    new PointerEvent("pointerenter", {
-      clientX: 10,
-      clientY: 10,
-      pointerType: "mouse"
-    })
-  )
-}
-
-const mouse = (
-  target: Element,
-  type: "mouseenter" | "mouseleave",
-  clientX = 0,
-  clientY = 0
-) => target.dispatchEvent(new MouseEvent(type, { clientX, clientY }))
+const hover = (target: Element) => mouse(target, "mouseenter", 10, 10)
 
 const containers = () =>
   Array.from(
@@ -336,5 +327,15 @@ describe("Popover in a document", { concurrent: false }, () => {
       yield* TestClock.adjust("30 millis")
       yield* tick
       assert.deepStrictEqual(log(), ["RequestedOpen detached-c trigger-hover"])
+    }))
+
+  it.effect("a trigger without an id stays expanded through the popover's own renders", () =>
+    Effect.gen(function*() {
+      yield* mountPage()
+      const trigger = document.querySelector("[data-generated]")!
+      click(trigger)
+      yield* tick
+      yield* tick
+      assert.strictEqual(trigger.getAttribute("aria-expanded"), "true")
     }))
 })

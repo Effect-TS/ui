@@ -145,13 +145,13 @@ const numbered = () => {
     node === undefined ? undefined : id(node)
   const containers: Array<number> = []
   const recycle = (handle: number, tag: string): number => {
-    const node = host.createElement(tag)
+    const node = host.createElement(tag, {})
     nodes[handle] = node
     ids.set(node, handle)
     return handle
   }
   const numeric: Renderer.Host<number> = {
-    createElement: (tag) => id(host.createElement(tag)),
+    createElement: (tag, props) => id(host.createElement(tag, props)),
     createText: (text) => id(host.createText(text)),
     createContainer: () => {
       const handle = id(host.createContainer!())
@@ -178,7 +178,7 @@ const numbered = () => {
   }
   return {
     host: numeric,
-    root: id(host.createElement("#root")),
+    root: id(host.createElement("#root", {})),
     text: (handle: number) => Locator.textOf(of(handle)),
     containers,
     recycle

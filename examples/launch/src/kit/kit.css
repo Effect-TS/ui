@@ -1033,6 +1033,24 @@
     }
   }
 
+  .kit-swipe {
+    @apply flex flex-1 items-center self-stretch overflow-hidden;
+  }
+
+  .kit-swipe-row {
+    @apply flex flex-1 flex-col gap-1 rounded-sm border border-accent bg-card p-1;
+    transition-property: opacity, transform;
+
+    .kit-bar {
+      @apply h-1;
+    }
+
+    [data-playing] & {
+      @apply opacity-0;
+      transform: translateX(110%);
+    }
+  }
+
   .kit-list-nav,
   .kit-typeahead {
     @apply flex flex-1 items-center gap-1.5;

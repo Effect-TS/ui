@@ -73,6 +73,13 @@ const clicksWhenConnected = (name: string, before?: () => void) =>
     }
   )
 
+/** Holds back the next `toggle`, as a browser sends it in a later task and happy-dom sends it at once. */
+const holdToggle = () =>
+  document.addEventListener("toggle", (event) => event.stopPropagation(), {
+    capture: true,
+    once: true
+  })
+
 const container = Effect.acquireRelease(
   Effect.sync(() => document.body.appendChild(document.createElement("div"))),
   (element) => Effect.sync(() => element.remove())
@@ -91,15 +98,25 @@ interface Native extends View.Elements {
 }
 
 describe("BrowserHost", { concurrent: false }, () => {
-  it.effect("the layer provides the document's visibility and connectivity, and stops listening when closed", () =>
+  it.effect("the layer provides the document's visibility and connectivity, to every subscriber in order when one throws or changes it", () =>
     Effect.gen(function*() {
       const scope = yield* Scope.make()
       const context = yield* Layer.buildWithScope(BrowserHost.layer(), scope)
       const visibility = Context.get(context, Query.Visibility)
       const connectivity = Context.get(context, Query.Connectivity)
       const seen: Array<string> = []
-      visibility.subscribe(() => seen.push(`visible ${visibility.get()}`))
-      connectivity.subscribe(() => seen.push(`online ${connectivity.get()}`))
+      const failure = new Error("subscriber failed")
+      // Throws when offline, and goes back offline when online.
+      const offFailing = connectivity.subscribe((online) => {
+        if (!online) throw failure
+        window.dispatchEvent(new Event("offline"))
+      })
+      const offVisibility = visibility.subscribe((visible) =>
+        seen.push(`visible ${visible}`)
+      )
+      const offConnectivity = connectivity.subscribe((online) =>
+        seen.push(`online ${online}`)
+      )
       assert.deepStrictEqual([visibility.get(), connectivity.get()], [
         true,
         true
@@ -113,25 +130,105 @@ describe("BrowserHost", { concurrent: false }, () => {
       }
       setVisibility("hidden")
       setVisibility("visible")
+      // A subscriber's throw is reported asynchronously, as a DOM listener's is.
+      const reported: Array<unknown> = []
+      const queue = globalThis.queueMicrotask
+      vi.stubGlobal("queueMicrotask", (task: () => void) =>
+        queue(() => {
+          try {
+            task()
+          } catch (error) {
+            reported.push(error)
+          }
+        }))
       window.dispatchEvent(new Event("offline"))
+      // Back offline while `online` is delivered, so the later subscriber hears both, in order.
+      window.dispatchEvent(new Event("online"))
+      assert.isFalse(connectivity.get())
+      offFailing()
       window.dispatchEvent(new Event("online"))
       // The window's focus is not visibility.
       window.dispatchEvent(new Event("blur"))
+      yield* tick
+      vi.unstubAllGlobals()
       assert.deepStrictEqual(seen, [
         "visible false",
         "visible true",
         "online false",
+        "online true",
+        "online false",
         "online true"
       ])
+      assert.deepStrictEqual(reported, [failure, failure])
+      offVisibility()
+      offConnectivity()
       yield* Scope.close(scope, Exit.void)
-      setVisibility("hidden")
-      window.dispatchEvent(new Event("offline"))
-      assert.deepStrictEqual([visibility.get(), connectivity.get()], [
-        true,
-        true
-      ])
       delete (document as { visibilityState?: unknown }).visibilityState
     }))
+
+  it.effect("roots on a document share its visibility and connectivity listeners, held only while subscribed", () =>
+    Effect.gen(function*() {
+      const names = ["visibilitychange", "online", "offline"]
+      let listening = 0
+      for (const target of [document, window]) {
+        const add = target.addEventListener
+        const remove = target.removeEventListener
+        vi.spyOn(target, "addEventListener").mockImplementation(
+          function(this: EventTarget, name, ...rest) {
+            if (names.includes(name)) listening++
+            return add.call(this, name, ...rest)
+          }
+        )
+        vi.spyOn(target, "removeEventListener").mockImplementation(
+          function(this: EventTarget, name, ...rest) {
+            if (names.includes(name)) listening--
+            return remove.call(this, name, ...rest)
+          }
+        )
+      }
+      const Label = Html.component({
+        name: "Label",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.text("label")
+      })
+      const Online = Html.component({
+        name: "Online",
+        model: Schema.String,
+        message: Schema.String
+      }).make({
+        init: () => "",
+        update: (_, message) => message,
+        view: (h, model) => h.text(model),
+        subscriptions: () => [
+          HtmlSubscription.onConnectivity((online) =>
+            online ? "online" : "offline"
+          )
+        ]
+      })
+      yield* Effect.gen(function*() {
+        yield* BrowserHost.mountEffect(Label, {}, yield* container)
+        assert.strictEqual(listening, 0)
+        const first = yield* Scope.make()
+        yield* BrowserHost.mountEffect(Online, {}, yield* container).pipe(
+          Effect.provideService(Scope.Scope, first)
+        )
+        const second = yield* container
+        yield* BrowserHost.mountEffect(Online, {}, second)
+        yield* tick
+        assert.strictEqual(listening, 2)
+        yield* Scope.close(first, Exit.void)
+        window.dispatchEvent(new Event("offline"))
+        yield* tick
+        assert.strictEqual(second.textContent, "offline")
+      }).pipe(Effect.scoped)
+      assert.strictEqual(listening, 0)
+    }).pipe(
+      Effect.ensuring(Effect.sync(() => vi.restoreAllMocks()))
+    ))
 
   it.effect("runs a props Effect once, so props that are an Effect stay data", () =>
     Effect.gen(function*() {
@@ -387,6 +484,65 @@ describe("BrowserHost", { concurrent: false }, () => {
         HtmlLocator.click(box)
         yield* tick
         expect(box.checked).toBe(false)
+      }).pipe(Effect.scoped))
+
+    it.effect("a details the browser toggled keeps its state until its toggle is sent", () =>
+      Effect.gen(function*() {
+        const Toggled = UiSchema.TaggedEnum({
+          Toggled: { open: Schema.Boolean }
+        })
+        const Fold = Html.component({
+          name: "Fold",
+          model: Schema.Boolean,
+          message: Toggled
+        }).make({
+          init: () => false,
+          update: { Toggled: (_, { open }) => open },
+          view: (h, open) =>
+            h.details.open(open).on(
+              "toggle",
+              ({ open }) => Toggled.Toggled({ open })
+            ).children(h.summary("More"), "Details")
+        })
+        const app = yield* container
+        yield* BrowserHost.mountEffect(Fold, {}, app)
+        const details = app.querySelector("details")!
+        details.open = true
+        holdToggle()
+        details.open = false
+        yield* tick
+        expect(details.open).toBe(false)
+      }).pipe(Effect.scoped))
+
+    it.effect("a details the browser toggled is reset when the Model stops controlling it, and set when it takes it back", () =>
+      Effect.gen(function*() {
+        const Controlled = UiSchema.TaggedEnum({
+          Controlled: { controlled: Schema.Boolean }
+        })
+        const Fold = Html.component({
+          name: "Fold",
+          model: Schema.Boolean,
+          message: Controlled
+        }).make({
+          init: () => true,
+          update: { Controlled: (_, { controlled }) => controlled },
+          view: (h, controlled) =>
+            (controlled ? h.details.open(false) : h.details)
+              .children(h.summary("More"), "Details")
+        })
+        const app = yield* container
+        const root = yield* BrowserHost.mountEffect(Fold, {}, app)
+        const details = app.querySelector("details")!
+        holdToggle()
+        details.open = true
+        root.send(Controlled.Controlled({ controlled: false }))
+        yield* tick
+        expect(details.open).toBe(false)
+        holdToggle()
+        details.open = true
+        root.send(Controlled.Controlled({ controlled: true }))
+        yield* tick
+        expect(details.open).toBe(false)
       }).pipe(Effect.scoped))
 
     it.effect("a form reset is put back to what the Model says", () =>
@@ -1378,7 +1534,11 @@ describe("BrowserHost", { concurrent: false }, () => {
       Clicked: { where: Schema.String },
       PointerClicked: { pointerType: Schema.String },
       Key: { key: Schema.String, shift: Schema.Boolean },
-      Hovered: { x: Schema.Number, y: Schema.Number },
+      Hovered: {
+        x: Schema.Number,
+        y: Schema.Number,
+        pointerType: Schema.String
+      },
       Submitted: { title: Schema.String, tags: Schema.Array(Schema.String) },
       Focused: { where: Schema.String },
       FocusMoved: { event: Schema.String, within: Schema.Boolean }
@@ -1396,7 +1556,10 @@ describe("BrowserHost", { concurrent: false }, () => {
           Key: (
             { key, shift }
           ) => [...$.model, `key ${key}${shift ? " shift" : ""}`],
-          Hovered: ({ x, y }) => [...$.model, `hover ${x},${y}`],
+          Hovered: ({ pointerType, x, y }) => [
+            ...$.model,
+            `hover ${x},${y} ${pointerType}`
+          ],
           Submitted: (
             { tags, title }
           ) => [...$.model, `submit ${title} [${tags.join(",")}]`],
@@ -1441,8 +1604,8 @@ describe("BrowserHost", { concurrent: false }, () => {
           h.input.attr("aria-label", "Keys")
             .on("keydown", ({ key, shift }) =>
               Message.Key({ key, shift }))
-            .on("mouseenter", ({ x, y }) =>
-              Message.Hovered({ x, y }))
+            .on("pointerenter", ({ pointerType, x, y }) =>
+              Message.Hovered({ x, y, pointerType }))
             .on("focus", Message.Focused({ where: "keys" })),
           h.form.on("submit", ({ entries, fields }) =>
             Message.Submitted({
@@ -2024,10 +2187,14 @@ describe("BrowserHost", { concurrent: false }, () => {
         const keys = HtmlLocator.getByRole(app, "textbox", { name: "Keys" })
         HtmlLocator.keydown(keys, "Enter", { shift: true })
         keys.dispatchEvent(
-          new MouseEvent("mouseenter", { clientX: 3, clientY: 4 })
+          new PointerEvent("pointerenter", {
+            clientX: 3,
+            clientY: 4,
+            pointerType: "touch"
+          })
         )
         yield* tick
-        expect(root.model()).toEqual(["key Enter shift", "hover 3,4"])
+        expect(root.model()).toEqual(["key Enter shift", "hover 3,4 touch"])
       }).pipe(Effect.scoped))
 
     describe("input methods and selections", () => {
@@ -3917,6 +4084,70 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(shows(stub.calls)).toBe(2)
       }).pipe(Effect.scoped))
 
+    // happy-dom has neither method, so each case adds one.
+    it.effect.each(["showPopover", "hidePopover"] as const)(
+      "with only %s, a popover is drawn in place and shown through `hidden`",
+      (present) =>
+        Effect.gen(function*() {
+          const calls: Array<string> = []
+          const proto = window.HTMLElement.prototype as any
+          yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              proto[present] = () => calls.push(present)
+            }),
+            () => Effect.sync(() => delete proto[present])
+          )
+          const app = yield* container
+          const root = yield* BrowserHost.mountEffect(
+            Menu,
+            { mode: "manual", open: false, follow: false },
+            app
+          )
+          yield* tick
+          const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
+          // Drawn in place: a browser that knows the attribute would hide it.
+          expect(menu.hasAttribute("popover")).toBe(false)
+          expect(menu.hidden).toBe(true)
+          root.send(MenuMessage.Set({ open: true }))
+          yield* tick
+          expect(menu.hidden).toBe(false)
+          root.send(MenuMessage.Set({ open: false }))
+          yield* tick
+          expect(menu.hidden).toBe(true)
+          expect(calls).toEqual([])
+        }).pipe(Effect.scoped)
+    )
+
+    it.effect.each([undefined, ""])(
+      "without the Popover API, an element that stops being a popover keeps the view's `hidden`: %j",
+      (hidden) =>
+        Effect.gen(function*() {
+          const Swap = Html.component({
+            name: "Swap",
+            model: Schema.Boolean,
+            message: Schema.Boolean
+          }).make({
+            init: () => true,
+            update: (_, popover) => popover,
+            view: (h, popover) =>
+              h.div(
+                popover
+                  ? h.div.attr("aria-label", "Menu").popover("manual", false)
+                  : h.div.attr("aria-label", "Menu").attr("hidden", hidden)
+              )
+          })
+          const app = yield* container
+          const root = yield* BrowserHost.mountEffect(Swap, {}, app)
+          yield* tick
+          const menu = app.querySelector<HTMLElement>("[aria-label=Menu]")!
+          expect(menu.hidden).toBe(true)
+          root.send(false)
+          yield* tick
+          expect(app.querySelector("[aria-label=Menu]")).toBe(menu)
+          expect(menu.getAttribute("hidden")).toBe(hidden ?? null)
+        }).pipe(Effect.scoped)
+    )
+
     it.effect("an auto popover is followed: a light dismiss is reported and never reverted", () =>
       Effect.gen(function*() {
         const following = yield* mountMenu({
@@ -4279,7 +4510,10 @@ describe("BrowserHost", { concurrent: false }, () => {
           new Event("paste", { bubbles: true, cancelable: true }),
           {
             clipboardData: {
-              getData: (type: string) => (type === "text/plain" ? "12 34" : "")
+              getData: (type: string) => (type === "text/plain" ? "12 34" : ""),
+              get files(): never {
+                throw new Error("denied")
+              }
             }
           }
         )
@@ -4305,6 +4539,46 @@ describe("BrowserHost", { concurrent: false }, () => {
           "sent 7",
           "submitted true",
           "submitted false"
+        ])
+      }).pipe(Effect.scoped))
+
+    it.effect("a paste reports the clipboard's text and files, each read on its own", () =>
+      Effect.gen(function*() {
+        const pastes: Array<Html.PastePayload> = []
+        const Composer = Html.component({
+          name: "Composer",
+          model: Schema.Null,
+          message: Schema.Never
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) =>
+            h.textarea.attr("aria-label", "Message").on("paste", (paste) => {
+              pastes.push(paste)
+            })
+        })
+        const app = yield* container
+        yield* BrowserHost.mountEffect(Composer, {}, app)
+        const field = HtmlLocator.getByRole(app, "textbox", { name: "Message" })
+        const image = new File(["x"], "a.png", { type: "image/png" })
+        const paste = (refuseText: boolean) => {
+          const clipboardData = new DataTransfer()
+          clipboardData.setData("text/plain", "hello")
+          clipboardData.items.add(image)
+          if (refuseText) {
+            clipboardData.getData = () => {
+              throw new Error("denied")
+            }
+          }
+          field.dispatchEvent(
+            new ClipboardEvent("paste", { bubbles: true, clipboardData })
+          )
+        }
+        paste(false)
+        paste(true)
+        expect(pastes).toEqual([
+          { text: "hello", files: [image] },
+          { text: "", files: [image] }
         ])
       }).pipe(Effect.scoped))
 
@@ -5251,6 +5525,40 @@ describe("BrowserHost", { concurrent: false }, () => {
         expect(received).toHaveLength(1)
         expect(received[0]!.composed).toBe(true)
         expect(received[0]!.detail).toEqual(Events.TourBooked({ unitId: "u9" }))
+      }).pipe(Effect.scoped))
+
+    it.effect("a click in an element nested in another root reaches each root's handler once", () =>
+      Effect.gen(function*() {
+        const Counter = Html.component({
+          name: "CeNestedCounter",
+          model: Schema.Number,
+          message: Schema.Literal("Add")
+        }).make({
+          init: () => 0,
+          update: ($) => $.model + 1,
+          view: (h, count) =>
+            h.button.on("click", "Add").children(String(count))
+        })
+        const Widget = Html.customElement({ tag: "ce-nested-counter" })
+        const Outer = Html.component({
+          name: "CeOuter",
+          model: Schema.Number,
+          message: Schema.Literal("Add")
+        }).make({
+          init: () => 0,
+          update: ($) => $.model + 1,
+          view: (h) => h.div.on("click", "Add").children(Widget(h))
+        })
+        yield* Layer.build(
+          BrowserHost.defineElement("ce-nested-counter", Counter, { props: {} })
+        )
+        const app = yield* container
+        const root = yield* BrowserHost.mountEffect(Outer, {}, app)
+        const inner = app.querySelector("button")!
+        inner.click()
+        yield* tick
+        expect(inner.textContent).toBe("1")
+        expect(root.model()).toBe(1)
       }).pipe(Effect.scoped))
 
     it.effect("keeps Model across a synchronous move and closes its scope on removal or layer release", () =>

@@ -1,6 +1,6 @@
 /**
  * A stack of screens, such as the history entries of `NativeRouter`, with
- * the last one on top.
+ * the last one on top. Each entry is a `RouterStack.Entry`.
  *
  * **Details**
  *
@@ -21,10 +21,10 @@
  * When a screen comes to the top after the first, the stack moves the
  * screen reader's focus to it.
  *
- * Screens switch at once. A `transition` moves them instead:
- * `StackSlide.slide` slides them in and out on the native driver, and can
- * add iOS swipe-back. A stack without one bundles neither `Animation` nor
- * `Pan`.
+ * Screens switch immediately unless a `transition` is provided.
+ * `StackTransition.slide` animates them on the native driver and supports
+ * optional iOS swipe-back. Without a transition, the stack bundles neither
+ * `Animation` nor `Pan`.
  *
  * **Example** (The screens of a NativeRouter)
  *
@@ -44,21 +44,10 @@
  * @stability experimental
  * @since 0.1.0
  */
+import type { Entry } from "@effect/ui/RouterStack"
 import type * as Native from "../Native.ts"
 import { type Draw, Screen } from "./internal/stack.ts"
-
-/**
- * An entry of a stack: an `id` that stays the same while the entry is in
- * the stack, and what its screen draws.
- *
- * @stability experimental
- * @category models
- * @since 0.1.0
- */
-export interface StackEntry<A> {
-  readonly id: number
-  readonly route: A
-}
+import type { StackTransition } from "./StackTransition.ts"
 
 /**
  * The options of `Stack`.
@@ -69,32 +58,14 @@ export interface StackEntry<A> {
  */
 export interface StackOptions<A, R, T = never> {
   /** The entries, the top one last. */
-  readonly entries: ReadonlyArray<StackEntry<A>>
+  readonly entries: ReadonlyArray<Entry<A>>
   /** Draws an entry's screen. */
   readonly screen: (
     s: Native.H<never>,
-    entry: StackEntry<A>
+    entry: Entry<A>
   ) => Native.NoTextInput<never, R>
-  /** Moves screens on and off the top, such as `StackSlide.slide()`. */
+  /** Animates screen changes, for example with `StackTransition.slide()`. */
   readonly transition?: StackTransition<T> | undefined
-}
-
-/**
- * How a stack moves screens on and off the top. Make one with
- * `StackSlide.slide`. `R` is what it needs from the context.
- *
- * @stability experimental
- * @category models
- * @since 0.1.0
- */
-export interface StackTransition<R = never> {
-  /** Draws the stack. */
-  readonly draw: (
-    h: Native.H<any>,
-    entries: ReadonlyArray<StackEntry<unknown>>,
-    screen: (s: Native.H<never>, entry: StackEntry<unknown>) => any
-  ) => Native.ViewElement<any, any, Native.ViewEvents, "view">
-  readonly "~requirements"?: ((_: never) => R) | undefined
 }
 
 /**

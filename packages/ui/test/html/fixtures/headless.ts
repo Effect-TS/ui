@@ -166,7 +166,7 @@ export const Menu = MenuDef.make({
         b.ref(Trigger)
           .attrs({
             "aria-haspopup": "menu",
-            "aria-expanded": String(model.open),
+            "aria-expanded": `${model.open}`,
             "aria-controls": p.id("popup")
           })
           .on("click", MenuMessage.Toggle())

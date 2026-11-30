@@ -47,6 +47,20 @@ const momentum =
     )
   }
 
+// React Native's rates for the presets; Fabric takes only a number.
+const decelerationRate = (n: NativeNode, value: unknown, host: ViewHost) => {
+  const ios = host.os === "ios"
+  host.set(
+    n,
+    "decelerationRate",
+    value === "fast"
+      ? ios ? 0.99 : 0.9
+      : value === "normal"
+      ? ios ? 0.998 : 0.985
+      : value
+  )
+}
+
 const scroll: ViewKind = {
   viewName: (n, host) =>
     horizontal(n, host) ? "AndroidHorizontalScrollView" : "RCTScrollView",
@@ -83,6 +97,7 @@ const scroll: ViewKind = {
       direction(n, host)
     },
     keyboardShouldPersistTaps: (n, value) => persistTaps.set(n, value),
+    decelerationRate,
     onMomentumScrollBegin: momentum("onMomentumScrollBegin"),
     onMomentumScrollEnd: momentum("onMomentumScrollEnd"),
     // React Native reports the size the content view is laid out at.

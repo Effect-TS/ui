@@ -467,7 +467,7 @@ const Page = Html.component({
             view: (drawer) =>
               h.div(
                 drawer.trigger(h.button).children("Open"),
-                drawer.portal(h.dialog)?.children(
+                drawer.portal(h.div)?.children(
                   drawer.popup(h.div).children(
                     drawer.close(h.button).children("Close")
                   )
@@ -527,20 +527,20 @@ const Mixed = Html.component({
       props: { open: true },
       view: (outerDialog) =>
         h.div(
-          outerDialog.portal(h.dialog)?.children(
+          outerDialog.portal(h.div)?.children(
             outerDialog.popup(h.div.class("outer")).children(
               Drawer(h, {
                 props: { open: true },
                 view: (drawer) =>
                   h.div(
-                    drawer.portal(h.dialog)?.children(
+                    drawer.portal(h.div)?.children(
                       drawer.popup(h.div.class("middle")).children(
                         Dialog(h, {
                           key: "inner",
                           props: { open: true },
                           view: (innerDialog) =>
                             h.div(
-                              innerDialog.portal(h.dialog)?.children(
+                              innerDialog.portal(h.div)?.children(
                                 innerDialog.popup(h.div.class("inner"))
                               )
                             )

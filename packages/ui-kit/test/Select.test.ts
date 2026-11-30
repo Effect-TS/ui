@@ -454,9 +454,9 @@ describe("Select", () => {
   it.effect("the pointer highlights the item it's over, unless highlightItemOnHover is false", () =>
     Effect.gen(function*() {
       const scene = yield* open({ value: "light" })
-      scene.fire(item("dark"), "mouseenter")
+      scene.fire(item("dark"), "pointerenter")
       assert.strictEqual(partsOf(scene).highlighted, "dark")
-      scene.fire(item("dark"), "mouseleave")
+      scene.fire(item("dark"), "pointerleave")
       assert.isNull(partsOf(scene).highlighted)
       scene.props({
         open: true,
@@ -464,7 +464,7 @@ describe("Select", () => {
         value: "light",
         highlightItemOnHover: false
       })
-      scene.fire(item("system"), "mouseenter").expectIgnored()
+      scene.fire(item("system"), "pointerenter").expectIgnored()
       assert.isNull(partsOf(scene).highlighted)
     }))
 

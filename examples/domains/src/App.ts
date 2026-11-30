@@ -37,7 +37,7 @@ import { AsyncResult } from "effect/reactivity"
 import { bootstrapConfig } from "./bootstrap.ts"
 import { Icon, Logo } from "./components/Icon.ts"
 import { NotFoundPage } from "./pages/NotFoundPage.ts"
-import { AppRoute, homeUrl, labelOfRoute, queryOf } from "./routes.ts"
+import { AppRoute, labelOfRoute, queryOf } from "./routes.ts"
 import {
   failedSearchMessage,
   invalidQueryMessage,
@@ -262,7 +262,7 @@ const SearchForm = AppDef.fragment((h, model: AppModel) => {
       type: "search",
       name: "q",
       "aria-label": "Search domains",
-      "aria-invalid": String(invalid),
+      "aria-invalid": `${invalid}`,
       placeholder: "Search for a domain",
       autocomplete: "off",
       autocapitalize: "none",
@@ -315,7 +315,7 @@ const CartDialog = AppDef.fragment((h, model: AppModel) => {
             model.cart.length > 0 &&
               h.span.class("cart-count").children(String(model.cart.length))
           ),
-          dialog.portal(h.dialog.class("dialog-overlay"))?.children(
+          dialog.portal(h.div.class("dialog-overlay"))?.children(
             dialog.backdrop(h.div.class("dialog-backdrop")),
             dialog.popup(h.div.class("cart-panel")).children(
               h.div.class("cart-heading").children(
@@ -373,7 +373,7 @@ const CartDialog = AppDef.fragment((h, model: AppModel) => {
 
 const Header = AppDef.fragment((h, model: AppModel) =>
   h.header.class("header").children(
-    h.a.attrs({ href: homeUrl, "aria-label": "Domains home" })
+    h.a.attrs({ href: AppRoute.Search.href(), "aria-label": "Domains home" })
       .class("brand")
       .on("click", AppMessage.ClickedDomainsHome())
       .children(
@@ -538,7 +538,7 @@ const FilterChoice = AppDef.fragment((
 ) =>
   h.button.key(label).attrs({
     type: "button",
-    "aria-pressed": String(selected)
+    "aria-pressed": `${selected}`
   })
     .class("filter-choice")
     .on("click", message)
@@ -577,7 +577,7 @@ const TldDialog = AppDef.fragment((h, model: AppModel) =>
             Icon(h, "chevron-down")
           )
         ),
-        dialog.portal(h.dialog.class("dialog-overlay"))?.children(
+        dialog.portal(h.div.class("dialog-overlay"))?.children(
           dialog.backdrop(h.div.class("dialog-backdrop filters-backdrop")),
           dialog.popup(h.div.class("filters-panel tld-panel")).children(
             dialog.title(h.h2.class("sr-only")).children("Filter by TLD"),
@@ -647,7 +647,7 @@ const FiltersDialog = AppDef.fragment((h, model: AppModel) =>
                 "has-active-filters"
             )
         ).children(Icon(h, "filter")),
-        dialog.portal(h.dialog.class("dialog-overlay"))?.children(
+        dialog.portal(h.div.class("dialog-overlay"))?.children(
           dialog.backdrop(h.div.class("dialog-backdrop filters-backdrop")),
           dialog.popup(h.div.class("filters-panel")).children(
             dialog.title(h.h2.class("sr-only")).children("Filters and sort"),
@@ -829,7 +829,7 @@ const Results = AppDef.fragment((h, model: AppModel) => {
     (search._tag === "Ready" && search.loading)
   return h.section.class("results").attr("aria-label", "Domain results")
     .children(
-      h.div.class("results-content").attr("aria-busy", String(loading))
+      h.div.class("results-content").attr("aria-busy", `${loading}`)
         .children(
           h.div.class("top-results-heading").children(
             h.h2("Top Results"),

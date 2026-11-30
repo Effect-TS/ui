@@ -7,6 +7,9 @@
  * plain colours, into `Native` style values. Only helpers you use are bundled.
  * They target React Native 0.88.1's default `enableNativeCSSParsing: false`;
  * enabling the flag changes how native reads filter drop shadows and gradients.
+ * `boxShadow`, `filter` and `backgroundImage` give `[]` for an invalid
+ * value, including a colour React Native can't parse such as `oklch()`, as a
+ * browser drops an invalid declaration.
  *
  * @example
  * ```ts
@@ -23,6 +26,7 @@
  * @stability experimental
  * @since 0.1.0
  */
+import * as Option from "effect/Option"
 import type * as Native from "../Native.ts"
 // One module per parser, so an unused helper leaves no import of React
 // Native behind in the pre-bundle.
@@ -131,14 +135,17 @@ export interface ColorStopInput {
 
 /**
  * Converts a colour for a field that takes a `Native.ProcessedColor`, such
- * as the `color` of a `Native.BoxShadow`. The colour must be valid.
+ * as the `color` of a `Native.BoxShadow`. Returns `None` for a colour
+ * React Native can't process, such as `oklch()`.
  *
  * @stability experimental
  * @category constructors
  * @since 0.1.0
  */
-export const color: (color: Native.Color) => Native.ProcessedColor =
-  processColor
+export const color = (
+  color: Native.Color
+): Option.Option<Native.ProcessedColor> =>
+  Option.fromNullishOr(processColor(color))
 
 /**
  * Parses a CSS `transform`, such as `"translateX(10px) rotate(45deg)"`.

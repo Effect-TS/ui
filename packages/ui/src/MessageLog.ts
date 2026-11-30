@@ -375,7 +375,8 @@ export interface PropsChanged extends InstanceBase {
  * **Details**
  *
  * A query with `onChange` logs this entry before the `Update` of the
- * message it returns, whose source points at it.
+ * message it returns, whose source points at it. An `onChange` that
+ * returns `undefined` logs no `Update`.
  *
  * @stability experimental
  * @category models
@@ -396,9 +397,10 @@ export interface QueryChanged extends InstanceBase {
  *
  * It's the instance's first entry, logged when the instance is created, with
  * the props it was given and the Model and query results the server rendered
- * the path with. Its Layer entries follow. When the Layer is ready the
- * instance logs `Mounted`, adopting that state. When the Layer fails and the
- * component handles the failure, it logs `Mounted` with a Model from `init`.
+ * the path with: the state the instance adopts. Its Layer entries follow.
+ * When the Layer is ready, or fails and `onFailure` handles it, the instance
+ * logs `Mounted` with its live Model, which includes any update a
+ * `beforeCommit` mount made while it waited.
  * An instance removed while it waits logs `Unmounted` and never `Mounted`.
  *
  * @stability experimental
@@ -1066,7 +1068,15 @@ export const wireVersion = 1
  * @category Wire
  * @since 0.1.0
  */
-export type WireHost = "browser" | "server" | "terminal" | "test"
+export type WireHost = typeof WireHost.Type
+
+const WireHost = Schema.Literals([
+  "browser",
+  "native",
+  "server",
+  "terminal",
+  "test"
+])
 
 const BaseWire = {
   seq: Schema.Number,
@@ -1177,7 +1187,7 @@ const RunWire = {
 export const Wire = Schema.Union([
   Schema.TaggedStruct("Hello", {
     version: Schema.Number,
-    host: Schema.Literals(["browser", "server", "terminal", "test"])
+    host: WireHost
   }),
   Schema.TaggedStruct("SessionStarted", { ...BaseWire, app: Schema.String }),
   Schema.TaggedStruct("FetchStarted", {
@@ -2322,6 +2332,8 @@ const slotOf = (entry: WireEntry): string => {
  * releases its retained frames when its `Unmounted` leaves the buffer.
  * Retained frames precede the buffer in sequence order on each connection.
  * A lost connection is retried with backoff, and one warning is logged.
+ * A defect, such as a throwing WebSocket constructor, is logged and not
+ * retried.
  *
  * @stability experimental
  * @category layers
@@ -2453,15 +2465,17 @@ export const socket = (url: string, options?: {
 
       let warned = false
       yield* connection.pipe(
-        Effect.tapCause((cause) =>
-          warned ? Effect.void : Effect.suspend(() => {
-            warned = true
-            return Effect.logWarning(
-              `MessageLog: lost the connection to ${url}, retrying`,
-              cause
-            )
-          })
-        ),
+        // `Effect.retry` stops on any defect, even alongside a typed failure.
+        Effect.tapCause((cause) => {
+          if (warned || Cause.hasDies(cause) || !Cause.hasFails(cause)) {
+            return Effect.void
+          }
+          warned = true
+          return Effect.logWarning(
+            `MessageLog: lost the connection to ${url}, retrying`,
+            cause
+          )
+        }),
         Effect.retry(
           Schedule.min([
             Schedule.exponential("200 millis"),
@@ -2469,6 +2483,12 @@ export const socket = (url: string, options?: {
           ])
         ),
         Effect.forever,
+        Effect.catchDefect((defect) =>
+          Effect.logWarning(
+            `MessageLog: the connection to ${url} failed, not retrying`,
+            defect
+          )
+        ),
         Effect.forkScoped
       )
 

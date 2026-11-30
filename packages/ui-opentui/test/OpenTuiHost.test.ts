@@ -9,6 +9,45 @@ import { describe, expect, it } from "@effect/vitest"
 import * as OT from "@opentui/core"
 import { Deferred, Effect, Option, Schema } from "effect"
 
+const ClipboardMessage = UiSchema.TaggedEnum({
+  RequestedWrite: { text: Schema.String },
+  RequestedRead: { primary: Schema.Boolean },
+  RequestedClear: {},
+  Completed: { result: Schema.String }
+})
+
+const ClipboardApp = OpenTui.component({
+  name: "ClipboardApp",
+  model: Schema.Struct({ results: Schema.Array(Schema.String) }),
+  message: ClipboardMessage
+}).make({
+  init: () => ({ results: [] }),
+  update: {
+    RequestedWrite: ($, { text }) =>
+      $.run(
+        OpenTuiCommand.writeClipboardText(text, ({ status }) =>
+          ClipboardMessage.Completed({ result: status }))
+      ),
+    RequestedRead: ($, { primary }) =>
+      $.run(OpenTuiCommand.readClipboardText(
+        (read) =>
+          ClipboardMessage.Completed({
+            result: read.status === "read" ? `read:${read.text}` : read.status
+          }),
+        primary ? { selection: "primary" } : undefined
+      )),
+    RequestedClear: ($) =>
+      $.run(
+        OpenTuiCommand.clearClipboard(({ status }) =>
+          ClipboardMessage.Completed({ result: status })
+        )
+      ),
+    Completed: ($, { result }) =>
+      $.evolve({ results: (results) => [...results, result] })
+  },
+  view: (h) => h.text("clipboard")
+})
+
 describe("OpenTuiHost", () => {
   it.effect("renders layout, text modifiers, mouse clicks, controlled input, and head title", () =>
     Effect.gen(function*() {
@@ -330,6 +369,97 @@ describe("OpenTuiHost", () => {
       app.root.send(Message.RequestedQuit())
       yield* app.settle
       expect(app.setup.renderer.isDestroyed).toBe(true)
+    }))
+
+  it.effect("runs clipboard Commands against the in-memory test clipboard", () =>
+    Effect.gen(function*() {
+      const app = yield* OpenTuiTest.mount(ClipboardApp, {})
+      app.clipboard.set("primary", "seeded")
+      for (
+        const message of [
+          ClipboardMessage.RequestedWrite({ text: "hello" }),
+          ClipboardMessage.RequestedRead({ primary: false }),
+          ClipboardMessage.RequestedRead({ primary: true }),
+          ClipboardMessage.RequestedClear()
+        ]
+      ) {
+        app.root.send(message)
+        yield* app.settle
+      }
+      expect(app.root.model()?.results).toEqual([
+        "written",
+        "read:hello",
+        "read:seeded",
+        "cleared"
+      ])
+      expect(app.clipboard.get("clipboard")).toBeUndefined()
+    }))
+
+  it.effect("maps clipboard outcomes to statuses and disposes the clipboard on destroy", () =>
+    Effect.gen(function*() {
+      const outcomes: Array<() => Promise<any>> = [
+        async () => ({
+          host: { status: "unsupported" },
+          terminal: { status: "attempted", capability: "supported" }
+        }),
+        async () => ({
+          host: { status: "timed-out" },
+          terminal: { status: "not-attempted", capability: "unknown" }
+        }),
+        async () => ({
+          host: { status: "not-attempted" },
+          terminal: { status: "not-attempted", capability: "unsupported" }
+        }),
+        () => Promise.reject(new Error("invalid text")),
+        async () => ({ status: "limit-exceeded" })
+      ]
+      let created = 0
+      let disposed = 0
+      let calls = 0
+      const next = () => {
+        calls++
+        return outcomes.shift()!()
+      }
+      const app = yield* OpenTuiTest.mount(ClipboardApp, {}, {
+        clipboard: () => {
+          created++
+          return {
+            writeText: next,
+            read: next,
+            clear: next,
+            dispose: async () => {
+              disposed++
+            }
+          }
+        }
+      })
+      expect(created).toBe(0)
+      for (
+        const message of [
+          ClipboardMessage.RequestedClear(),
+          ClipboardMessage.RequestedWrite({ text: "b" }),
+          ClipboardMessage.RequestedWrite({ text: "c" }),
+          ClipboardMessage.RequestedWrite({ text: "" }),
+          ClipboardMessage.RequestedRead({ primary: false })
+        ]
+      ) {
+        app.root.send(message)
+        yield* app.settle
+      }
+      expect(app.root.model()?.results).toEqual([
+        "sent",
+        "failed",
+        "unsupported",
+        "failed",
+        "failed"
+      ])
+      expect(created).toBe(1)
+      app.setup.renderer.destroy()
+      expect(disposed).toBe(1)
+      app.root.send(ClipboardMessage.RequestedWrite({ text: "late" }))
+      yield* app.settle
+      expect(app.root.model()?.results.at(-1)).toBe("failed")
+      expect(calls).toBe(5)
     }))
 
   it.effect("reuses keepAlive children across hide/show and destroys parked nodes on expiry, owner teardown, lazy fallback, and error fallback disposal", () =>
@@ -696,35 +826,58 @@ describe("OpenTuiHost", () => {
       expect(app.captureFrame()).not.toContain("┌")
     }))
 
-  it.effect("supports custom renderables via renderables option and h.el", () =>
+  it.effect("constructs custom renderables from the element's props via renderables and h.el", () =>
     Effect.gen(function*() {
+      const boxes: Array<CustomBox> = []
+      // `segments` is read only when the renderable is constructed.
       class CustomBox extends OT.BoxRenderable {
-        constructor(ctx: OT.RenderContext, options: OT.BoxOptions) {
+        readonly #segments: number | undefined
+        constructor(
+          ctx: OT.RenderContext,
+          options: OT.BoxOptions & { readonly segments?: number }
+        ) {
           super(ctx, { ...options, title: "CustomTag" })
+          this.#segments = options.segments
+          boxes.push(this)
+        }
+        get segments() {
+          return this.#segments
         }
       }
+      const Message = UiSchema.TaggedEnum({ ToggledBorder: {} })
 
       const App = OpenTui.component({
         name: "CustomEl",
-        model: Schema.Void,
-        message: Schema.Never
+        model: Schema.Boolean,
+        message: Message
       }).make({
-        init: () => undefined,
-        update: () => undefined,
-        view: (h) =>
-          h.el("custom-box").prop("border", true).prop("width", 18).children(
-            h.text("custom!")
+        init: () => true,
+        update: { ToggledBorder: ($) => !$.model },
+        view: (h, bordered) =>
+          h.box.children(
+            h.el("custom-box").prop("segments", 3).prop("width", 18).prop(
+              "border",
+              bordered ? true : undefined
+            ).children(h.text("custom!")),
+            // An alias of a built-in keeps its defaults.
+            h.el("altSlider")
           )
       })
 
       const app = yield* OpenTuiTest.mount(App, {}, {
         width: 22,
-        height: 5,
-        renderables: { "custom-box": CustomBox }
+        height: 6,
+        renderables: { "custom-box": CustomBox, altSlider: OT.SliderRenderable }
       })
       const frame = app.captureFrame()
       expect(frame).toContain("CustomTag")
       expect(frame).toContain("custom!")
+      const [box] = boxes
+      expect(box?.segments).toBe(3)
+
+      app.root.send(Message.ToggledBorder())
+      yield* app.settle
+      expect(box?.border).toBe(false)
     }))
 
   it.effect("supports controlled and uncontrolled tabSelect and slider", () =>

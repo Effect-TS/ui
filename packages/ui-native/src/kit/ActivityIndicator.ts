@@ -136,7 +136,7 @@ export const ActivityIndicator = <Msg>(
   const size = props?.size ?? "small"
   const dim = size === "small" ? 20 : size === "large" ? 36 : size
   return View.withFields(indicatorBase, {
-    props: {
+    elementProps: {
       animating: props?.animating,
       color: props?.color,
       hidesWhenStopped: props?.hidesWhenStopped,

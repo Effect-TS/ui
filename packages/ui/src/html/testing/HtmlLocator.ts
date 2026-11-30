@@ -8,10 +8,10 @@
  * `type`, `keydown` and `submit` act as the user would, through real DOM
  * events, and refuse an inert element.
  *
- * Hidden elements (`hidden`, `aria-hidden="true"`, `<input type="hidden">`)
- * and their descendants are excluded from role queries, as are inert
- * elements. `hidden: true` includes both, but does not make inert elements
- * interactive.
+ * Hidden elements (the `hidden` attribute or property, `aria-hidden="true"`,
+ * `<input type="hidden">`) and their descendants are excluded from role
+ * queries, as are inert elements. `hidden: true` includes both, but does not
+ * make inert elements interactive.
  *
  * Inertness comes from `inert` on an element or ancestor, or being outside
  * the topmost modal. The last open modal in document order is treated as
@@ -44,7 +44,9 @@
  * @stability experimental
  * @since 0.1.0
  */
+import { matcher, own } from "../../internal/attrs.ts"
 import * as Locator from "../../testing/Locator.ts"
+import type { AriaRole } from "../Html.ts"
 
 // ---------------------------------------------------------------------------
 // trees
@@ -56,6 +58,8 @@ interface Reader<N> {
   readonly tag: (node: N) => string
   readonly attr: (node: N, name: string) => string | undefined
   readonly prop: (node: N, name: string) => unknown
+  /** Whether `hidden` or `inert` is set, accounting for property reflection. */
+  readonly flag: (node: N, name: string) => boolean
   readonly children: (node: N) => ReadonlyArray<N>
   /** The text of a text node, or `undefined` for anything else. */
   readonly text: (node: N) => string | undefined
@@ -68,11 +72,15 @@ const isDom = (node: unknown): node is globalThis.Node =>
 const domReader: Reader<globalThis.Node> = {
   isElement: (node) => node.nodeType === 1,
   tag: (node) => (node as globalThis.Element).localName,
+  // Named form controls can shadow properties and methods, so read attributes through the prototype.
   attr: (node, name) =>
     node.nodeType === 1
-      ? ((node as globalThis.Element).getAttribute(name) ?? undefined)
+      ? (Object.getPrototypeOf(node).getAttribute.call(node, name) ?? undefined)
       : undefined,
   prop: (node, name) => (node as any)[name],
+  flag: (node, name) =>
+    node.nodeType === 1 &&
+    Object.getPrototypeOf(node).hasAttribute.call(node, name),
   children: (node) => Array.from(node.childNodes),
   text: (node) =>
     node.nodeType === 3 ? (node as globalThis.Text).data : undefined
@@ -81,8 +89,12 @@ const domReader: Reader<globalThis.Node> = {
 const structuralReader: Reader<Locator.Node> = {
   isElement: (node) => node.tag !== undefined,
   tag: (node) => node.tag!,
-  attr: (node, name) => node.attrs?.[name],
+  attr: (node, name) => own(node.attrs, name),
   prop: (node, name) => node.props?.[name],
+  flag: (node, name) => {
+    const prop = node.props?.[name]
+    return prop === undefined ? own(node.attrs, name) !== undefined : !!prop
+  },
   children: (node) => node.children ?? [],
   text: (node) => node.tag === undefined ? node.text : undefined
 }
@@ -103,7 +115,7 @@ const sectioning: ReadonlySet<string> = new Set([
   "section"
 ])
 
-const fixedRoles: Readonly<Record<string, string>> = {
+const fixedRoles: Readonly<Record<string, AriaRole>> = {
   article: "article",
   aside: "complementary",
   blockquote: "blockquote",
@@ -155,7 +167,7 @@ const fixedRoles: Readonly<Record<string, string>> = {
   ul: "list"
 }
 
-const inputRole = (type: string, hasList: boolean): string | undefined => {
+const inputRole = (type: string, hasList: boolean): AriaRole | undefined => {
   switch (type) {
     case "button":
     case "image":
@@ -256,13 +268,6 @@ const notShown = <N>(reader: Reader<N>, node: N): boolean => {
     (popover && popoverOpen(reader, node)))
 }
 
-/** A defined property takes precedence over the attribute. */
-const flag = <N>(reader: Reader<N>, node: N, name: string): boolean => {
-  const prop = reader.prop(node, name)
-  return prop === true ||
-    (prop === undefined && reader.attr(node, name) !== undefined)
-}
-
 /** Approximates top-layer order with document order, including open shadow roots. */
 const topModal = <N>(reader: Reader<N>, root: N): N | undefined => {
   let modal: N | undefined
@@ -282,7 +287,7 @@ const topModal = <N>(reader: Reader<N>, root: N): N | undefined => {
 }
 
 const isHidden = <N>(reader: Reader<N>, node: N): boolean =>
-  reader.attr(node, "hidden") !== undefined ||
+  reader.flag(node, "hidden") ||
   reader.attr(node, "aria-hidden") === "true" ||
   (reader.tag(node) === "input" &&
     (reader.attr(node, "type") ?? "").toLowerCase() === "hidden") ||
@@ -295,7 +300,7 @@ const implicitRole = <N>(
   reader: Reader<N>,
   node: N,
   inSection: boolean
-): string | undefined => {
+): AriaRole | undefined => {
   const tag = reader.tag(node)
   switch (tag) {
     case "a":
@@ -362,7 +367,7 @@ const buildIndex = <N>(root: N): Index<N> => {
     }
     const tag = reader.tag(node)
     // The topmost modal escapes the inertness around it, not its own.
-    const inertHere = flag(reader, node, "inert") ||
+    const inertHere = reader.flag(node, "inert") ||
       (inert && node !== modal)
     const isHiddenHere = hidden || isHidden(reader, node)
     const explicit = reader.attr(node, "role")?.trim().split(/\s+/)[0]
@@ -630,6 +635,10 @@ const select = <N>(
   options: RoleOptions | undefined
 ): Array<N> => {
   const out: Array<N> = []
+  const name = options?.name
+  const nameMatches = name === undefined
+    ? undefined
+    : matcher(typeof name === "string" ? normalize(name) : name)
   for (const entry of index.entries) {
     if (entry.role !== role) continue
     if (entry.hidden && options?.hidden !== true) continue
@@ -645,13 +654,8 @@ const select = <N>(
       options?.level !== undefined &&
       levelOf(index.reader, entry.node) !== options.level
     ) continue
-    if (options?.name !== undefined) {
-      const name = computeName(index, entry)
-      if (
-        typeof options.name === "string"
-          ? name !== normalize(options.name)
-          : !options.name.test(name)
-      ) continue
+    if (nameMatches !== undefined && !nameMatches(computeName(index, entry))) {
+      continue
     }
     out.push(entry.node)
   }
@@ -669,15 +673,15 @@ const select = <N>(
 export const queryAllByRole: {
   (
     root: globalThis.Node,
-    role: string,
+    role: AriaRole,
     options?: RoleOptions
   ): ReadonlyArray<HTMLElement>
   (
     root: Locator.Node,
-    role: string,
+    role: AriaRole,
     options?: RoleOptions
   ): ReadonlyArray<Locator.Node>
-} = (root: any, role: string, options?: RoleOptions): ReadonlyArray<any> =>
+} = (root: any, role: AriaRole, options?: RoleOptions): ReadonlyArray<any> =>
   select(buildIndex(root), role, options)
 
 /**
@@ -689,9 +693,9 @@ export const queryAllByRole: {
  * @since 0.1.0
  */
 export const getByRole: {
-  (root: globalThis.Node, role: string, options?: RoleOptions): HTMLElement
-  (root: Locator.Node, role: string, options?: RoleOptions): Locator.Node
-} = (root: any, role: string, options?: RoleOptions): any => {
+  (root: globalThis.Node, role: AriaRole, options?: RoleOptions): HTMLElement
+  (root: Locator.Node, role: AriaRole, options?: RoleOptions): Locator.Node
+} = (root: any, role: AriaRole, options?: RoleOptions): any => {
   const index = buildIndex(root)
   const found = select(index, role, options)
   if (found.length === 1) return found[0]
@@ -760,7 +764,10 @@ export const nameOf: {
  * @category locators
  * @since 0.1.0
  */
-export const role = (role: string, options?: RoleOptions): Locator.Locator => ({
+export const role = (
+  role: AriaRole,
+  options?: RoleOptions
+): Locator.Locator => ({
   description: describeOptions(role, options),
   all: (root) => select(buildIndex(root), role, options)
 })
@@ -807,14 +814,15 @@ export const label = (
     all: <N extends Locator.Node>(root: N): ReadonlyArray<N> => {
       const all = Locator.elements(root)
       const byId = new Map(
-        all.flatMap((node) =>
-          node.attrs?.id === undefined ? [] : [[node.attrs.id, node] as const]
-        )
+        all.flatMap((node) => {
+          const id = own(node.attrs, "id")
+          return id === undefined ? [] : [[id, node] as const]
+        })
       )
       const found = new Set<Locator.Node>()
       for (const node of all) {
         if (node.tag === "label" && matches(Locator.textOf(node))) {
-          const target = node.attrs?.for
+          const target = own(node.attrs, "for")
           if (target !== undefined) {
             const field = byId.get(target)
             if (field !== undefined) found.add(field)
@@ -825,9 +833,9 @@ export const label = (
             if (field !== undefined) found.add(field)
           }
         }
-        const label = node.attrs?.["aria-label"]
+        const label = own(node.attrs, "aria-label")
         if (label !== undefined && matches(label)) found.add(node)
-        const by = node.attrs?.["aria-labelledby"]
+        const by = own(node.attrs, "aria-labelledby")
         if (by !== undefined) {
           const named = by.split(/\s+/).flatMap((id) => {
             const other = byId.get(id)
@@ -898,10 +906,9 @@ export const dialogState = (node: unknown): "closed" | "open" | "modal" => {
       return "open"
     }
   }
-  const reader = structuralReader
   const element = node as Locator.Node
-  if (reader.prop(element, "open") === "modal") return "modal"
-  return dialogOpen(reader, element) ? "open" : "closed"
+  if (element.props?.open === "modal") return "modal"
+  return dialogOpen(structuralReader, element) ? "open" : "closed"
 }
 
 /**
@@ -1002,7 +1009,7 @@ export const isInert = <N>(
   const reader = readerOf(root) as Reader<N>
   const modal = topModal(reader, root)
   for (const at of path) {
-    if (flag(reader, at, "inert")) return true
+    if (reader.flag(at, "inert")) return true
     if (at === modal) return false
   }
   return modal !== undefined
@@ -1037,7 +1044,7 @@ const slottedInert = (
     at !== null && at !== host;
     at = flatParent(at)
   ) {
-    if (flag(domReader, at, "inert")) return true
+    if (domReader.flag(at, "inert")) return true
     if (at === modal) return false
   }
   return hostInert

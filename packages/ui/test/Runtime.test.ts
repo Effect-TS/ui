@@ -39,6 +39,7 @@ import {
   Tracer
 } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import * as Socket from "effect/socket/Socket"
 import { TestClock } from "effect/testing"
 import { vi } from "vitest"
 import { Counter, CounterMessage } from "./fixtures/components.ts"
@@ -3664,6 +3665,53 @@ describe("Runtime", () => {
         ], [1, 2, undefined])
       })))
 
+    it.effect("socket warns once while retrying, reports a throwing WebSocket constructor as terminal, and is quiet when its Scope closes", () =>
+      Effect.gen(function*() {
+        // `undefined` makes the WebSocket constructor throw.
+        const run = (readyState: number | undefined) => {
+          const warnings: Array<string> = []
+          let opened = 0
+          const logger = Logger.make<unknown, void>((options) => {
+            if (options.logLevel === "Warn") {
+              warnings.push(
+                String((options.message as ReadonlyArray<unknown>)[0])
+              )
+            }
+          })
+          return Layer.build(
+            MessageLog.socket("ws://log").pipe(Layer.provide(
+              Layer.succeed(Socket.WebSocketConstructor, () => {
+                opened++
+                if (readyState === undefined) {
+                  throw new TypeError("WebSocket is not available")
+                }
+                return {
+                  readyState,
+                  addEventListener: () => {},
+                  removeEventListener: () => {},
+                  close: () => {},
+                  send: () => {}
+                }
+              })
+            ))
+          ).pipe(
+            Effect.andThen(TestClock.adjust("1 second")),
+            Effect.scoped,
+            Effect.provide(Logger.layer([logger])),
+            Effect.map(() => [opened, warnings] as const)
+          )
+        }
+        // Closed: retried at 0, 200 and 600 millis, warned once.
+        assert.deepStrictEqual(yield* run(3), [3, [
+          "MessageLog: lost the connection to ws://log, retrying"
+        ]])
+        // Open when the Scope closes.
+        assert.deepStrictEqual(yield* run(1), [1, []])
+        assert.deepStrictEqual(yield* run(undefined), [1, [
+          "MessageLog: the connection to ws://log failed, not retrying"
+        ]])
+      }))
+
     it.effect("makeEncoded queues on record, batches as Wire frames, recovers when onBatch dies, and drops after its Scope", () =>
       Effect.gen(function*() {
         const batches: Array<ReadonlyArray<MessageLog.WireEntry>> = []
@@ -4711,6 +4759,33 @@ describe("Runtime", () => {
   })
 
   describe("vocabularies", () => {
+    it.effect("a host's createElement receives the element's props", () => {
+      const host = TestHost.makeHost()
+      let args: unknown
+      const Boxed = Component.define({
+        name: "Boxed",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.el("box").prop("args", [2, 3, 4])
+      })
+      return Effect.gen(function*() {
+        yield* TestHost.mount(Boxed, {})
+        assert.deepStrictEqual(args, [2, 3, 4])
+      }).pipe(
+        Effect.provide(Renderer.layer({
+          ...host,
+          createElement: (tag, props) => {
+            if (tag === "box") args = props.args
+            return host.createElement(tag, props)
+          }
+        })),
+        provideHost
+      )
+    })
+
     it.effect("h.el rejects text outside the vocabulary's text parents", () =>
       provideHost(Effect.gen(function*() {
         const Loose = Component.define({
@@ -4964,37 +5039,34 @@ describe("Runtime", () => {
         provideHost
       ))
 
-    it.effect("TestHost never runs onMount", () =>
+    it.effect("TestHost records onMount instead of running its body, and delivers each answer in order", () =>
       provideHost(Effect.gen(function*() {
+        const Keys = Mount.makeStream(
+          "Keys",
+          { args: {} },
+          () => Stream.die("the body never runs")
+        )
         const Auto = Component.define({
           name: "Auto",
           model: Schema.String,
           message: Schema.String,
           elements: Tiny
         }).make({
-          init: () => "waiting",
-          update: (_, message) => message,
-          view: (h, text) =>
+          init: () => "",
+          update: ($, key: string) => $.model + key,
+          view: (h, keys) =>
             h.box(
-              h.label(text),
-              h.field.onMount(
-                Mount.make(
-                  "Focus",
-                  { args: {} },
-                  () => Effect.succeed("mounted")
-                )()
-              )
+              h.label(keys),
+              h.field.onMount(Keys().pipe(Mount.map((key: string) => key)))
             )
         })
         const root = yield* TestHost.mount(Auto, {})
         yield* TestHost.settle
-        assert.strictEqual(root.text(), "waiting")
-        assert.deepStrictEqual(
-          tags(root).filter((tag) =>
-            tag === "MountStarted" || tag === "MountEnded"
-          ),
-          []
-        )
+        const [mount] = (yield* TestHost.TestHost).host.mounts()
+        mount!.answer("a")
+        mount!.answer("b")
+        yield* TestHost.settle
+        assert.strictEqual(root.text(), "ab")
       })))
 
     it.effect("two elements running the same mount link their own silent and failed ends", () =>
@@ -5754,7 +5826,8 @@ describe("Runtime", () => {
     provideHost(Effect.gen(function*() {
       const testHost = yield* TestHost.TestHost
       const container = testHost.host.createElement(
-        "#app"
+        "#app",
+        {}
       ) as TestHost.TestElement
       let childrenAtRelease = -1
       const App = line(
@@ -5773,7 +5846,7 @@ describe("Runtime", () => {
     const error = new Error("unmounting failed")
     const events: Array<string> = []
     const base = TestHost.makeHost()
-    const container = base.createElement("#app") as TestHost.TestElement
+    const container = base.createElement("#app", {}) as TestHost.TestElement
     base.onCommit(() => events.push("commit"))
     let throws = true
     const host: Renderer.Host<TestHost.TestNode> = {
@@ -5849,7 +5922,10 @@ describe("Runtime", () => {
           let checks = 0
           const scheduler = new Scheduler.MixedScheduler()
           scheduler.shouldYield = () => ++checks === at
-          const container = host.createElement("#app") as TestHost.TestElement
+          const container = host.createElement(
+            "#app",
+            {}
+          ) as TestHost.TestElement
           const scope = yield* Scope.make()
           const fiber = Effect.runFork(
             Renderer.mount(Counter, { initial: 1 }, container).pipe(
@@ -5899,7 +5975,10 @@ describe("Runtime", () => {
             }
           }
           const scope = yield* Scope.make()
-          const container = host.createElement("#app") as TestHost.TestElement
+          const container = host.createElement(
+            "#app",
+            {}
+          ) as TestHost.TestElement
           let closing: Fiber.Fiber<void> | undefined
           const close = () => {
             closing ??= Effect.runFork(
@@ -5977,7 +6056,8 @@ describe("Runtime", () => {
     provideHost(Effect.gen(function*() {
       const testHost = yield* TestHost.TestHost
       const container = testHost.host.createElement(
-        "#app"
+        "#app",
+        {}
       ) as TestHost.TestElement
       const root = yield* Renderer.mount(Counter, { initial: 7 }, container)
       assert.strictEqual(Locator.textOf(container), "-7+")
@@ -5985,6 +6065,37 @@ describe("Runtime", () => {
       yield* TestHost.settle
       assert.strictEqual(Locator.textOf(container), "-6+")
       assert.isAbove(testHost.host.commits(), 1)
+    })))
+
+  it.effect("Renderer.instanceAt finds the instance that owns a host node, until it unmounts", () =>
+    provideHost(Effect.gen(function*() {
+      const testHost = yield* TestHost.TestHost
+      const host = testHost.host
+      const container = host.createElement("#app", {}) as TestHost.TestElement
+      const root = yield* Renderer.mount(List, { ids: ["a", "b"] }, container)
+      yield* TestHost.settle
+      const row = (container.children[0] as TestHost.TestElement).children[1]!
+      // A node the host made inside the row, such as a native subview.
+      const inner = host.createText("badge")
+      host.insertBefore(row as TestHost.TestElement, inner, undefined)
+      const mounted = testHost.log.entries().find((entry) =>
+        entry._tag === "Mounted" && entry.path === "/List/Row[b]"
+      )
+      const owner = {
+        instance: (mounted as MessageLog.InstanceBase).instance,
+        path: "/List/Row[b]",
+        component: "Row"
+      }
+      // Another host's root at the same handle is in another node space.
+      yield* Renderer.mount(Counter, { initial: 0 }, row).pipe(
+        Effect.provide(Renderer.layer(TestHost.makeHost()))
+      )
+      assert.deepStrictEqual(Renderer.instanceAt(root, row), owner)
+      assert.deepStrictEqual(Renderer.instanceAt(root, inner), owner)
+
+      root.send(ListMessage.Remove({ id: "b" }))
+      yield* TestHost.settle
+      assert.isUndefined(Renderer.instanceAt(root, row))
     })))
 
   it.effect("a LayerMap shares one build per key between unrelated components", () =>
@@ -6804,7 +6915,7 @@ describe("Runtime", () => {
       const root = yield* runtime.mount(
         Shell,
         {},
-        testHost.host.createElement("#app")
+        testHost.host.createElement("#app", {})
       )
       assert.strictEqual(root.flush(), 0)
       assert.strictEqual(root.buildsPendingSince(0), 1)
@@ -7061,7 +7172,8 @@ describe("Runtime", () => {
     })
     const container = Effect.map(
       TestHost.TestHost,
-      (testHost) => testHost.host.createElement("#app") as TestHost.TestElement
+      (testHost) =>
+        testHost.host.createElement("#app", {}) as TestHost.TestElement
     )
 
     it.effect("records root emitted events from init and updates in order on TestHost", () =>

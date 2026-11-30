@@ -10,11 +10,11 @@ React Native vocabulary and Fabric host for `@effect/ui`. Apps render native vie
 ## Modules
 
 - `Native`: `Native.component`, `Native.H`, the element vocabulary (`view`, `text`, `scroll`, `input`), style, prop and event types, `Native.Host`, `Native.Device`, `Native.clear`, `Native.setSelection`, and `Native.defineView` for custom native views
-- `@effect/ui-native/kit`: native controls and APIs beyond the vocabulary, bundled only when imported. `Css` parses CSS strings into the style forms native reads, `Image` and `ImageBackground` render images, `RefreshControl` adds pull to refresh, and `Modal`, `SafeArea`, `Drawer` and `InputAccessory` are screen containers. `Pressable` adds press states, a pressed style and the Android ripple; `Pan` handles drags after a configurable movement threshold. `Animation` animates `opacity` and `transform` on React Native's native driver, and `LayoutAnimation` animates a step's layout changes. `KeyboardAvoidingView` keeps content above the keyboard. `Stack` draws a `NativeRouter` stack of screens, `StackSlide` and `StackSwipe` add its push and pop transition and iOS swipe-back, and `Link` navigates on press. The device APIs come as namespaces (`AccessibilityInfo`, `Alert`, `AppState`, `Appearance`, `BackHandler`, `Dimensions`, `I18nManager`, `Keyboard`, `Linking`, `PermissionsAndroid`, `PlatformColor`, `Share`, `StatusBar`, `Vibration`)
+- `@effect/ui-native/kit`: native controls and APIs beyond the vocabulary, bundled only when imported. `Css` parses CSS strings into the style forms native reads, `Image` and `ImageBackground` render images, `RefreshControl` adds pull to refresh, and `Modal`, `SafeArea`, `Drawer` and `InputAccessory` are screen containers. `Pressable` adds press states, a pressed style and the Android ripple; `Pan` handles drags after a configurable movement threshold. `Animation` animates `opacity` and `transform` on React Native's native driver, and `LayoutAnimation` animates a step's layout changes. `KeyboardAvoidingView` keeps content above the keyboard. `Stack` draws a `NativeRouter` stack of screens, `StackTransition` and `StackSwipe` add its push and pop transition and iOS swipe-back, and `Link` navigates on press. The device APIs come as namespaces (`AccessibilityInfo`, `Alert`, `AppState`, `Appearance`, `BackHandler`, `Dimensions`, `I18nManager`, `Keyboard`, `Linking`, `PermissionsAndroid`, `PlatformColor`, `Share`, `StatusBar`, `Vibration`)
 - `@effect/ui-native/assets`: ambient TypeScript declarations for static image imports (`import logo from "./logo.png"`)
 - `NativeHost`: `make`, the `Renderer.Host` that builds Fabric shadow trees and commits them to a surface
 - `NativeApp`: `mount`, `mountEffect`, and `register`, which runs an app on every surface native starts; the `Surface` service, whose `props` follow the surface's props as native updates them
-- `NativeRouter`: `layer`, which provides `@effect/ui`'s `Router` on a history in memory, with Android Back and deep links; `Stack`, `Navigation`, `props`, `subscription` and `follow` for a root that holds the screens
+- `NativeRouter`: `layer`, which provides `@effect/ui`'s `Router` on a history in memory, with Android Back and deep links. A root holds its screens with `@effect/ui`'s `RouterStack`
 - `@effect/ui-native/networking`: opt-in side-effect entry that installs React Native's networking globals (`fetch`, `XMLHttpRequest`, `WebSocket`, `URL`, `AbortController`)
 - `@effect/ui-native/node`: `NativeMetro.withEffectUi`, the Metro configuration, and `NativeVitest.plugin`, the Vitest configuration
 - `@effect/ui-native/testing`: `TestDevice`, a fake `Native.Device` for Play tests
@@ -88,6 +88,7 @@ import { Stack } from "@effect/ui-native/kit"
 import * as Native from "@effect/ui-native/Native"
 import * as NativeApp from "@effect/ui-native/NativeApp"
 import * as NativeRouter from "@effect/ui-native/NativeRouter"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
@@ -95,22 +96,22 @@ import { AppRoute } from "./routes.ts"
 import { About, Home } from "./screens.ts"
 
 const Message = UiSchema.TaggedEnum({
-  Navigated: { navigation: NativeRouter.Navigation(AppRoute) }
+  Navigated: { navigation: RouterStack.Navigation(AppRoute) }
 })
 
 export const App = Native.component({
   name: "App",
-  props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
-  model: NativeRouter.Stack(AppRoute),
+  props: Schema.Struct({ stack: RouterStack.Stack(AppRoute) }),
+  model: RouterStack.Stack(AppRoute),
   message: Message
 }).make({
   init: ($) => $.props.stack,
   update: {
     Navigated: ($, { navigation }) =>
-      $.set(NativeRouter.follow(AppRoute, $.model, navigation))
+      $.set(RouterStack.follow(AppRoute, $.model, navigation))
   },
   subscriptions: ({ model }) => [
-    NativeRouter.subscription(
+    RouterStack.subscription(
       AppRoute,
       model,
       (navigation) => Message.Navigated({ navigation })
@@ -128,7 +129,7 @@ export const App = Native.component({
 })
 
 NativeApp.register(
-  NativeApp.mount(App, NativeRouter.props(AppRoute)).pipe(
+  NativeApp.mount(App, RouterStack.props(AppRoute)).pipe(
     Layer.provide(
       NativeRouter.layer({ routes: AppRoute, prefixes: ["myapp://"] })
     )
@@ -137,7 +138,7 @@ NativeApp.register(
 ```
 
 - **Screens.** Covered screens stay mounted, hidden from touches and the screen reader, so Back shows a screen as it was left, scroll position included. The Router saves no snapshots.
-- **Transitions.** Screens switch at once by default. `transition: StackSlide.slide()` slides them on the native driver, and `StackSlide.slide({ swipeBack: StackSwipe.swipeBack() })` adds a swipe from the left edge on iOS that runs Back, or springs back when it ends short or a block is held. Each move of the swipe runs on the JS thread, so a busy thread makes the screen lag the finger. A stack without a transition bundles neither `Animation` nor `Pan`.
+- **Transitions.** Screens switch at once by default. `transition: StackTransition.slide()` slides them on the native driver, and `StackTransition.slide({ swipeBack: StackSwipe.swipeBack() })` adds a swipe from the left edge on iOS that runs Back, or springs back when it ends short or a block is held. Each move of the swipe runs on the JS thread, so a busy thread makes the screen lag the finger. A stack without a transition bundles neither `Animation` nor `Pan`.
 - **Links.** `Link(h, { href })` is a `Pressable` with the link role that navigates on press and reports `Router.intent` when a touch starts, for prefetch. An href the routes don't parse opens with `Linking.openURL`.
 - **Back.** A `BackHandler.onPress` on the top screen gets the press first. Handlers on covered screens get none. Then the router goes back one entry, and at the first it closes the app. While a `Router.blocked` block is held, Back does nothing.
 - **Deep links.** A URL that starts with one of `prefixes` opens the rest as its path: with `"myapp://"`, `myapp://people/1` opens `/people/1`. The app starts at the URL that launched it, or else at the routes' base root, and a URL that arrives while it runs is pushed. Pass a function for other schemes.
@@ -204,6 +205,8 @@ Effect.gen(function*() {
 )
 ```
 
+The layer also provides `Native.Host` for Commands that measure, scroll or focus a view. Measurements return `undefined` by default; use `device.setMeasure(node => ...)` to return a rect for a node. `device.log()` records view commands and accessibility events. Focus and blur commands do not fire events or show the keyboard: fire those events explicitly and call `device.showKeyboard(height)` when needed.
+
 An alert, prompt or iOS share sheet stays open until the test answers it; Android reports a share as soon as the sheet opens. Pick a button by its text or, when two share a text, by `id` with the `buttons` the app showed: `device.answerAlert({ buttons, id: "discard" })`. `device.log()` lists what the app asked the device to do, such as the URLs it opened, the alerts it showed and its status bar style. Apps never import `@effect/ui-native/testing`, so it adds nothing to the bundle.
 
 ## Touches
@@ -216,7 +219,7 @@ Views support W3C pointer events (`pointerDown`, `pointerUp`, `pointerMove`, `po
 
 `.style()` takes React Native's style names and `.prop()` its other props, such as `testID`, `role`, `accessibilityLabel` or a `text`'s `numberOfLines`. Both are typed, and `.prop()` takes any value for a name without a type.
 
-Styles take structured values: `transform` is `[{ rotate: "45deg" }]` rather than `"rotate(45deg)"`. To parse CSS strings, use `Css` from `@effect/ui-native/kit`. Nested colours, such as a `boxShadow`'s `color`, must be processed with `Css.color` or another `Css` helper.
+Styles take structured values: `transform` is `[{ rotate: "45deg" }]` rather than `"rotate(45deg)"`. To parse CSS strings, use `Css` from `@effect/ui-native/kit`. Nested colours, such as a `boxShadow`'s `color`, must be processed with `Css.color` or another `Css` helper. `Css.color` returns an `Option` that is `None` for a colour React Native can't process, such as `oklch()`, and `Css.boxShadow`, `Css.filter` and `Css.backgroundImage` return `[]` for an invalid value.
 
 These forms target React Native 0.88.1's default `enableNativeCSSParsing: false`. Enabling the flag changes how native reads `filter` drop shadows and `backgroundImage`; keep it off when using those forms or their `Css` helpers.
 

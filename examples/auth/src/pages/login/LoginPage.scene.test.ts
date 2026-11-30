@@ -1,3 +1,5 @@
+import { Component } from "@effect/ui"
+import { Form, FormEvents, FormFocusInvalid } from "@effect/ui-kit"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { describe, it } from "@effect/vitest"
@@ -14,6 +16,8 @@ const alice = { userId: "1", email: "alice@example.com", name: "alice" }
 const form = HtmlLocator.role("form", { name: "Sign in" })
 const emailField = HtmlLocator.label("Email")
 const passwordField = HtmlLocator.label("Password")
+// A scene doesn't run the Form, so its event stands in for a submit.
+const submitted = FormEvents.Submitted({ fields: {}, entries: [] })
 const submitButton = HtmlLocator.role("button", { name: "Sign In" })
 const submittingButton = HtmlLocator.role("button", { name: "Signing in..." })
 
@@ -26,7 +30,7 @@ describe("LoginPage", () => {
         .expect(Locator.text("Please enter a valid email")).toExist()
         .expect(submitButton).toBeDisabled()
         .type(emailField, "")
-        .submit(form)
+        .childEmit(Form, submitted)
         .expectNone()
         .expect(Locator.text("Email is required")).toExist()
         .expect(Locator.text("Password is required")).toExist()
@@ -41,7 +45,7 @@ describe("LoginPage", () => {
       const scene = yield* HtmlScene.make(LoginPage, {})
       scene.type(emailField, alice.email)
         .type(passwordField, "password")
-        .submit(form)
+        .childEmit(Form, submitted)
         .expect(submittingButton).toBeDisabled()
         .expect(emailField).toBeDisabled()
         .expect(passwordField).toBeDisabled()
@@ -63,13 +67,14 @@ describe("LoginPage", () => {
       const scene = yield* HtmlScene.make(LoginPage, {})
       scene.type(emailField, alice.email)
         .type(passwordField, "wrong")
-        .submit(form)
+        .childEmit(Form, submitted)
         .resolve(
           SimulateAuthRequest,
           LoginPageMessage.FailedSimulateAuthRequest({
             error: "Invalid credentials"
           })
         )
+        .resolve(FormFocusInvalid, Component.noop)
         .expect(Locator.inside(form, Locator.text("Invalid credentials")))
         .toExist()
         .expect(submitButton).toBeDisabled()

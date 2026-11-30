@@ -7,7 +7,7 @@ import { Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { holdExits, popovers } from "./utils/document.ts"
+import { holdExits, popovers, resizeObservers } from "./utils/document.ts"
 
 // The first post is a loading toast; Complete turns it into a timed success.
 const PosterMessage = UiSchema.TaggedEnum({
@@ -61,7 +61,12 @@ const PageMessage = UiSchema.TaggedEnum({ Dismissed: { id: Schema.String } })
 
 const Page = Html.component({
   name: "Page",
-  props: Schema.Struct({ timeout: Schema.Number }),
+  props: Schema.Struct({
+    timeout: Schema.Number,
+    swipeDirections: Schema.optional(
+      Schema.Array(Schema.Literals(["up", "down", "left", "right"]))
+    )
+  }),
   model: Schema.String,
   message: PageMessage
 }).make({
@@ -71,7 +76,11 @@ const Page = Html.component({
   },
   view: (h, dismissed) =>
     ToastProvider(h, {
-      props: { timeout: h.props.timeout, limit: 2 },
+      props: {
+        timeout: h.props.timeout,
+        limit: 2,
+        swipeDirections: h.props.swipeDirections
+      },
       onEmit: { Dismissed: ({ id }) => PageMessage.Dismissed({ id }) },
       view: (toastProvider) =>
         h.div(
@@ -100,7 +109,10 @@ const tick = Effect.promise(() =>
 
 const mountPage = Effect.fnUntraced(function*(
   timeout: number,
-  options?: { readonly shadow?: boolean }
+  options?: {
+    readonly shadow?: boolean
+    readonly swipeDirections?: ReadonlyArray<"up" | "down" | "left" | "right">
+  }
 ) {
   yield* popovers
   const host = yield* Effect.acquireRelease(
@@ -112,9 +124,13 @@ const mountPage = Effect.fnUntraced(function*(
       document.createElement("div")
     )
     : host
-  yield* BrowserHost.mountEffect(Page, { timeout }, container)
+  yield* BrowserHost.mountEffect(Page, {
+    timeout,
+    swipeDirections: options?.swipeDirections
+  }, container)
   yield* tick
   return {
+    host,
     byId: (id: string) => container.querySelector<HTMLElement>("#" + id),
     region: container.querySelector<HTMLElement>("[role=region]")!
   }
@@ -131,6 +147,36 @@ const press = (target: EventTarget, key: string) => {
   return event.defaultPrevented
 }
 
+let time = 100
+const pointer = (target: EventTarget, type: string, x: number, buttons = 1) => {
+  time += 16
+  const event = new PointerEvent(type, {
+    clientX: x,
+    clientY: 0,
+    pointerId: 1,
+    button: 0,
+    buttons,
+    pointerType: "touch",
+    isPrimary: true,
+    bubbles: true,
+    cancelable: true,
+    composed: true
+  })
+  Object.defineProperty(event, "timeStamp", { value: time })
+  target.dispatchEvent(event)
+}
+
+// Drags along x in even steps, 16ms apart, and holds the pointer down.
+const drag = (target: Element, to: number, steps: number) => {
+  pointer(target, "pointerdown", 0)
+  for (let i = 1; i <= steps; i++) {
+    pointer(target, "pointermove", to * i / steps)
+  }
+}
+
+const release = (target: Element, x: number) =>
+  pointer(target, "pointerup", x, 0)
+
 describe("ToastProvider", { concurrent: false }, () => {
   it.effect("a loading toast stays until completed, and hovering restarts the full dismissal timeout", () =>
     Effect.gen(function*() {
@@ -144,27 +190,27 @@ describe("ToastProvider", { concurrent: false }, () => {
           Effect.andThen(TestHost.settle)
         )
 
+      // The urgent region is there before the toast whose text it announces.
+      const urgent = Locator.attr("aria-live", "assertive")
+      assert.strictEqual(Locator.textOf(root.get(urgent)), "")
       fire("post")
       yield* wait(2000)
-      assert.strictEqual(
-        Locator.textOf(root.get(Locator.attr("role", "alert"))),
-        "Toast"
-      )
+      assert.strictEqual(Locator.textOf(root.get(urgent)), "Toast")
       assert.strictEqual(dismissed(), "")
       fire("complete")
       yield* wait(999)
       const viewport = Locator.attr("role", "region")
-      Locator.fire(root.get(viewport), "mouseenter")
+      Locator.fire(root.get(viewport), "pointerenter")
       yield* wait(2000)
       assert.strictEqual(dismissed(), "")
-      Locator.fire(root.get(viewport), "mouseleave")
+      Locator.fire(root.get(viewport), "pointerleave")
       yield* wait(999)
       assert.strictEqual(dismissed(), "")
       yield* wait(1)
       assert.strictEqual(dismissed(), "t1")
     }).pipe(Effect.provide(TestHost.layer())))
 
-  it.effect("the timers pause while the window doesn't have focus, and restart in full when it's back", () =>
+  it.effect("the timers pause while the window doesn't have focus or the page is hidden, and restart in full when it's back", () =>
     Effect.gen(function*() {
       const root = yield* TestHost.mount(Page, { timeout: 1000 })
       const fire = (id: string) =>
@@ -187,6 +233,18 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(dismissed(), "")
       yield* wait(1)
       assert.strictEqual(dismissed(), "t1")
+
+      // Hidden without a blur, as a tab sent to the background.
+      fire("post")
+      yield* wait(500)
+      yield* TestHost.setVisible(false)
+      yield* wait(2000)
+      assert.strictEqual(dismissed(), "t1")
+      yield* TestHost.setVisible(true)
+      yield* wait(999)
+      assert.strictEqual(dismissed(), "t1")
+      yield* wait(1)
+      assert.strictEqual(dismissed(), "t2")
     }).pipe(
       Effect.provide(Layer.merge(TestHost.layer(), TestGlobalEvents.layer))
     ))
@@ -294,6 +352,73 @@ describe("ToastProvider", { concurrent: false }, () => {
       assert.strictEqual(shadow.activeElement, post)
     }))
 
+  it.effect("a closing toast leaves despite an infinite animation on its root, or a cancelled one while its host is detached", () =>
+    Effect.gen(function*() {
+      const animation = (endTime: number, finished: Promise<void>) =>
+        ({
+          effect: { getComputedTiming: () => ({ endTime }) },
+          finished
+        }) as unknown as Animation
+      let cancel = () => {}
+      const spinning = animation(Infinity, new Promise(() => {}))
+      let animations = [
+        spinning,
+        animation(
+          200,
+          new Promise((_, reject) => {
+            cancel = () => reject(new DOMException("", "AbortError"))
+          })
+        )
+      ]
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const original = Element.prototype.getAnimations
+          Element.prototype.getAnimations = function(this: Element) {
+            return this.hasAttribute("data-ending-style") ? animations : []
+          }
+          return original
+        }),
+        (original) =>
+          Effect.sync(() => (Element.prototype.getAnimations = original))
+      )
+      const { byId, host } = yield* mountPage(0)
+      byId("post")!.click()
+      yield* tick
+      byId("drop")!.click()
+      yield* tick
+      host.remove()
+      animations = [spinning]
+      cancel()
+      yield* tick
+      document.body.appendChild(host)
+      yield* tick
+      assert.isNull(byId("t1"))
+    }))
+
+  // Measuring writes `height: auto`, which would cut a consumer's height
+  // transition short on every frame of it.
+  it.effect("a resize that keeps the width doesn't measure the toast again, and one that changes it does", () =>
+    Effect.gen(function*() {
+      const { resize } = yield* resizeObservers
+      const { byId } = yield* mountPage(0)
+      byId("post")!.click()
+      yield* tick
+      const t1 = byId("t1")!
+      let offsetHeight = 40
+      Object.defineProperty(t1, "offsetHeight", { get: () => offsetHeight })
+      const height = () => t1.style.getPropertyValue("--toast-height")
+      resize(100)
+      yield* tick
+      assert.strictEqual(height(), "40px")
+      offsetHeight = 80
+      resize(100)
+      yield* tick
+      assert.strictEqual(height(), "40px")
+      resize(200)
+      yield* tick
+      assert.strictEqual(height(), "80px")
+    }))
+
   it.effect("closing the last focused toast never leaves focus on the empty stack, so later toasts time out", () =>
     Effect.gen(function*() {
       const { byId, region } = yield* mountPage(200)
@@ -337,6 +462,117 @@ describe("ToastProvider", { concurrent: false }, () => {
       yield* TestClock.adjust("200 millis")
       yield* tick
       assert.isNull(byId("t4"))
+    }))
+
+  it.effect("a tap neither pauses the timers nor resumes them under the mouse", () =>
+    Effect.gen(function*() {
+      const { byId, region } = yield* mountPage(200)
+      byId("post")!.click()
+      byId("complete")!.click()
+      yield* tick
+      // A tap's pointer events pair up, but its compatibility mouseenter has
+      // no mouseleave until the next tap lands elsewhere.
+      for (const type of ["pointerenter", "pointerleave"]) {
+        region.dispatchEvent(new PointerEvent(type, { pointerType: "touch" }))
+      }
+      region.dispatchEvent(new MouseEvent("mouseenter"))
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNull(byId("t1"))
+
+      // A tap beside the stack doesn't end the mouse's hover; the mouse
+      // moving over the page does, even with no pointerleave.
+      byId("post")!.click()
+      region.dispatchEvent(
+        new PointerEvent("pointerenter", { pointerType: "mouse" })
+      )
+      yield* tick
+      document.body.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, pointerType: "touch" })
+      )
+      document.body.dispatchEvent(
+        new MouseEvent("mouseover", { bubbles: true })
+      )
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNotNull(byId("t2"))
+      document.body.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })
+      )
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.isNull(byId("t2"))
+    }))
+
+  it.effect("a drag writes its movement and pauses the timers, and a release at 40px or 0.5px/ms in an allowed direction dismisses", () =>
+    Effect.gen(function*() {
+      yield* holdExits
+      const { byId } = yield* mountPage(200, { swipeDirections: ["right"] })
+      const dismissed = () => document.querySelector("output")!.textContent
+      const post = byId("post")!
+      post.click()
+      yield* tick
+      const t1 = byId("t1")!
+      assert.strictEqual(t1.style.getPropertyValue("touch-action"), "pan-y")
+
+      // 30px, slowly: too short and too slow. The drag shows on the root.
+      drag(t1, 30, 20)
+      yield* tick
+      assert.strictEqual(
+        t1.style.getPropertyValue("--toast-swipe-movement-x"),
+        "30px"
+      )
+      assert.strictEqual(t1.style.getPropertyValue("transition"), "none")
+      assert.strictEqual(t1.getAttribute("data-swiping"), "")
+      release(t1, 30)
+      yield* tick
+      assert.isNull(t1.getAttribute("data-swiping"))
+      assert.strictEqual(t1.style.getPropertyValue("transition"), "")
+      assert.strictEqual(dismissed(), "")
+
+      // Far enough, but from a button, against the allowed direction, or
+      // cancelled.
+      const close = byId("close-t1")!
+      drag(close, 60, 20)
+      release(close, 60)
+      drag(t1, -60, 20)
+      release(t1, -60)
+      drag(t1, 60, 20)
+      pointer(t1, "pointercancel", 60, 0)
+      yield* tick
+      assert.strictEqual(dismissed(), "")
+      assert.isNull(t1.getAttribute("data-swiping"))
+      assert.strictEqual(
+        t1.style.getPropertyValue("--toast-swipe-movement-x"),
+        ""
+      )
+
+      // A 30px flick after a pause: the speed is the release's.
+      pointer(t1, "pointerdown", 0)
+      time += 300
+      pointer(t1, "pointermove", 15)
+      pointer(t1, "pointermove", 30)
+      release(t1, 30)
+      yield* tick
+      assert.strictEqual(dismissed(), "t1")
+      assert.strictEqual(t1.getAttribute("data-swipe-direction"), "right")
+
+      // 20px, held past the timeout, then a slow release at 55px.
+      post.click()
+      yield* tick
+      const t2 = byId("t2")!
+      drag(t2, 20, 20)
+      yield* tick
+      yield* TestClock.adjust("200 millis")
+      yield* tick
+      assert.strictEqual(dismissed(), "t1")
+      time += 300
+      release(t2, 55)
+      yield* tick
+      assert.strictEqual(dismissed(), "t2")
     }))
 })
 
@@ -382,7 +618,7 @@ const Above = Html.component({
           Dialog(h, {
             props: { open: state !== "closed" },
             view: (dialog) => {
-              const portal = dialog.portal(h.dialog)?.children(
+              const portal = dialog.portal(h.div)?.children(
                 dialog.popup(h.div)
               )
               return state === "replaced" ? h.section(portal) : h.div(portal)
@@ -416,7 +652,7 @@ describe("ToastProvider above a dialog", { concurrent: false }, () => {
       const proto = window.HTMLElement.prototype as any
       const show = proto.showPopover
       proto.showPopover = function(this: HTMLElement) {
-        shown.push(this.localName)
+        shown.push(this.hasAttribute("data-dialog-portal") ? "portal" : this.id)
         return show.call(this)
       }
       const container = yield* Effect.acquireRelease(
@@ -433,7 +669,7 @@ describe("ToastProvider above a dialog", { concurrent: false }, () => {
       shown.length = 0
       container.querySelector<HTMLElement>("#open")!.click()
       yield* tick
-      assert.deepStrictEqual(shown, ["dialog", "div"])
+      assert.deepStrictEqual(shown, ["portal", "toasts"])
       shown.length = 0
       // The new portal shows only once the held transition runs its update.
       container.querySelector<HTMLElement>("#replace")!.click()
@@ -441,6 +677,6 @@ describe("ToastProvider above a dialog", { concurrent: false }, () => {
       assert.deepStrictEqual(shown, [])
       transitions.shift()!()
       yield* tick
-      assert.deepStrictEqual(shown, ["dialog", "div"])
+      assert.deepStrictEqual(shown, ["portal", "toasts"])
     }))
 })

@@ -8,8 +8,8 @@
 export const ownEvents: ReadonlySet<string> = new Set([
   "focus",
   "blur",
-  "mouseenter",
-  "mouseleave",
+  "pointerenter",
+  "pointerleave",
   "scroll",
   "toggle",
   "load",

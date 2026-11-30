@@ -21,6 +21,13 @@ interface Running {
   attached: ReturnType<NonNullable<services.Direct[typeof services.direct]>>
 }
 
+const drawn = (inst: Kernel.Instance): boolean => {
+  for (let at = inst; at.parent !== undefined; at = at.parent) {
+    if (at.parent.kept?.drawn(at) === false) return false
+  }
+  return true
+}
+
 const runningOf = new WeakMap<Kernel.Instance, Map<string, Running>>()
 
 const stop = (running: Running): void => {
@@ -231,7 +238,8 @@ const start = (
     (cause) => {
       if (current()) failed(cause)
     },
-    enter
+    enter,
+    () => drawn(inst)
   )
   running.attached = attached
   const fiber = fork(

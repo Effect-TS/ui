@@ -100,10 +100,11 @@ const handle = <Msg, A>(
 
 /**
  * A Subscription that sends `handler`'s message for each value `listen`
- * reports, and for `initial`'s value when it starts. With `initial`, the
- * values reported before it starts are dropped: `initial` reads the latest.
- * A handler that returns `undefined` sends nothing, and the listener
- * answers whether a message was sent.
+ * reports. `listen` returns the function that stops it, or `{ close, start }`
+ * to send a first value from `start`, once the Subscription has started: a
+ * value sent while it attaches can end it before it can be closed. A handler
+ * that returns `undefined` sends nothing, and the listener answers whether a
+ * message was sent.
  *
  * @internal
  */
@@ -114,16 +115,16 @@ export const subscription = <A, Msg>(
     device: Native.Device,
     listener: (value: A) => boolean,
     context: Context.Context<never>
-  ) => () => void,
-  initial?: ((device: Native.Device) => A) | undefined
+  ) =>
+    | (() => void)
+    | { readonly close: () => void; readonly start: () => void }
 ): Subscription.Subscription<Msg> =>
   Subscription.direct<View.Handler<Msg, A>, Msg>(
     name,
     undefined,
     handler,
-    (context, { emit, enter, fail }) => {
-      const device = Context.get(context, Native.Device)
-      const send = (value: A) => {
+    (context, { emit, enter, fail }) =>
+      listen(Context.get(context, Native.Device), (value) => {
         let sent = false
         enter((latest) => {
           try {
@@ -136,22 +137,13 @@ export const subscription = <A, Msg>(
           }
         })
         return sent
-      }
-      if (initial === undefined) return listen(device, send, context)
-      let started = false
-      return {
-        close: listen(device, (value) => started && send(value), context),
-        start: () => {
-          started = true
-          send(initial(device))
-        }
-      }
-    }
+      }, context)
   )
 
 /**
  * A Subscription to a source: its current value when it starts, then each
- * change.
+ * change. The changes before it starts are dropped: the first value is the
+ * latest.
  *
  * @internal
  */
@@ -160,12 +152,17 @@ export const onSource = <A, Msg>(
   sourceOf: (device: Native.Device) => Source<A>,
   handler: View.Handler<Msg, A>
 ): Subscription.Subscription<Msg> =>
-  subscription(
-    name,
-    handler,
-    (device, listener) => sourceOf(device).subscribe(listener),
-    (device) => sourceOf(device).get()
-  )
+  subscription(name, handler, (device, listener) => {
+    const source = sourceOf(device)
+    let started = false
+    return {
+      close: source.subscribe((value) => started && listener(value)),
+      start: () => {
+        started = true
+        listener(source.get())
+      }
+    }
+  })
 
 /**
  * Calls a native method that returns a Promise. A rejection fails with

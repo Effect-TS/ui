@@ -72,7 +72,7 @@ const Tile = (
   return h.li.key(name).class("kit-tile").attr(
     "data-playing",
     playing ? "" : undefined
-  ).on("mouseenter", KitMessage.EnteredTile({ name })).on(
+  ).on("pointerenter", KitMessage.EnteredTile({ name })).on(
     "click",
     KitMessage.EnteredTile({ name })
   ).children(

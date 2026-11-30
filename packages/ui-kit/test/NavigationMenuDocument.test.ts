@@ -9,6 +9,7 @@ import {
   byId,
   click,
   container,
+  mouse as moveMouse,
   popovers,
   press,
   tick
@@ -130,14 +131,7 @@ const key = (key: string, init: KeyboardEventInit = {}) => {
 const mouse = (
   target: Element,
   type: "mouseenter" | "mouseleave" | "mousemove"
-) =>
-  target.dispatchEvent(
-    new MouseEvent(type, {
-      clientX: 500,
-      clientY: 500,
-      bubbles: type === "mousemove"
-    })
-  )
+) => moveMouse(target, type, 500, 500)
 
 const focused = () => document.activeElement?.id
 
@@ -310,15 +304,10 @@ describe("NavigationMenu panels in a document", { concurrent: false }, () => {
       assert.strictEqual(log().length, 2)
     }))
 
-  it.effect("a touch never opens a panel by hover, and a trigger disabled before or during the hover delay opens nothing", () =>
+  it.effect("a trigger disabled before or during the hover delay opens nothing", () =>
     Effect.gen(function*() {
       const { log, send } = yield* mountPage()
       const products = byId("products")
-      press(products, "touch")
-      mouse(products, "mouseenter")
-      yield* TestClock.adjust("50 millis")
-      yield* tick
-      mouse(products, "mouseleave")
       mouse(products, "mouseenter")
       send(Message.DisabledProducts())
       yield* tick
@@ -330,6 +319,40 @@ describe("NavigationMenu panels in a document", { concurrent: false }, () => {
       yield* TestClock.adjust("50 millis")
       yield* tick
       assert.deepStrictEqual(log(), [])
+    }))
+
+  it.effect("tapping another trigger switches to its panel", () =>
+    Effect.gen(function*() {
+      const { log } = yield* mountPage()
+      click(byId("products"))
+      yield* tick
+      yield* tick
+      // A tap sends paired pointer events, then compatibility mouse events
+      // that move the mouse from the last tapped trigger to this one.
+      const solutions = byId("solutions")
+      const touch = (type: string) =>
+        solutions.dispatchEvent(
+          new PointerEvent(type, { pointerType: "touch" })
+        )
+      touch("pointerenter")
+      press(solutions, "touch")
+      touch("pointerleave")
+      byId("products").dispatchEvent(new MouseEvent("mouseleave"))
+      solutions.dispatchEvent(new MouseEvent("mouseenter"))
+      solutions.dispatchEvent(
+        new PointerEvent("click", {
+          bubbles: true,
+          composed: true,
+          detail: 1,
+          pointerType: "touch"
+        })
+      )
+      yield* tick
+      yield* tick
+      assert.deepStrictEqual(log().slice(1), [
+        "RequestedOpen solutions trigger-press"
+      ])
+      assert.deepStrictEqual(expanded(), ["false", "true"])
     }))
 
   it.effect("a link with closeOnClick closes the panel without returning focus to the trigger, and focus leaving the menu closes it", () =>

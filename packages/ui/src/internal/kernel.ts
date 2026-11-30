@@ -13,6 +13,7 @@ import * as Context from "effect/Context"
 import type * as Fiber from "effect/Fiber"
 import * as AsyncResult from "effect/reactivity/AsyncResult"
 import { TypeId as FeatureId } from "../Feature.ts"
+import type * as Renderer from "../Renderer.ts"
 import * as View from "../View.ts"
 import { propsEqual } from "./equal.ts"
 import { segmentOf, slotSegment } from "./paths.ts"
@@ -24,10 +25,14 @@ export interface Host<N = any> {
       owner: Instance,
       rec: Rec,
       slot: string | undefined,
+      // May be a lazy component that hasn't loaded.
       component: Runnable
     ) => boolean)
     | undefined
-  readonly createElement: (tag: string) => N
+  readonly createElement: (
+    tag: string,
+    props: Readonly<Record<string, unknown>>
+  ) => N
   readonly createText: (text: string) => N
   readonly setText: (node: N, text: string) => void
   readonly setAttr: (
@@ -57,7 +62,7 @@ export interface Host<N = any> {
     | ((container: N, nodes: ReadonlyArray<N>) => void)
     | undefined
   readonly controlled?: ReadonlySet<string> | undefined
-  readonly runsMounts?: boolean | undefined
+  readonly runsMounts?: Renderer.Host<N>["runsMounts"] | undefined
   readonly head?: ((head: unknown) => void) | undefined
   readonly transitions?: ((tree: Tree) => Transitions) | undefined
   readonly server?: Server | undefined
@@ -116,12 +121,13 @@ export interface Runnable {
   readonly "~first"?: ((inst: Instance) => void) | undefined
   readonly "~render"?: ((inst: Instance) => void) | undefined
   readonly "~kept"?: Keeper | undefined
+  // The loaded component; `undefined` while loading, `null` when the host holds the child.
   readonly "~load"?:
     | ((
       owner: Instance,
       rec: Rec,
       at: string | undefined
-    ) => Runnable | undefined)
+    ) => Runnable | null | undefined)
     | undefined
   readonly "~cause"?: (() => Cause.Cause<unknown> | undefined) | undefined
 }
@@ -320,12 +326,16 @@ export class Instance {
     | Array<(waits: Array<Fiber.Fiber<unknown, unknown>>) => void>
     | undefined
   declare look: ((owner: any, optional?: boolean) => unknown) | undefined
+  // Rebinds a reader whose `select` picks another member, before it renders.
+  declare reselect: (() => void) | undefined
   declare owning: unknown
   declare reading: unknown
   declare kept:
     | {
       readonly done: () => void
       readonly parked: () => ReadonlyArray<Rec>
+      /** Whether a child the instance keeps is written by its view. */
+      readonly drawn: (child: Instance) => boolean
       readonly children: () => ReadonlyArray<
         { readonly inst: Instance; readonly rec: Rec | undefined }
       >
@@ -411,6 +421,9 @@ export const rendering = { _tag: "Render" } as const
 export const rendered = { _tag: "Rendered" } as const
 
 const emptyText: View.Text = { _tag: "Text", text: "" }
+
+// A held child's placeholder, compared by identity.
+const heldText: View.Text = { _tag: "Text", text: "" }
 
 const fallbackOf = (
   owner: Instance,
@@ -1075,16 +1088,17 @@ export const mountChild = (
   }
   const at = slot
   let held: Rec | undefined
-  const lazy = component["~load"] !== undefined
-  if (lazy) component = component["~load"](owner, rec, at) ?? component
-  if (lazy && component === view.component) {
+  const loaded = component["~load"] === undefined
+    ? component
+    : component["~load"](owner, rec, at)
+  if (loaded === undefined) {
     held = loadingIn(
       owner,
       view,
       component["~cause"](),
       (fallback) => create(owner, fallback)
     )
-  } else if (FeatureId in component) {
+  } else if (loaded !== null && FeatureId in (component = loaded)) {
     const ctx = env.ctx
     if (ctx === undefined) {
       if (dev) checkFallback(owner.path, view)
@@ -1107,8 +1121,10 @@ export const mountChild = (
         waiting: []
       }
     }
-  } else if (owner.tree.host.hold?.(owner, rec, at, component)) {
-    held = create(owner, emptyText)
+  } else if (
+    loaded === null || owner.tree.host.hold?.(owner, rec, at, component)
+  ) {
+    held = create(owner, heldText)
   }
   const child = rec.inst = held === undefined
     ? new Instance(owner.tree, component, owner, rec, view.props, env)
@@ -1265,7 +1281,7 @@ export const create = (inst: Instance, view: View.Node<any, any>): Rec => {
       return new Rec(view, host.createText(view.text), undefined, inst)
     case "Element": {
       if (view.owned?.length) view = owned(inst, view, view.owned)
-      const node = host.createElement(view.tag)
+      const node = host.createElement(view.tag, view.props)
       if (view.attrs !== View.noFields) setAttrs(host, node, view.attrs)
       const views = view.children
       let kids: Array<Rec> | undefined
@@ -1403,6 +1419,8 @@ export const patchChild = (
   }
   old.v = view
   if (shown !== undefined) {
+    // The host settles a held child with the latest view.
+    if (shown[0]!.v === heldText) return old
     shown[0] = child === inst
       ? (view.component as Runnable)["~load"] === undefined
         ? inFallback(

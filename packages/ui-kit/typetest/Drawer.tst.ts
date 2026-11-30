@@ -24,9 +24,9 @@ type Button = Html.Element<
 type DialogElement = Html.Element<
   Msg,
   never,
-  Html.EventsOf<"dialog">,
-  HTMLDialogElement,
-  "dialog"
+  Html.EventsOf<"div">,
+  HTMLDivElement,
+  "div"
 >
 
 declare const h: View.Helper<Msg, unknown> & View.Tags<Html.Elements, Msg>
@@ -95,7 +95,7 @@ describe("Drawer", () => {
         expect(drawer.backdrop(h.div)).type.toBe<Div | undefined>()
         expect(drawer.viewport(h.div)).type.toBe<Div>()
         expect(drawer.content(h.div)).type.toBe<Div>()
-        expect(drawer.portal(h.dialog)).type.toBe<DialogElement | undefined>()
+        expect(drawer.portal(h.div)).type.toBe<DialogElement | undefined>()
         expect(
           drawer.swipeArea({
             element: h.div,
@@ -125,7 +125,7 @@ describe("Drawer", () => {
           element: h.div,
           swipeDirection: "sideways"
         })
-        return h.div(drawer.portal(h.dialog)?.children(drawer.popup(h.div)))
+        return h.div(drawer.portal(h.div)?.children(drawer.popup(h.div)))
       }
     })
   })

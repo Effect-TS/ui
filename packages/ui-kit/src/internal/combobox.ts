@@ -43,6 +43,7 @@ import {
   focusFinal,
   isElement,
   isHTMLElement,
+  keepFocus,
   trapTab
 } from "./dom.ts"
 import { textFilter } from "./filter.ts"
@@ -53,7 +54,7 @@ import {
   toggled,
   valuesOf
 } from "./formInputs.ts"
-import { methodOf } from "./interaction.ts"
+import { methodOf, onHover } from "./interaction.ts"
 import { grouped, valued } from "./list.ts"
 import { holdLayer, nextLayerOrder } from "./modal.ts"
 import { listenOutside, releasedOutside } from "./outside.ts"
@@ -1012,22 +1013,13 @@ const watch = (
       node.inert = false
       cut()
       if (current.inputInPopup) {
-        const focusIn = () => {
-          const input = popup().querySelector<HTMLElement>(
-            attrSelector("data-combobox-input", current.owner)
-          )
-          ;(current.touch || input === null ? popup() : input).focus({
-            preventScroll: true
-          })
-        }
-        focusIn()
-        // The default action of the press that opened it focuses the trigger.
-        frame(() => {
-          if (
-            current.open &&
-            document.activeElement === find("data-combobox-trigger")
-          ) focusIn()
+        const input = popup().querySelector<HTMLElement>(
+          attrSelector("data-combobox-input", current.owner)
+        )
+        ;(current.touch || input === null ? popup() : input).focus({
+          preventScroll: true
         })
+        if (current.pressing) keepFocus(find("data-combobox-trigger"))
       }
       if (!current.started) {
         frame(() => frame(() => send(Message.RenderedFirstFrame())))
@@ -1689,7 +1681,7 @@ export const make = <P, E, V extends string = string>(
         .value(displayed)
         .attrs({
           role: "combobox",
-          "aria-expanded": String(navigable),
+          "aria-expanded": `${navigable}`,
           "aria-haspopup": grid ? "grid" : "listbox",
           "aria-controls": navigable ? listId : undefined,
           "aria-autocomplete": readOnly ? "none" : props.mode ?? "list",
@@ -1783,7 +1775,7 @@ export const make = <P, E, V extends string = string>(
           "data-combobox-trigger": owner,
           "data-required": flag(required),
           "data-placeholder": flag(placeholding),
-          "aria-expanded": String(open),
+          "aria-expanded": `${open}`,
           "aria-haspopup": inPopup ? "dialog" : grid ? "grid" : "listbox",
           "aria-controls": open ? (inPopup ? popupId : listId) : undefined,
           "aria-disabled": undefined
@@ -1995,7 +1987,7 @@ export const make = <P, E, V extends string = string>(
         .attrs({
           id: popupId,
           role: inPopup ? "dialog" : "presentation",
-          "aria-modal": inPopup ? String(modal) : undefined,
+          "aria-modal": inPopup ? `${modal}` : undefined,
           tabindex: "-1",
           "data-anchor-hidden": flag(shown && model.placement?.anchorHidden),
           "data-empty": flag(listEmpty)
@@ -2048,21 +2040,19 @@ export const make = <P, E, V extends string = string>(
       const selected = chosen.has(value)
       const active = highlighted === value
       const off = option.disabled === true
-      return b
-        .attrs({
+      return onHover(
+        b.attrs({
           id: itemId(value),
           role: grid ? "gridcell" : "option",
-          "aria-selected": selectable ? String(selected) : undefined,
+          "aria-selected": selectable ? `${selected}` : undefined,
           "aria-disabled": off ? "true" : undefined,
           "data-selected": flag(selected),
           "data-highlighted": flag(active),
           "data-disabled": flag(off)
-        })
-        .on(
-          "mouseenter",
-          () => hovers ? Message.EnteredItem({ value }) : undefined
-        )
-        .on("mouseleave", () => hovers ? Message.LeftItem() : undefined)
+        }),
+        () => hovers ? Message.EnteredItem({ value }) : undefined,
+        () => hovers ? Message.LeftItem() : undefined
+      )
         .on("mousedown", Message.PressedItem({ value }), {
           preventDefault: "always"
         })

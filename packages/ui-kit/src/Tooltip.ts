@@ -92,7 +92,8 @@
  * when it receives focus to open the tooltip or keep it open after the
  * pointer leaves. Other focus events are ignored. Escape closes an open
  * tooltip wherever focus is, so a tooltip opened by hovering can be
- * dismissed without moving the pointer. Activating the trigger closes it:
+ * dismissed without moving the pointer, and an enclosing dialog stays open
+ * until the next Escape. Activating the trigger closes it:
  * a click, or the keys the element activates on (Enter or Space on a
  * button, Enter on a link). A link trigger needs an `href`: without one it
  * isn't focusable and isn't a link.
@@ -169,7 +170,6 @@
 import * as Command from "@effect/ui/Command"
 import type * as Component from "@effect/ui/Component"
 import * as Html from "@effect/ui/html/Html"
-import * as HtmlSubscription from "@effect/ui/html/HtmlSubscription"
 import * as Mount from "@effect/ui/Mount"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Duration from "effect/Duration"
@@ -183,8 +183,10 @@ import {
   flag,
   withStyle
 } from "./internal/attributes.ts"
+import { elementOf, listenTrees } from "./internal/dom.ts"
 import { watchHoverArea } from "./internal/hoverArea.ts"
-import { onEscape } from "./internal/interaction.ts"
+import { onHover } from "./internal/interaction.ts"
+import { joinEscape } from "./internal/layers.ts"
 import { layered } from "./internal/topLayer.ts"
 import * as Positioning from "./Positioning.ts"
 
@@ -332,13 +334,11 @@ const TooltipMessage = UiSchema.TaggedEnum({
   BlurredTrigger: {},
   PressedTrigger: {},
   ClickedTrigger: {},
-  EnteredPositioner: {},
-  LeftPositioner: {},
   LeftHoverArea: {},
   ReturnedToHoverArea: {},
   ShowedPositioner: {},
   PressedEscape: {},
-  PressedDocument: {},
+  PressedOutside: {},
   CompletedWaitBeforeOpening: {},
   CompletedWaitBeforeClosing: {},
   // The provider's shared value changed: the newest turn that shows, and the
@@ -348,8 +348,8 @@ const TooltipMessage = UiSchema.TaggedEnum({
 })
 
 // Only the pointer and focus, which the consumer would never store.
-// A hidden positioner hears no leave, so `onPositioner` and `inArea` reset
-// when it shows again. Both flags are kept when the consumer declines a close.
+// A hidden positioner hears no leave, so `inArea` resets when it shows
+// again. The flags are kept when the consumer declines a close.
 // `instant` is why the last change skips its transition, as
 // `data-instant` reports it: `delay` when a TooltipProvider let it skip the
 // hover delay. `turn` orders the shown tooltips of a provider's group: the
@@ -358,7 +358,6 @@ const TooltipMessage = UiSchema.TaggedEnum({
 // request isn't repeated.
 const TooltipModel = Schema.Struct({
   onTrigger: Schema.Boolean,
-  onPositioner: Schema.Boolean,
   inArea: Schema.Boolean,
   focused: Schema.Boolean,
   instant: Schema.NullOr(Schema.Literals(["focus", "dismiss", "delay"])),
@@ -403,10 +402,25 @@ const TrackTooltip = Mount.makeStream(
         Effect.acquireRelease(
           Effect.sync(() => {
             const controller = new AbortController()
+            const { signal } = controller
             Queue.offerUnsafe(queue, TooltipMessage.ShowedPositioner())
+            // Capture, so a handler that stops the press can't hide it. The
+            // triangle only gives the pointer time to reach the popup, so a
+            // press there is outside.
+            listenTrees(node, "mousedown", (event) => {
+              const target = elementOf(event.target)
+              if (
+                target === null ||
+                (!node.contains(target) &&
+                  target.closest(args.trigger) === null)
+              ) Queue.offerUnsafe(queue, TooltipMessage.PressedOutside())
+            }, { capture: true, signal })
+            joinEscape(node, signal, () => {
+              Queue.offerUnsafe(queue, TooltipMessage.PressedEscape())
+            })
             watchHoverArea(
               node,
-              controller.signal,
+              signal,
               () => args.trigger,
               (away) => {
                 Queue.offerUnsafe(
@@ -434,22 +448,6 @@ const TrackTooltip = Mount.makeStream(
     )
 )
 
-// The two dismissals no part hears, listened for on the document while the
-// tooltip shows. Escape anywhere, so a tooltip opened by hovering can be
-// dismissed without moving focus or the pointer: its default is cancelled,
-// so an enclosing dialog stays open, and an Escape something else already
-// handled is skipped. And a mouse press anywhere, in the capture phase so a
-// handler that stops the event can't hide it: `update` knows from
-// `onTrigger` and `onPositioner` whether the press was outside the tooltip.
-// The triangle only gives the pointer time to reach the popup, so a press
-// there is outside.
-const dismissals = [
-  onEscape(TooltipMessage.PressedEscape()),
-  HtmlSubscription.onDocument("mousedown", TooltipMessage.PressedDocument(), {
-    capture: true
-  })
-]
-
 const requestedOpen = TooltipEvents.RequestedOpen()
 const requestedClose = TooltipEvents.RequestedClose()
 
@@ -474,13 +472,6 @@ const hoveredBy = (
   props: TooltipProps
 ): boolean =>
   model.onTrigger || (props.disableHoverablePopup !== true && model.inArea)
-
-const onPartsBy = (
-  model: typeof TooltipModel.Type,
-  props: TooltipProps
-): boolean =>
-  model.onTrigger ||
-  (props.disableHoverablePopup !== true && model.onPositioner)
 
 // `$` in any handler of the Tooltip's `update`: a tag's `$` fits the one
 // over the whole message type.
@@ -736,7 +727,6 @@ export const Tooltip = Html.component({
 }).make({
   init: () => ({
     onTrigger: false,
-    onPositioner: false,
     inArea: false,
     focused: false,
     instant: null,
@@ -768,8 +758,6 @@ export const Tooltip = Html.component({
       hoverableBy($.props)
         ? $.evolve({ onTrigger: false, inArea: true })
         : left($, { onTrigger: false }),
-    EnteredPositioner: ($) => $.evolve({ onPositioner: true }),
-    LeftPositioner: ($) => $.evolve({ onPositioner: false }),
     // Only a pointer that was in the area leaves it: the mount's first
     // report that the pointer is elsewhere doesn't close a tooltip the
     // consumer opened.
@@ -777,7 +765,7 @@ export const Tooltip = Html.component({
       hoverableBy($.props) && $.model.inArea
         ? left($, { inArea: false })
         : $.model,
-    ShowedPositioner: ($) => $.evolve({ onPositioner: false, inArea: false }),
+    ShowedPositioner: ($) => $.evolve({ inArea: false }),
     ReturnedToHoverArea: ($) =>
       hoverableBy($.props)
         ? $.evolve({ inArea: true }).run(Command.interrupt(WaitBeforeClosing))
@@ -805,7 +793,7 @@ export const Tooltip = Html.component({
     ClickedTrigger: ($) =>
       $.props.closeOnClick !== false ? dismiss($, "dismiss") : $.model,
     PressedEscape: ($) => dismiss($, "dismiss"),
-    PressedDocument: ($) => onPartsBy($.model, $.props) ? $.model : dismiss($),
+    PressedOutside: ($) => dismiss($),
     CompletedWaitBeforeOpening: ($) =>
       $.props.disabled !== true && !$.props.open && $.model.onTrigger
         ? $.evolve({ instant: null }).emit(requestedOpen)
@@ -831,8 +819,6 @@ export const Tooltip = Html.component({
     },
     ChangedPlacement: ($, { placement }) => $.evolve({ placement })
   },
-  // Only an open tooltip listens on the document.
-  subscriptions: ({ props }) => shownBy(props) ? dismissals : [],
   parts: (p, model) => {
     const shown = shownBy(p.props)
     const placement = model.placement
@@ -870,13 +856,15 @@ export const Tooltip = Html.component({
     const trigger = p.part(
       ["button", "a"],
       (b) =>
-        b.attrs({
-          "data-popup-open": flag(shown),
-          "data-trigger-disabled": flag(p.props.disabled),
-          "aria-describedby": popupId ?? undefined
-        })
-          .on("mouseenter", TooltipMessage.EnteredTrigger())
-          .on("mouseleave", TooltipMessage.LeftTrigger())
+        onHover(
+          b.attrs({
+            "data-popup-open": flag(shown),
+            "data-trigger-disabled": flag(p.props.disabled),
+            "aria-describedby": popupId ?? undefined
+          }),
+          TooltipMessage.EnteredTrigger(),
+          TooltipMessage.LeftTrigger()
+        )
           .on("mousedown", TooltipMessage.PressedTrigger())
           .on("click", TooltipMessage.ClickedTrigger())
           .on("focus", ({ focusVisible }: Html.FocusPayload) =>
@@ -897,12 +885,9 @@ export const Tooltip = Html.component({
         )
       const layer = layered(decorated, tracked.topLayer !== false, shown)
       return shown
-        ? layer
-          .on("mouseenter", TooltipMessage.EnteredPositioner())
-          .on("mouseleave", TooltipMessage.LeftPositioner())
-          .onMount(
-            TrackTooltip({ position: tracked, trigger: triggerSelector })
-          )
+        ? layer.onMount(
+          TrackTooltip({ position: tracked, trigger: triggerSelector })
+        )
         : layer
     })
     const popup = p.part("div", (b) =>

@@ -947,11 +947,13 @@ const writeResult = (
   const out = update(story, {
     results: { ...(story.results ?? bound.empty), [entry.name]: result }
   })
-  const message = bound.context(out.model, out.props, out.results).changed(
-    entry.name,
-    changes
+  return dispatch(
+    out,
+    bound.context(out.model, out.props, out.results).changed(
+      entry.name,
+      changes
+    )
   )
-  return message === undefined ? out : dispatch(out, message.value)
 }
 
 /** The result a load step writes, from the query's last Success at its current args. */

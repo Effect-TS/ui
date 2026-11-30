@@ -20,7 +20,7 @@
  * `undefined` leaves it, to be asked again on the next move.
  *
  * A `Pan` is asked before the pressables and pans inside it with
- * `capture: true`, and after them otherwise. Once an element owns the
+ * `capture: true`, and after them otherwise. Once a `Pan` owns the
  * touch, only the elements around it are asked, and only while it is
  * `cancelable`. Taking the touch ends the owner's: a `Pressable` gets
  * `onPressOut` and a `Pan` gets `onCancel`, before `onStart`.
@@ -59,7 +59,9 @@ import {
   pointOf,
   pressed,
   type Recognizer,
+  target,
   touch,
+  touchOf,
   type TouchPayload
 } from "../internal/touch.ts"
 import type * as Native from "../Native.ts"
@@ -103,6 +105,7 @@ export interface PanProps {
  * - `dx`, `dy`: how far it moved since it started. A finger going down
  *   or lifting doesn't move it.
  * - `vx`, `vy`: its speed at the last move, in points per millisecond.
+ *   Both are zero on release if the last velocity sample is over 100 ms old.
  * - `numberActiveTouches`: the fingers down.
  *
  * @stability experimental
@@ -188,11 +191,12 @@ export const Pan = <
 
 const none: PanProps = {}
 
-// The pan that owns the touch, and where the pans are asked from while
-// none does: the element the touch pressed, else its target.
+const rest = 100
+
 let owner: NativeNode | undefined
-let from: NativeNode | undefined
+// Finger-count changes advance `t` without updating the velocity sample.
 let t = 0
+let measured = 0
 const g = {
   x0: 0,
   y0: 0,
@@ -207,6 +211,9 @@ const g = {
 
 const props = (n: NativeNode): PanProps =>
   (n.events!.options.pan as PanProps | undefined) ?? none
+
+const timeOf = (payload: TouchPayload): number =>
+  touchOf(payload)?.timestamp ?? Date.now()
 
 const responder = (n: NativeNode, is: boolean) => {
   if (n.shadow !== undefined) {
@@ -273,7 +280,7 @@ const ask = (
 const pan: Recognizer = (phase, n, payload) => {
   if (phase < 2) {
     const { x, y } = pointOf(payload)
-    const now = payload?.touches?.[0]?.timestamp ?? Date.now()
+    const now = timeOf(payload)
     const count = payload?.touches?.length ?? 0
     if (phase === 0) {
       g.x0 = x
@@ -282,9 +289,11 @@ const pan: Recognizer = (phase, n, payload) => {
       g.vx = g.vy = 0
     } else if (count === g.numberActiveTouches) {
       // Ignore coordinate jumps caused by a finger joining or leaving the gesture.
-      if (now > t) {
-        g.vx = (x - g.moveX) / (now - t)
-        g.vy = (y - g.moveY) / (now - t)
+      const dt = now - t
+      if (dt > 0) {
+        g.vx = (x - g.moveX) / dt
+        g.vy = (y - g.moveY) / dt
+        measured = now
       }
       g.dx += x - g.moveX
       g.dy += y - g.moveY
@@ -293,24 +302,21 @@ const pan: Recognizer = (phase, n, payload) => {
     g.moveX = x
     g.moveY = y
     g.numberActiveTouches = count
-    if (phase === 0) {
-      const press = pressed(n)
-      from = press ?? n
-      ask(n, press, payload)
-    } else if (owner === undefined) ask(from, undefined, payload)
+    if (phase === 0) ask(n, pressed(n), payload)
+    else if (owner === undefined) ask(target, undefined, payload)
     else if (props(owner).cancelable !== false) {
       ask(owner.parent, undefined, payload)
     }
     if (owner !== undefined) {
       return phase === 1 && fire(owner, "pan", { ...g })
     }
-  } else {
-    from = undefined
-    if (owner !== undefined) {
-      if (phase === 4 && props(owner).cancelable === false) return false
-      if (phase === 2) g.numberActiveTouches = 0
-      return end(phase === 2 ? "panEnd" : "panCancel")
+  } else if (owner !== undefined) {
+    if (phase === 4 && props(owner).cancelable === false) return false
+    if (phase === 2) {
+      g.numberActiveTouches = 0
+      if (timeOf(payload) - measured > rest) g.vx = g.vy = 0
     }
+    return end(phase === 2 ? "panEnd" : "panCancel")
   }
   return touch.press(phase, n, payload)
 }

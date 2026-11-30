@@ -319,15 +319,16 @@ A body that leaves a typed error gives an unmatched Command, which `$.run`
 rejects.
 
 `Command.map`, `Command.asNoop` and `Command.match` are for a Command that
-can't know its caller's messages: one from a library, such as
-`Router.replace`, or one that two components issue. Map or silence one that
+can't know its caller's messages: one from a library, such as a route's
+`replace`, or one that two components issue. Map or silence one that
 can't fail with `Command.map` or `Command.asNoop`:
 
 ```ts
-Router.replace(AppRoute, route).pipe(
+// const AppNavigation = Router.navigable(AppRoute)
+AppNavigation.Search.replace().pipe(
   Command.map((outcome) => AppMessage.CompletedReplace({ outcome }))
 )
-Router.replace(AppRoute, route).pipe(Command.asNoop)
+AppNavigation.Search.replace().pipe(Command.asNoop)
 ```
 
 For one whose body can fail, `Command.match` maps both channels to messages.
@@ -566,7 +567,8 @@ Every function of the component can read the results, by query name:
 `subscriptions`, whose `$` holds `model`, `props` and `queries`. Give an entry
 an `onChange` only when `update` has to react to a new result, such as
 moving focus once a query fails. It returns a message, which `update` gets
-after the result is written.
+after the result is written. Return `undefined` to skip dispatch. For example:
+a handler that reacts only to failures can ignore successful results.
 
 When an enabled `query` entry's args change, it keeps the last Success
 with `waiting: true` until the new args have a result, including during
@@ -689,10 +691,10 @@ value. An owner with no parts of its own can omit `parts` in `make`; its
 `update`. The long form of an entry, `{ owner: TooltipProvider, ... }`, adds
 three options. `optional: true` lets the reader work with no owner above it,
 where the value reads as `undefined`. `report` is what the reader tells an
-owner whose `shares` has `collects`. `onChange` is the reader's message when
-the shared value changes, for an `update` that must act on the change. To
-read the value, `update` has `$.reads`, so a reader doesn't copy it into its
-Model.
+owner whose `shares` has `collects`. `onChange` returns a message when
+`update` must act on a shared value change, or `undefined` to send no message.
+Read the value through `$.reads` in `update` rather than copying it into the
+reader's Model.
 
 `$.reads` follows the rule of `$.props`: it is the owner's value as the
 reader's `update` runs. A reader that sends to its owner still reads the old
@@ -735,6 +737,32 @@ is, and its fields read only the nearest fieldset:
 `value: ({ props, reads }) => ({ disabled: props.disabled || reads.parent?.disabled === true })`.
 A value that reads its own kind would refer to its own type, so give `shares`
 a `schema` or annotate what it returns.
+
+An effect Atom can be an owner too, for state an app already keeps in Atoms
+or shares with code outside the tree.
+`UiAtom.share(countAtom, { name: "Count", schema: Schema.Number })` returns
+a shared key that readers list in `reads`, and `Count.set(value)` and
+`Count.refresh()` are silent Commands that write the Atom. The value comes
+from the `AtomRegistry` in the reader's services, so reading or writing
+requires `AtomRegistry` instead of an owner above, and `optional` and
+`report` don't apply. In a `Story` or `Scene`, `.shared(Count, value)`
+gives the value. State the tree owns still belongs in a Model.
+
+For one Atom per record, `UiAtom.family(todoAtom, { name: "Todo" })` shares
+an `Atom.family`, and each reader picks its member with
+`reads: { todo: { owner: Todos, select: (model, props) => props.id } }`.
+When `select` returns another id, the reader moves to that member before it
+renders. It keeps its Model and gets no `onChange`. `Todos.set(id, value)`
+and `Todos.refresh(id)` write one member.
+
+The Atom stays mounted while a reader is, so give shared state
+`Atom.keepAlive` or an idle TTL. `NativeApp.register` builds the app Layer
+once per surface, so `AtomRegistry.layer` there gives each surface its own
+registry: to share one, create it with `AtomRegistry.make()` at module level
+and provide it with `Layer.succeed`. A server render reads each Atom from the
+request's registry as it renders, so an `AsyncResult` Atom renders as
+`Initial` unless the app waits for it first. `Atom.searchParam` and the
+window-focus Atoms only work in a browser.
 
 Every owner update re-runs its closure, and headless children in it
 re-render each time, so put normal components directly under an owner.
@@ -837,12 +865,14 @@ lives. Annotate `node` with the node the body needs. A view issues it with
 its args and maps the result to a message:
 `h.canvas.onMount(DrawChart({ points }).pipe(Mount.map(toMessage)))`.
 If the body has nothing to report, end it with `Effect.as(Component.noop)`. An element takes one mount. Args with no real Schema, such as a
-callback, need `Schema.declare`. Mounts never run on the server or in
-`TestHost`. A `Scene` tracks the mounts in its view:
+callback, need `Schema.declare`. Mounts never run on the server, and
+`TestHost` records them without running their bodies. A `Scene` tracks the mounts in its view:
 `expectMount(DrawChart({ points }))` asserts on the rendered args and
 acknowledges the mount running, and `mounted(DrawChart, result)` sends what
 the body would have produced. A mount nothing acknowledged fails the next message step
-and the end of the test.
+and the end of the test. A `Play` has both steps for any mount in the tree, a
+child's included, and `mounted(locator, DrawChart, result)` picks the mount on
+one element. A `Play` doesn't fail on a mount it never answers.
 
 ### Document and window events
 
@@ -1039,7 +1069,11 @@ uses, stay in that feature. A second feature is a sibling of `notes/`, with
 its types in `domain` next to `Note.ts`. Pages import features, shared
 components and queries, and none of them imports pages. Keep `AppRoute` in
 `routes.ts`, outside `pages/` and separate from `App.ts`; pages can then
-build links without importing the root component that imports them.
+build links, such as `AppRoute.Note.href({ params: { id } })`, without
+importing the root component that imports them. To navigate, wrap the union
+outside `routes.ts`, in the root or a navigation module, and call
+`Router.navigable(AppRoute).Index.push()`. Pages that only link then don't
+bundle the Router's Commands.
 
 From outside `domain` or `queries`, import them through subpath imports
 declared once in the app's `package.json`. You can map `#components/*` the
@@ -1273,4 +1307,5 @@ Known limits:
 - **[Terminal apps with OpenTUI](./ai-docs/src/10_ui/60_opentui.ts)**:
   Build Effect UI terminal applications with `@effect/ui-opentui`, using the
   OpenTUI vocabulary, global key shortcuts, controlled inputs, imperative
-  commands, and both FFI-free and frame-rendered tests.
+  commands, screens with Back, interaction tests without native dependencies,
+  and rendered-frame tests.

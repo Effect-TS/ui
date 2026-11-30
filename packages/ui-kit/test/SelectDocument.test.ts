@@ -9,6 +9,7 @@ import {
   container,
   holdExits,
   inIframe,
+  mouse,
   popovers,
   press,
   tick
@@ -259,7 +260,7 @@ const Page = Html.component({
         },
         view: (dialog) =>
           h.div(
-            dialog.portal(h.dialog)?.children(
+            dialog.portal(h.div)?.children(
               dialog.popup(h.div).children(form)
             )
           )
@@ -511,7 +512,7 @@ describe("Select in a document", { concurrent: false }, () => {
       yield* until(() => scrolled.length > 0)
       assert.deepStrictEqual(scrolled, ["dark with the popup at 330px"])
       scrolled.length = 0
-      item("system").dispatchEvent(new MouseEvent("mouseenter"))
+      mouse(item("system"), "mouseenter")
       yield* tick
       assert.strictEqual(document.activeElement, item("system"))
       assert.deepStrictEqual(scrolled, [])

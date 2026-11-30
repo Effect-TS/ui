@@ -5,7 +5,7 @@ import { Schema } from "effect"
 import { DashboardPage } from "./pages/dashboard/DashboardPage.ts"
 import { NotFound } from "./pages/NotFound.ts"
 import { SettingsPage } from "./pages/settings/SettingsPage.ts"
-import { AppRoute, LoggedInRoute } from "./routes.ts"
+import { LoggedInRoute } from "./routes.ts"
 
 export const LoggedInMessage = UiSchema.TaggedEnum({ ClickedSignOut: {} })
 
@@ -20,16 +20,16 @@ const LoggedInDef = Html.component({
 })
 
 const NavLink = LoggedInDef.fragment(
-  (h, label: string, route: LoggedInRoute) => {
-    const active = route._tag === h.props.route._tag
+  (h, tag: "Dashboard" | "Settings") => {
+    const active = tag === h.props.route._tag
     return h.li.children(
-      h.a.attr("href", AppRoute.print(route))
+      h.a.attr("href", LoggedInRoute[tag].href())
         .attr("aria-current", active ? "page" : undefined)
         .class(
           "hover:bg-blue-600 font-medium px-3 py-1 rounded transition",
           active && "bg-blue-700/50"
         )
-        .children(label)
+        .children(tag)
     )
   }
 )
@@ -46,8 +46,8 @@ export const LoggedIn = LoggedInDef.make({
         h.div.class("max-w-4xl mx-auto flex justify-between items-center")
           .children(
             h.ul.class("flex gap-6 list-none").children(
-              NavLink(h, "Dashboard", LoggedInRoute.Dashboard()),
-              NavLink(h, "Settings", LoggedInRoute.Settings())
+              NavLink(h, "Dashboard"),
+              NavLink(h, "Settings")
             ),
             h.div.class("text-sm").children(`Signed in as ${session.email}`)
           )
@@ -63,7 +63,7 @@ export const LoggedIn = LoggedInDef.make({
           NotFound: (route) =>
             NotFound(h, {
               path: route.params["*"],
-              backHref: AppRoute.print(LoggedInRoute.Dashboard()),
+              backHref: LoggedInRoute.Dashboard.href(),
               backText: "Go to Dashboard"
             })
         })

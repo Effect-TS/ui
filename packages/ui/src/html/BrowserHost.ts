@@ -38,6 +38,11 @@
  * Every `toggle` is sent, including a coalesced one whose states are equal,
  * since it may be the only report of a change.
  *
+ * Without `showPopover()` or `hidePopover()`, a popover is drawn in place,
+ * with no top layer or light dismiss: the host drops its `popover`
+ * attribute and shows it through a `dialog`'s `open` or another element's
+ * `hidden`.
+ *
  * Showing a modal dialog or a popover doesn't scroll the page. A browser
  * focuses something inside a `<dialog>` as it shows it and scrolls to it,
  * so the host puts the page's scroll position back after a `showModal()`
@@ -83,6 +88,9 @@
  * it, else after it, and a caret at the end stays at the end. When the text
  * changed on both sides of the caret, as when a character typed next to a
  * separator moves it, the caret keeps its offset.
+ * A `details` the browser toggled isn't written until its `toggle` is sent:
+ * browsers merge the toggles queued for an element, so a write in between
+ * would hide the user's change from the Model.
  * A field's `value` isn't written while an input method composes text in it,
  * from `compositionstart`, or an `input` that says it's composing, to
  * `compositionend`, so a patch or a rejected `input` can't replace the text
@@ -138,6 +146,7 @@ import * as domHost from "../internal/domHost.ts"
 import type * as hydrateRun from "../internal/hydrateRun.ts"
 import * as Kernel from "../internal/kernel.ts"
 import * as messageLog from "../internal/messageLog.ts"
+import * as owners from "../internal/owners.ts"
 import * as runtime from "../internal/runtime.ts"
 import * as Renderer from "../Renderer.ts"
 import type * as View from "../View.ts"
@@ -215,7 +224,7 @@ const build = (
   const host: Renderer.Host<globalThis.Node> & {
     readonly dispose: () => void
   } = {
-    createElement: (tag) => direct().createElement(tag),
+    createElement: (tag, props) => direct().createElement(tag, props),
     createText: (text) => document.createTextNode(text),
     createContainer: () => document.createDocumentFragment(),
     setText: (node, text) => direct().setText(node, text),
@@ -366,7 +375,10 @@ export const htmlHost: Context.Service.Shape<typeof Html.Host> = {
  *
  * `document` defaults to the global `document`. Closing the Layer removes the
  * host's listeners. `Query.Visibility` reads `document.visibilityState` and
- * `Query.Connectivity` reads `defaultView.navigator.onLine`. The signals,
+ * `Query.Connectivity` reads `defaultView.navigator.onLine`. Every root and
+ * Layer on a document shares these two signals, which listen only while
+ * subscribed. Closing a Layer doesn't release another subscriber's listeners,
+ * so a direct subscriber must unsubscribe. The signals,
  * `HtmlSubscription.GlobalEvents`, `HtmlSubscription.AnimationFrames`,
  * `HtmlSubscription.MediaQueries`, `HtmlImages.Images` and `HtmlFiles.Files`
  * use the document and its `defaultView`, never globals.
@@ -390,7 +402,7 @@ const documentOf = Effect.fnUntraced(function*(document: Document) {
   const built = build(document)
   yield* Effect.addFinalizer(() => Effect.sync(built.host.dispose))
   const context = Context.add(
-    yield* documentServices.make(document, htmlHost, built.held),
+    documentServices.make(document, htmlHost, built.held),
     Renderer.Renderer,
     { host: built.host }
   )
@@ -639,8 +651,7 @@ export const mountRoot = (
       () => hold(container, true),
       () => hold(container, false)
     )
-    mounted.set(controlled, [root, container])
-    containers.add(container)
+    mounted.set(controlled, root)
     const currentControllables = Context.get(outer, Controllables)
     const activeControllables =
       attached !== undefined && currentControllables === defaultControllables
@@ -649,10 +660,7 @@ export const mountRoot = (
     const unregister = activeControllables.register(controlled)
     yield* Effect.addFinalizer(() =>
       Effect.andThen(
-        Effect.sync(() => {
-          unregister()
-          containers.delete(container)
-        }),
+        Effect.sync(unregister),
         controlled.resume
       )
     )
@@ -1062,12 +1070,7 @@ export interface Controllable {
  * @category models
  * @since 0.1.0
  */
-export interface ControlledInstance {
-  /** The number the instance's `MessageLog` entries carry. */
-  readonly instance: number
-  readonly path: string
-  /** The component's name. */
-  readonly component: string
+export interface ControlledInstance extends Renderer.Instance {
   /** The component's `message` Schema. */
   readonly message: Schema.Top
   /** Sends a message to the instance as a dispatch, and tells what happened. */
@@ -1264,28 +1267,25 @@ const controllable = (
         return result
       })),
     resume,
-    instance: (born) => controlledInstance(root, root.find(born), born)
+    instance: (born) => controlledInstance(root, root.find(born))
   }
 }
 
 const controlledInstance = (
   root: runtime.Root,
-  inst: runtime.Instance | undefined,
-  born: number | undefined
-): ControlledInstance | undefined =>
-  inst === undefined || born === undefined ? undefined : {
-    instance: born,
-    path: inst.path,
-    component: inst.component.definition.name,
-    message: inst.component.definition.message,
-    dispatch: (message) => root.dispatch(inst, message)
+  inst: runtime.Instance | undefined
+): ControlledInstance | undefined => {
+  const instance = inst && root.numberOf(inst)
+  return instance === undefined ? undefined : {
+    instance,
+    path: inst!.path,
+    component: inst!.component.definition.name,
+    message: inst!.component.definition.message,
+    dispatch: (message) => root.dispatch(inst!, message)
   }
+}
 
-const mounted = new WeakMap<
-  Controllable,
-  readonly [runtime.Root, globalThis.Node]
->()
-const containers = new WeakSet<globalThis.Node>()
+const mounted = new WeakMap<Controllable, runtime.Root>()
 const copies = new WeakSet<globalThis.Node>()
 
 /**
@@ -1315,52 +1315,14 @@ export const instancesAt = (
   root: Controllable,
   nodes: Iterable<globalThis.Node>
 ): Array<ControlledInstance | undefined> => {
-  const [live, container] = mounted.get(root) ?? []
-  const top = (live?.instance as Kernel.Instance | undefined)?.rendered
-  const levels = new Map<unknown, Map<unknown, Kernel.Rec>>()
-  const level = (recs: unknown) => {
-    let byNode = levels.get(recs)
-    if (byNode === undefined) {
-      levels.set(recs, byNode = new Map())
-      byNodeOf(recs as Kernel.Rec | ReadonlyArray<Kernel.Rec>, byNode)
-    }
-    return byNode
-  }
-  return Array.from(nodes, (node) => {
-    if (live === undefined || top === undefined) return undefined
-    const path: Array<globalThis.Node> = []
-    for (
-      let at: globalThis.Node | null = node;
-      at !== container;
-      at = at.parentNode
-    ) {
-      if (at === null) return undefined
-      path.push(at)
-    }
-    let found: Kernel.Rec | undefined
-    for (let recs: unknown = top; recs !== undefined; recs = found!.kids) {
-      const byNode = level(recs)
-      const hit = path.find((at) => byNode.has(at))
-      if (hit === undefined) break
-      found = byNode.get(hit)!
-    }
-    if (found === undefined) return undefined
-    for (const at of path) {
-      if (at === found.node) break
-      // Another root's nodes, and painted copies, don't fall back to this root's elements.
-      if (copies.has(at) || containers.has(at.parentNode!)) return undefined
-    }
-    // Composed parts each add a layer; the outermost owner is the one the view used.
-    const layers = (found.v as View.Element<any, any>).owned
-    const owner = (layers?.length
-      ? layers.reduce(
-        (outer, layer) =>
-          layer.owner.path.length < outer.path.length ? layer.owner : outer,
-        layers[0]!.owner
-      )
-      : found.inst) as unknown as runtime.Instance
-    return controlledInstance(live, owner, live.numberOf(owner))
-  })
+  const live = mounted.get(root)
+  // Painted copies don't fall back to this root's elements.
+  const ownerOf = live &&
+    owners.lookup(live, (node) => copies.has(node as globalThis.Node))
+  return Array.from(
+    nodes,
+    (node) => ownerOf && controlledInstance(live!, ownerOf(node))
+  )
 }
 
 /**
@@ -1376,17 +1338,6 @@ export const instanceAt = (
   node: globalThis.Node
 ): ControlledInstance | undefined => instancesAt(root, [node])[0]
 
-const byNodeOf = (
-  recs: Kernel.Rec | ReadonlyArray<Kernel.Rec>,
-  byNode: Map<unknown, Kernel.Rec>
-): void => {
-  for (const rec of Array.isArray(recs) ? recs : [recs]) {
-    const inner = rec.kids ?? rec.inst?.rendered
-    if (rec.node !== undefined) byNode.set(rec.node, rec)
-    else if (inner !== undefined) byNodeOf(inner, byNode)
-  }
-}
-
 /**
  * Returns an instance's top-level rendered nodes that are connected to a
  * document, in render order. Returns an empty array if the instance number
@@ -1400,7 +1351,7 @@ export const nodesOf = (
   root: Controllable,
   instance: number
 ): ReadonlyArray<globalThis.Node> => {
-  const rendered = (mounted.get(root)?.[0].find(instance) as
+  const rendered = (mounted.get(root)?.find(instance) as
     | Kernel.Instance
     | undefined)?.rendered
   return rendered === undefined ? [] : (Kernel.nodesOf(rendered, []) as Array<

@@ -42,6 +42,70 @@ export type ScrollPosition =
   | { readonly x: number; readonly y: number }
 
 /**
+ * Which clipboard to use. `"primary"` is the X11 / Wayland primary
+ * selection, available only on Linux.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type ClipboardSelection = "clipboard" | "primary"
+
+/**
+ * Options accepted by the clipboard Commands.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ClipboardOptions {
+  /** Defaults to `"clipboard"`. */
+  readonly selection?: ClipboardSelection | undefined
+}
+
+/**
+ * Result of writing clipboard text.
+ *
+ * **Details**
+ *
+ * - `written`: confirmed by the host clipboard.
+ * - `sent`: sent to the terminal over OSC 52, unconfirmed.
+ * - `unsupported`: no clipboard is reachable.
+ * - `failed`: timeout, invalid text (empty, NUL, lone surrogate, over 8 MiB),
+ *   or a native error.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ClipboardWrite {
+  readonly status: "written" | "sent" | "unsupported" | "failed"
+}
+
+/**
+ * Result of clearing the clipboard. Statuses match {@link ClipboardWrite},
+ * with `cleared` in place of `written`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ClipboardClear {
+  readonly status: "cleared" | "sent" | "unsupported" | "failed"
+}
+
+/**
+ * Result of reading clipboard text from the machine running the app.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type ClipboardRead =
+  | { readonly status: "read"; readonly text: string }
+  | { readonly status: "empty" | "unsupported" | "failed" }
+
+/**
  * The OpenTUI host marker and imperative element operations used by
  * `OpenTuiCommand`. Provided by `OpenTuiHost.layer`.
  *
@@ -62,6 +126,8 @@ export class Host extends Context.Service<Host, {
   ) => void
   readonly measure: (node: OT.Renderable) => Rect
   readonly quit: () => void
+  /** Created on first use. Throws once the renderer is destroyed. */
+  readonly clipboardService: () => OT.ClipboardService
 }>()("@effect/ui-opentui/OpenTui/Host") {}
 
 declare module "@effect/ui/Command" {
@@ -400,13 +466,13 @@ const mergeProps = <B extends View.ElementBuilder<any, any, any, any>>(
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue
     const value = options[key]
-    next ??= { ...builder.props }
+    next ??= { ...builder.elementProps }
     if (value === undefined) delete next[key]
     else next[key] = value
   }
   return next === undefined
     ? builder
-    : View.withFields(builder, { props: next })
+    : View.withFields(builder, { elementProps: next })
 }
 
 /**

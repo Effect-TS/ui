@@ -34,6 +34,7 @@ import {
   mounted,
   surface
 } from "./internal/node.ts"
+import { operations } from "./internal/operations.ts"
 import { drop, fire, nearest, rectOf, route } from "./internal/touch.ts"
 import * as Native from "./Native.ts"
 
@@ -206,7 +207,8 @@ export const make = (options: Options): {
   const color = (value: unknown) => {
     if (typeof value !== "string") return processColor(value)
     let out = colors.get(value)
-    if (out === undefined) {
+    // A colour with no native value is cached too.
+    if (out === undefined && !colors.has(value)) {
       if (colors.size > 255) colors.clear()
       colors.set(value, out = processColor(value))
     }
@@ -219,12 +221,12 @@ export const make = (options: Options): {
   const wrapDefaultsOf = (n: NativeNode) =>
     n.outer === undefined ? undefined : wrapOf(n.outer).props
   const setNative = (n: NativeNode, name: string, value: unknown) => {
-    // A wrapper holds the outer props of the node it wraps.
-    const outer = n.outer
-    if (outer !== undefined && wrapOf(outer).outer.test(name)) n = outer
     // Kind defaults are already processed for Fabric, including colours.
     if (value === undefined) value = defaultsOf(n)?.[name]
     else if (isColor.test(name)) value = color(value)
+    // Forward outer props using the wrapped node's defaults, not the wrapper's.
+    const outer = n.outer
+    if (outer !== undefined && wrapOf(outer).outer.test(name)) n = outer
     put(n, name, value)
   }
   const put = (n: NativeNode, name: string, value: unknown) => {
@@ -246,6 +248,8 @@ export const make = (options: Options): {
   }
   // The LayoutAnimation config for the next commit that changes the tree.
   let layout: object | undefined
+  let completed = 0
+  const madeAt = new WeakMap<NativeNode, number>()
   const commit = () => {
     for (const hook of precommits) hook(view)
     if (root.dirty) {
@@ -261,6 +265,7 @@ export const make = (options: Options): {
         ui.configureNextLayoutAnimation(layout, noop, noop)
       }
       ui.completeRoot(rootTag, set)
+      completed++
     }
     layout = undefined
     for (const hook of commits) hook(view)
@@ -410,7 +415,9 @@ export const make = (options: Options): {
       return new NativeNode(rawText, view, { text })
     },
     createContainer() {
-      return new NativeNode(container, view)
+      const n = new NativeNode(container, view)
+      madeAt.set(n, completed)
+      return n
     },
     setText(n, text) {
       setNative(n, "text", text)
@@ -423,6 +430,12 @@ export const make = (options: Options): {
       setProp(n, name, value)
     },
     insertBefore(parent, n, ref) {
+      // Keep-alive creates a container for each park. Recreate the view only
+      // if a commit occurred while parked: Fabric cleared its event target.
+      const from = n.parent
+      if (from?.kind === container && madeAt.get(from) !== completed) {
+        ;(n.outer ?? n).parentTag = 0
+      }
       if (n.parent !== undefined) unlink(n)
       if (n.kind.attach !== undefined) attach(parent, n)
       parent = contentOf(parent)
@@ -470,24 +483,22 @@ export const make = (options: Options): {
       update()
     }
   }
-  const operations: Context.Service.Shape<typeof Native.Host> = {
-    command,
-    focus: (n) => command(n, "focus"),
-    blur: (n) => command(n, "blur"),
-    scrollTo: (n, x, y, animated = true) =>
-      command(n, "scrollTo", [x, y, animated]),
-    scrollToEnd: (n, animated = true) => command(n, "scrollToEnd", [animated]),
-    accessibilityEvent(n, type) {
-      if (n.shadow !== undefined) ui.sendAccessibilityEvent(n.shadow, type)
-    },
-    measure(n) {
-      const rect = rectOf(n, false)
-      if (rect == null) return undefined
-      const [x, y, width, height] = rect as [number, number, number, number]
-      return { x, y, width, height }
-    }
+  return {
+    host,
+    root,
+    operations: operations({
+      command,
+      accessibilityEvent(n, type) {
+        if (n.shadow !== undefined) ui.sendAccessibilityEvent(n.shadow, type)
+      },
+      measure(n) {
+        const rect = rectOf(n)
+        if (rect == null) return undefined
+        const [x, y, width, height] = rect as [number, number, number, number]
+        return { x, y, width, height }
+      }
+    })
   }
-  return { host, root, operations }
 }
 
 // Skip Fabric commits for inline objects whose contents have not changed.
@@ -542,10 +553,13 @@ const listen = (ui: UIManager) => {
       )
     }
     hook(handle, payload, handle.host)
-    // After the microtask render, restore rejected controlled edits if still mounted.
+    // After the microtask render, restore and commit rejected controlled edits
+    // if still mounted.
     if (handle.value !== undefined) {
       setTimeout(() => {
-        if (mounted(handle)) setProp(handle, "value", handle.value)
+        if (!mounted(handle)) return
+        setProp(handle, "value", handle.value)
+        if (handle.dirty) handle.host.commit()
       }, 0)
     }
   })

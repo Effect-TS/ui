@@ -369,12 +369,15 @@ describe("Component", () => {
       expect<Component.Requirements<typeof Keyed>>().type.toBe<B | CA | CB>()
     })
 
-    it("requires onFailure when the Layer can fail", () => {
+    it("requires onFailure when the Layer can fail, and types it contextually", () => {
       const failing = Layer.effect(SaveTodo, Effect.fail("offline" as const))
       expect(Component.provide).type.not.toBeCallableWith(TodoItem, failing)
       expect(Component.provide).type.not.toBeCallableWith(TodoItem, [failing])
-      expect(Component.provide).type.toBeCallableWith(TodoItem, failing, {
-        onFailure: () => TodoItemMessage.SaveFailed({ reason: "offline" })
+      Component.provide(TodoItem, failing, {
+        onFailure: (failure) => {
+          expect(failure).type.toBe<AsyncResult.Failure<never, "offline">>()
+          return TodoItemMessage.SaveFailed({ reason: "offline" })
+        }
       })
       expect(Component.provide).type.not.toBeCallableWith(failing)
     })

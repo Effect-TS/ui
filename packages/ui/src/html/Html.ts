@@ -31,7 +31,12 @@
  * method composes text in a field, its `value` is left alone until
  * `compositionend`. When the host writes a focused field's `value`, the
  * selection stays where the user left it: a rejected edit puts it back, and a
- * normalized value keeps it with the text around it.
+ * normalized value keeps it with the text around it. A `details` the browser
+ * toggled keeps its state until its `toggle` is sent.
+ *
+ * The server renders attributes and the controlled properties only. Other
+ * properties are set in the browser, so set what the served HTML needs, such
+ * as `hidden` or `disabled`, with `attr`.
  *
  * A `dialog` is closed, open, or open as a modal: `.open(b)` and `.modal(b)`
  * set the same state, and the last call wins. A modal's close requests, such
@@ -45,6 +50,11 @@
  * closes it on Escape, a click outside or another popover opening, `toggle`
  * reports it, and the Model must follow. Position a popover next to its
  * trigger with CSS anchor positioning.
+ *
+ * `attr` and `attrs` check `role` against `AriaRole`, and `aria-*` names
+ * and values against `AriaAttributes`, so `role="tab-panel"` or
+ * `aria-checked="yes"` doesn't compile. Other names take any string. Write a
+ * boolean state as `${open}`.
  *
  * SVG tags have builders of their own, such as `h.svg`, `h.path` and
  * `h.circle`, with `id`, `class`, `style`, events and children as on HTML
@@ -297,26 +307,6 @@ export interface PointerPayload {
 }
 
 /**
- * The payload of `mouseenter` and `mouseleave`: where the pointer is in the
- * viewport.
- *
- * **Details**
- *
- * An element drawn over another takes the pointer off the one below without
- * a move, and gives it back once it is gone. The `mouseleave` and the
- * `mouseenter` then report the same position, which tells them from the
- * pointer leaving and coming back.
- *
- * @stability experimental
- * @category events
- * @since 0.1.0
- */
-export interface HoverPayload {
-  readonly x: number
-  readonly y: number
-}
-
-/**
  * The payload of `keydown` and `keyup`. `code` is the physical key's
  * `KeyboardEvent.code`, such as `"KeyW"`, or `""` when unavailable. `composing`
  * is true while an input method composes text, including for the key that ends
@@ -428,10 +418,15 @@ export interface InputPayload extends ValuePayload {
 }
 
 /**
- * The payload of `paste`: the clipboard's plain text, or `""` when it has
- * none or the browser won't let it be read. With `{ preventDefault: true }`
- * a handler that returns a message cancels the paste, so the element's text
- * stays as it is and the Model decides what the pasted text does.
+ * The clipboard's plain text and files for a `paste` event. Missing or
+ * unreadable text becomes `""`; missing or unreadable files become `[]`.
+ * With `{ preventDefault: true }`, returning a message cancels the paste;
+ * returning `undefined` allows the browser's default paste behavior.
+ *
+ * **Details**
+ *
+ * Send files to a Command and keep only metadata, such as name and size,
+ * in the Model. See `InputPayload` for file encoding details.
  *
  * @stability experimental
  * @category events
@@ -439,6 +434,7 @@ export interface InputPayload extends ValuePayload {
  */
 export interface PastePayload {
   readonly text: string
+  readonly files: ReadonlyArray<File>
 }
 
 /**
@@ -747,10 +743,16 @@ export interface FocusOutPayload extends FocusWithinPayload, BlurPayload {}
  *
  * **Details**
  *
- * `focus`, `blur`, `mouseenter`, `mouseleave` and `scroll` don't bubble: only
+ * `focus`, `blur`, `pointerenter`, `pointerleave` and `scroll` don't bubble: only
  * the element they happen on gets them. The others go to the innermost element
  * with a handler, except the drop target's events: `dragenter`, `dragleave`,
  * `dragover` and `drop` go to the active drop target, as `dropTarget` describes.
+ *
+ * `pointerenter` and `pointerleave` fire for every pointer, a tap included,
+ * so check `pointerType` to treat only a mouse or pen as hovering. An
+ * element drawn over another takes the pointer off the one below without a
+ * move and gives it back once gone: the leave and the enter then report the
+ * same position, which tells them from the pointer leaving and coming back.
  *
  * `pointerdown` starts every press. A `mousedown` may not follow it: a
  * touch may send no mouse events, and a `pointerdown` whose default was
@@ -777,8 +779,8 @@ export interface Events {
   readonly pointermove: PointerPayload
   readonly pointerup: PointerPayload
   readonly pointercancel: PointerPayload
-  readonly mouseenter: HoverPayload
-  readonly mouseleave: HoverPayload
+  readonly pointerenter: PointerPayload
+  readonly pointerleave: PointerPayload
   readonly keydown: KeyPayload
   readonly keyup: KeyPayload
   readonly focus: FocusPayload
@@ -845,6 +847,236 @@ export type EventsOf<K extends string> =
   & (K extends "slot" ? { readonly slotchange: {} } : {})
 
 // ---------------------------------------------------------------------------
+// attributes
+// ---------------------------------------------------------------------------
+
+/**
+ * The concrete WAI-ARIA 1.2 roles and the Graphics ARIA roles, accepted by
+ * `attr("role", role)` and `HtmlLocator` role queries.
+ *
+ * @stability experimental
+ * @category attributes
+ * @since 0.1.0
+ */
+export type AriaRole =
+  | "alert"
+  | "alertdialog"
+  | "application"
+  | "article"
+  | "banner"
+  | "blockquote"
+  | "button"
+  | "caption"
+  | "cell"
+  | "checkbox"
+  | "code"
+  | "columnheader"
+  | "combobox"
+  | "complementary"
+  | "contentinfo"
+  | "definition"
+  | "deletion"
+  | "dialog"
+  | "document"
+  | "emphasis"
+  | "feed"
+  | "figure"
+  | "form"
+  | "generic"
+  | "graphics-document"
+  | "graphics-object"
+  | "graphics-symbol"
+  | "grid"
+  | "gridcell"
+  | "group"
+  | "heading"
+  | "img"
+  | "insertion"
+  | "link"
+  | "list"
+  | "listbox"
+  | "listitem"
+  | "log"
+  | "main"
+  | "marquee"
+  | "math"
+  | "menu"
+  | "menubar"
+  | "menuitem"
+  | "menuitemcheckbox"
+  | "menuitemradio"
+  | "meter"
+  | "navigation"
+  | "none"
+  | "note"
+  | "option"
+  | "paragraph"
+  | "presentation"
+  | "progressbar"
+  | "radio"
+  | "radiogroup"
+  | "region"
+  | "row"
+  | "rowgroup"
+  | "rowheader"
+  | "scrollbar"
+  | "search"
+  | "searchbox"
+  | "separator"
+  | "slider"
+  | "spinbutton"
+  | "status"
+  | "strong"
+  | "subscript"
+  | "superscript"
+  | "switch"
+  | "tab"
+  | "table"
+  | "tablist"
+  | "tabpanel"
+  | "term"
+  | "textbox"
+  | "time"
+  | "timer"
+  | "toolbar"
+  | "tooltip"
+  | "tree"
+  | "treegrid"
+  | "treeitem"
+
+type AriaBoolean = "true" | "false"
+type AriaTristate = AriaBoolean | "mixed"
+
+/**
+ * The WAI-ARIA states and properties, and their values. Token values are
+ * listed; ID references, numbers and text are any string. Write a boolean
+ * as `${open}`; `undefined` removes the attribute.
+ *
+ * @stability experimental
+ * @category attributes
+ * @since 0.1.0
+ */
+export interface AriaAttributes {
+  readonly "aria-activedescendant"?: string | undefined
+  readonly "aria-atomic"?: AriaBoolean | undefined
+  readonly "aria-autocomplete"?: "none" | "inline" | "list" | "both" | undefined
+  readonly "aria-braillelabel"?: string | undefined
+  readonly "aria-brailleroledescription"?: string | undefined
+  readonly "aria-busy"?: AriaBoolean | undefined
+  readonly "aria-checked"?: AriaTristate | undefined
+  readonly "aria-colcount"?: string | undefined
+  readonly "aria-colindex"?: string | undefined
+  readonly "aria-colindextext"?: string | undefined
+  readonly "aria-colspan"?: string | undefined
+  readonly "aria-controls"?: string | undefined
+  readonly "aria-current"?:
+    | AriaBoolean
+    | "page"
+    | "step"
+    | "location"
+    | "date"
+    | "time"
+    | undefined
+  readonly "aria-describedby"?: string | undefined
+  readonly "aria-description"?: string | undefined
+  readonly "aria-details"?: string | undefined
+  readonly "aria-disabled"?: AriaBoolean | undefined
+  readonly "aria-errormessage"?: string | undefined
+  readonly "aria-expanded"?: AriaBoolean | undefined
+  readonly "aria-flowto"?: string | undefined
+  readonly "aria-haspopup"?:
+    | AriaBoolean
+    | "menu"
+    | "listbox"
+    | "tree"
+    | "grid"
+    | "dialog"
+    | undefined
+  readonly "aria-hidden"?: AriaBoolean | undefined
+  readonly "aria-invalid"?: AriaBoolean | "grammar" | "spelling" | undefined
+  readonly "aria-keyshortcuts"?: string | undefined
+  readonly "aria-label"?: string | undefined
+  readonly "aria-labelledby"?: string | undefined
+  readonly "aria-level"?: string | undefined
+  readonly "aria-live"?: "off" | "polite" | "assertive" | undefined
+  readonly "aria-modal"?: AriaBoolean | undefined
+  readonly "aria-multiline"?: AriaBoolean | undefined
+  readonly "aria-multiselectable"?: AriaBoolean | undefined
+  readonly "aria-orientation"?: "horizontal" | "vertical" | undefined
+  readonly "aria-owns"?: string | undefined
+  readonly "aria-placeholder"?: string | undefined
+  readonly "aria-posinset"?: string | undefined
+  readonly "aria-pressed"?: AriaTristate | undefined
+  readonly "aria-readonly"?: AriaBoolean | undefined
+  readonly "aria-relevant"?: string | undefined
+  readonly "aria-required"?: AriaBoolean | undefined
+  readonly "aria-roledescription"?: string | undefined
+  readonly "aria-rowcount"?: string | undefined
+  readonly "aria-rowindex"?: string | undefined
+  readonly "aria-rowindextext"?: string | undefined
+  readonly "aria-rowspan"?: string | undefined
+  readonly "aria-selected"?: AriaBoolean | undefined
+  readonly "aria-setsize"?: string | undefined
+  readonly "aria-sort"?:
+    | "ascending"
+    | "descending"
+    | "none"
+    | "other"
+    | undefined
+  readonly "aria-valuemax"?: string | undefined
+  readonly "aria-valuemin"?: string | undefined
+  readonly "aria-valuenow"?: string | undefined
+  readonly "aria-valuetext"?: string | undefined
+}
+
+/**
+ * Attribute values for HTML builders, including custom attributes.
+ *
+ * An attribute object declared before the call needs `satisfies
+ * Html.Attributes` or `as const` to keep its literal values. For a value
+ * outside these types, pass `attrs` a `Record<string, string>`. A name from
+ * a generic type parameter needs widening, as in `attr(name as string, value)`.
+ *
+ * Names are checked as written, so write them in lowercase: HTML treats
+ * `Role` as `role`, but the check takes it for a custom attribute.
+ *
+ * @stability experimental
+ * @category attributes
+ * @since 0.1.0
+ */
+export interface Attributes extends AriaAttributes {
+  readonly role?: AriaRole | undefined
+  readonly [name: string]: string | undefined
+}
+
+type AttributeName<Name extends string> = Name extends `aria-${string}`
+  ? keyof AriaAttributes
+  : Name
+
+/**
+ * Index `Attributes` only for `role` and `aria-*` so custom names such as
+ * `constructor` accept strings rather than inherited `Object` member types.
+ */
+type AttributeValue<Name extends string> = Name extends
+  keyof AriaAttributes | "role" ? Attributes[Name]
+  : string | undefined
+
+type AttributeValues<A> = {
+  readonly [K in keyof A]: AttributeValue<K & string>
+}
+
+/** The keys of every member of `A`, where `keyof` keeps the shared ones. */
+type Keys<A> = A extends unknown ? keyof A : never
+
+type UnknownAria<A> = {
+  readonly [
+    K in Keys<A> as K extends keyof AriaAttributes ? never
+      : K extends `aria-${string}` ? K
+      : never
+  ]: never
+}
+
+// ---------------------------------------------------------------------------
 // elements
 // ---------------------------------------------------------------------------
 
@@ -877,6 +1109,7 @@ export type ValueNode =
  * @category models
  * @since 0.1.0
  */
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class VoidElement<
   out Msg,
   out R = never,
@@ -1100,6 +1333,10 @@ export class VoidElement<
    * the first commit once the page is live. A popover removed while showing
    * closes without a `toggle`.
    *
+   * Without the Popover API, the element is drawn in place, with no top
+   * layer or light dismiss: `open` sets a `dialog`'s `open` attribute or
+   * clears another element's `hidden`.
+   *
    * @since 0.1.0
    */
   popover(mode: PopoverMode, open: boolean): this {
@@ -1165,7 +1402,7 @@ export class VoidElement<
    * still stops a dropped file from opening in the page.
    *
    * The active drop target is the innermost one on the pointer's path that
-   * accepts the drag. Unlike `mouseenter`, `dragenter` and `dragleave` go
+   * accepts the drag. Unlike `pointerenter`, `dragenter` and `dragleave` go
    * to the active target only: moving between its children sends nothing,
    * and moving into a nested target leaves the outer one.
    *
@@ -1205,6 +1442,38 @@ export class VoidElement<
       eventOptions: { ...View.ownFields(this).eventOptions, drop: target }
     })
   }
+}
+
+/**
+ * Adds compile-time attribute checks; runtime methods are inherited from
+ * `View.ElementBuilder`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface VoidElement<
+  out Msg,
+  out R = never,
+  in out E = Record<string, unknown>,
+  in out Node = unknown,
+  out Tag extends string = string
+> {
+  /**
+   * Sets an attribute, or removes it with `undefined`.
+   *
+   * @since 0.1.0
+   */
+  attr<Name extends string>(
+    name: AttributeName<Name>,
+    value: AttributeValue<Name>
+  ): this
+  /**
+   * Sets several attributes, removing any whose value is `undefined`.
+   *
+   * @since 0.1.0
+   */
+  attrs<A extends Attributes>(attributes: A & UnknownAria<A>): this
 }
 
 /**
@@ -1520,8 +1789,8 @@ export type SvgEvents = Pick<
   | "pointermove"
   | "pointerup"
   | "pointercancel"
-  | "mouseenter"
-  | "mouseleave"
+  | "pointerenter"
+  | "pointerleave"
   | "keydown"
   | "keyup"
   | "focus"
@@ -1537,7 +1806,7 @@ type SvgGlobalAttribute =
   | "lang"
   | "tabindex"
   | "role"
-  | `aria-${string}`
+  | keyof AriaAttributes
   | `data-${string}`
 
 type SvgPresentationAttribute =
@@ -1721,14 +1990,21 @@ export interface SvgElement<
    *
    * @since 0.1.0
    */
-  attr(name: SvgAttribute<Tag>, value: string | undefined): this
+  attr<Name extends string>(
+    name: Name extends SvgAttribute<Tag> ? Name : SvgAttribute<Tag>,
+    value: AttributeValue<Name>
+  ): this
   /**
-   * Sets several attributes; `undefined` removes one.
+   * Sets several attributes; `undefined` removes one. A key outside the
+   * tag's attributes fails, unless `attributes` is a `Record<string, string>`.
    *
    * @since 0.1.0
    */
-  attrs(
-    attributes: { readonly [K in SvgAttribute<Tag>]?: string | undefined }
+  attrs<A extends AttributeValues<A>>(
+    attributes:
+      & A
+      & (string extends keyof A ? unknown
+        : { readonly [K in Exclude<Keys<A>, SvgAttribute<Tag>>]: never })
   ): this
   /**
    * Sets the `id` attribute.
@@ -2073,6 +2349,14 @@ export interface CustomElementBuilder<
   prop<K extends keyof Properties<P, Node> & string>(
     name: K,
     value: Properties<P, Node>[K]
+  ): this
+  /**
+   * Sets multiple properties, as one `prop` call per key.
+   *
+   * @since 0.1.0
+   */
+  props<A extends Partial<Properties<P, Node>>>(
+    properties: A & Record<Exclude<keyof A, keyof Properties<P, Node>>, never>
   ): this
   disabled(
     this: Undeclared<P, "disabled">,

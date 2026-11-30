@@ -432,13 +432,13 @@ describe("Combobox", () => {
         sent("ShowedPopup")
       )
       scene.fire(input, "mousedown", pointer("mouse")).expectIgnored()
-      scene.fire(item("banana"), "mouseenter").emitted(
+      scene.fire(item("banana"), "pointerenter").emitted(
         highlighted("banana", 2, "pointer")
       )
-      scene.fire(item("banana"), "mouseleave").emitted(
+      scene.fire(item("banana"), "pointerleave").emitted(
         highlighted(null, -1, "pointer")
       )
-      scene.fire(item("grape"), "mouseenter").emitted(
+      scene.fire(item("grape"), "pointerenter").emitted(
         highlighted("grape", 4, "pointer")
       )
       scene.fire(item("grape"), "mouseup", pointer("mouse")).emitted(
@@ -464,7 +464,7 @@ describe("Combobox", () => {
       )
       scene.props({ ...base, open: true, highlightItemOnHover: false })
       assert.strictEqual(partsOf(scene).openMethod, "touch")
-      scene.fire(item("banana"), "mouseenter").expectIgnored()
+      scene.fire(item("banana"), "pointerenter").expectIgnored()
       scene.props({ ...base, open: false, openOnInputClick: false })
       scene.fire(input, "mousedown", pointer("mouse")).expectIgnored()
     }))

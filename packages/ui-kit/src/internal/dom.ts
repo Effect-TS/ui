@@ -1,6 +1,9 @@
 export const isElement = (node: unknown): node is Element =>
   (node as Node | null)?.nodeType === 1
 
+export const composedParent = (node: Node): Node | null =>
+  node.parentNode ?? (node as Partial<ShadowRoot>).host ?? null
+
 export const rootOf = (node: Element): Document | ShadowRoot =>
   node.isConnected
     ? node.getRootNode() as Document | ShadowRoot
@@ -63,6 +66,15 @@ export const listenTrees = <K extends keyof DocumentEventMap>(
     }, options)
   })
 }
+
+// Slotted content belongs to another tree, so `root.contains` can miss it.
+export const showsIn = (root: Element, target: Node | null): boolean =>
+  target !== null && (root.contains(target) ||
+    Array.from(root.querySelectorAll("slot")).some((slot) =>
+      slot.assignedElements({ flatten: true }).some((element) =>
+        element.contains(target)
+      )
+    ))
 
 export const isHTMLElement = (node: unknown): node is HTMLElement => {
   const ctor = (node as Node | null)?.ownerDocument?.defaultView?.HTMLElement ??
@@ -229,6 +241,19 @@ export const byAttribute = (
     "[" + name + "=\"" + CSS.escape(value) + "\"]"
   )
 
+// Opening during document capture lets this listener cancel the same press
+// before its default action takes focus out of the popup. The timestamp check
+// leaves later presses alone until the listener is removed.
+export const keepFocus = (trigger: HTMLElement | null): void => {
+  if (trigger === null) return
+  const openedAt = performance.now()
+  const onMouseDown = (event: Event) => {
+    if (event.timeStamp <= openedAt) event.preventDefault()
+  }
+  trigger.addEventListener("mousedown", onMouseDown, { once: true })
+  setTimeout(() => trigger.removeEventListener("mousedown", onMouseDown))
+}
+
 export const focusFinal = (
   root: Document | ShadowRoot,
   popupId: string,
@@ -320,5 +345,29 @@ export const followPointer = (
     if (node.hasPointerCapture?.(pointer) === true) {
       node.releasePointerCapture(pointer)
     }
+  }
+}
+
+// An iframe keeps its WindowProxy across navigation, but not its registrations.
+const registeredProperties = new WeakMap<Document, Set<string>>()
+
+export const registerProperties = (
+  view: Window | null,
+  names: ReadonlyArray<string>,
+  definition: Omit<PropertyDefinition, "name">
+): void => {
+  if (view === null) return
+  const css = (view as Window & { readonly CSS?: typeof CSS }).CSS
+  if (css === undefined || !("registerProperty" in css)) return
+  let registered = registeredProperties.get(view.document)
+  if (registered === undefined) {
+    registeredProperties.set(view.document, registered = new Set())
+  }
+  for (const name of names) {
+    if (registered.has(name)) continue
+    registered.add(name)
+    try {
+      css.registerProperty({ name, ...definition })
+    } catch {}
   }
 }

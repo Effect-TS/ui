@@ -97,13 +97,21 @@ const selectionOf = (target: EventTarget | null) => {
   }
 }
 
-/** The clipboard's plain text. A browser may refuse the read, which counts as no text. */
-const pastedText = (event: Event): string => {
+/**
+ * Snapshot clipboard data during dispatch, while it is accessible.
+ * Read text and files independently so a denied read preserves the other.
+ */
+const pastePayload = (event: Event): Html.PastePayload => {
+  const e = event as ClipboardEvent
+  let text = ""
+  let files = noFiles
   try {
-    return (event as ClipboardEvent).clipboardData?.getData("text/plain") ?? ""
-  } catch {
-    return ""
-  }
+    text = e.clipboardData?.getData("text/plain") ?? ""
+  } catch {}
+  try {
+    files = Array.from(e.clipboardData?.files ?? noFiles)
+  } catch {}
+  return { text, files }
 }
 
 /**
@@ -214,7 +222,9 @@ export const payloadOf = (
     case "pointerdown":
     case "pointermove":
     case "pointerup":
-    case "pointercancel": {
+    case "pointercancel":
+    case "pointerenter":
+    case "pointerleave": {
       const e = event as PointerEvent
       return {
         button: e.button ?? 0,
@@ -224,11 +234,6 @@ export const payloadOf = (
         pointerId: e.pointerId ?? -1,
         pointerType: pressedWith(name, event, pointer)
       }
-    }
-    case "mouseenter":
-    case "mouseleave": {
-      const e = event as MouseEvent
-      return { x: e.clientX ?? 0, y: e.clientY ?? 0 }
     }
     case "keydown":
     case "keyup": {
@@ -251,7 +256,7 @@ export const payloadOf = (
     case "selectionchange":
       return selectionOf(element)
     case "paste":
-      return { text: pastedText(event) }
+      return pastePayload(event)
     case "submit": {
       const form =
         (element.localName === "form" ? element : target) as HTMLFormElement

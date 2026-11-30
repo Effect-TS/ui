@@ -4,13 +4,12 @@ import type { Html } from "@effect/ui/html"
 import { type Array, Option } from "effect"
 import { AppRoute } from "../../routes.ts"
 
-const filesIndexUrl = AppRoute.print(AppRoute.FilesIndex())
-
 export const FilesPage = <M>(
   h: Html.H<M>,
   path: Array.NonEmptyReadonlyArray<string>
-) =>
-  h.div.children(
+) => {
+  const filesIndexUrl = AppRoute.FilesIndex.href()
+  return h.div.children(
     h.nav.attr("aria-label", "Breadcrumb").class(
       "flex flex-wrap items-center gap-2 mb-6 text-sm"
     ).children(
@@ -54,3 +53,4 @@ export const FilesPage = <M>(
       })
     })
   )
+}

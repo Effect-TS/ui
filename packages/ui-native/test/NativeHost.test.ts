@@ -93,6 +93,48 @@ describe("NativeHost", () => {
     assert.include(printed(), "<RCTText>Count 1</>")
   })
 
+  it("presses a kept-alive child after it returns", async () => {
+    const Other = Native.component({
+      name: "Other",
+      model: Schema.Null,
+      message: Schema.Never
+    })
+      .make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.text.children("Other")
+      })
+    const Tabs = Native.component({
+      name: "Tabs",
+      model: Schema.Boolean,
+      message: Message
+    }).make({
+      init: () => true,
+      update: ($) => !$.model,
+      view: (h, counter) =>
+        h.view.children(
+          h.view.on("press", Message.Toggled()).children(
+            h.text.children("Tab")
+          ),
+          h.keepAlive((s) =>
+            counter
+              ? Counter(s, { key: "counter" })
+              : Other(s, { key: "other" })
+          )
+        )
+    })
+    const { find, fabric, printed, settle } = await FakeFabric.mount((root) =>
+      Renderer.mount(Tabs, {}, root)
+    )
+    touch(fabric, find(FakeFabric.byText("Tab")))
+    await settle()
+    touch(fabric, find(FakeFabric.byText("Tab")))
+    await settle()
+    touch(fabric, find(FakeFabric.byText("Count 0")))
+    await settle()
+    assert.include(printed(), "<RCTText>Count 1</>")
+  })
+
   it("leaves a press to a scroll view that drags under it or is coasting", async () => {
     const { fabric, find, printed, settle } = await setup()
     const row = find(FakeFabric.byText("Row"))
@@ -128,9 +170,10 @@ describe("NativeHost", () => {
     // Native shows "TIMO" already, so the field isn't cloned.
     assert.strictEqual(input(), before)
 
-    // Nothing renders for a rejected edit, so the host puts "TIMO" back.
+    // Nothing renders for a rejected edit, so the host puts "TIMO" back and commits it.
     fabric.emit(before, "topChange", { text: "TIMOS", eventCount: 3 })
     await settle()
+    assert.strictEqual(input().props.text, "TIMO")
     touch(fabric, find(FakeFabric.byText("Count 0")))
     await settle()
     const tag = input().tag
@@ -173,6 +216,23 @@ describe("NativeHost", () => {
     root.send(Message.Toggled())
     await settle()
     assert.strictEqual(red(), undefined)
+  })
+
+  it("processes a colour string once, even when it has no native value", () => {
+    const colors: Array<unknown> = []
+    const fabric = FakeFabric.make()
+    const { host, root } = NativeHost.make({
+      ui: fabric.ui,
+      rootTag: 1,
+      device: FakeFabric.device({ color: (c) => void colors.push(c) })
+    })
+    for (let i = 0; i < 3; i++) {
+      const view = host.createElement("view", {})
+      host.setProp(view, "backgroundColor", "oklch(0.6 0.2 250)")
+      host.insertBefore(root, view, undefined)
+    }
+    host.commit!()
+    assert.deepStrictEqual(colors, ["oklch(0.6 0.2 250)"])
   })
 
   it("holds a scroll view's children in its styled content view and maps scroll events", async () => {
@@ -238,16 +298,16 @@ describe("NativeHost", () => {
   })
 
   // FakeFabric fails a commit that gives a tag a new parent, as Fabric does.
-  it("rebuilds a node that changes parent, and keeps one moved among siblings", () => {
+  it("rebuilds a node that changes parent, and keeps one moved among siblings or parked between commits", () => {
     const fabric = FakeFabric.make()
     const { host, root } = NativeHost.make({
       ui: fabric.ui,
       rootTag: 1,
       device: FakeFabric.device({ os: "android" })
     })
-    const outer = host.createElement("text")
-    const box = host.createElement("view")
-    const inner = host.createElement("text")
+    const outer = host.createElement("text", {})
+    const box = host.createElement("view", {})
+    const inner = host.createElement("text", {})
     host.insertBefore(inner, host.createText("moving"), undefined)
     host.insertBefore(root, outer, undefined)
     host.insertBefore(root, box, undefined)
@@ -265,7 +325,7 @@ describe("NativeHost", () => {
       "<RCTText></><RCTView><RCTText>moving</></>"
     )
 
-    const sibling = host.createElement("view")
+    const sibling = host.createElement("view", {})
     host.insertBefore(box, sibling, undefined)
     host.commit!()
     const moved = FakeFabric.find(
@@ -285,6 +345,18 @@ describe("NativeHost", () => {
       FakeFabric.print(fabric.committed()),
       "<RCTText><RCTVirtualText>moving</></><RCTView><RCTView></></>"
     )
+
+    const boxTag = FakeFabric.find(
+      fabric.committed(),
+      FakeFabric.byName("RCTView")
+    )!.tag
+    host.insertBefore(host.createContainer!(), box, undefined)
+    host.insertBefore(root, box, undefined)
+    host.commit!()
+    assert.strictEqual(
+      FakeFabric.find(fabric.committed(), FakeFabric.byName("RCTView"))!.tag,
+      boxTag
+    )
   })
 
   it("sets React Native's text and input defaults for the platform", () => {
@@ -295,7 +367,10 @@ describe("NativeHost", () => {
         rootTag: 1,
         device: FakeFabric.device({ os })
       })
-      const nodes = [host.createElement("text"), host.createElement("input")]
+      const nodes = [
+        host.createElement("text", {}),
+        host.createElement("input", {})
+      ]
       for (const n of nodes) host.insertBefore(root, n, undefined)
       host.commit!()
       // Removing a prop puts its default back.
@@ -327,7 +402,7 @@ describe("NativeHost", () => {
       rootTag: 1,
       device: FakeFabric.device({ os: "android" })
     })
-    const view = host.createElement("view")
+    const view = host.createElement("view", {})
     const set = (name: string, value: unknown) => {
       host.setProp(view, name, value)
       host.commit!()
@@ -345,6 +420,28 @@ describe("NativeHost", () => {
     })
   })
 
+  it("sends a scroll view's deceleration preset as the platform's rate", () => {
+    const rates = (os: string) => {
+      const fabric = FakeFabric.make()
+      const { host, root } = NativeHost.make({
+        ui: fabric.ui,
+        rootTag: 1,
+        device: FakeFabric.device({ os })
+      })
+      const scroll = host.createElement("scroll", {})
+      host.insertBefore(root, scroll, undefined)
+      // The first value creates the view, the others clone it.
+      return ["fast", "normal", 0.5].map((value) => {
+        host.setProp(scroll, "decelerationRate", value)
+        host.commit!()
+        return fabric.committed()[0]!.props.decelerationRate
+      })
+    }
+    // As React Native's `processDecelerationRate` maps them.
+    assert.deepStrictEqual(rates("ios"), [0.99, 0.998, 0.5])
+    assert.deepStrictEqual(rates("android"), [0.9, 0.985, 0.5])
+  })
+
   it("runs the Host operations on committed nodes", async () => {
     const { fabric, made, find } = await setup()
     const input = find(FakeFabric.byName("AndroidTextInput"))
@@ -353,7 +450,8 @@ describe("NativeHost", () => {
     made.operations.scrollTo(node, 0, 40)
     made.operations.scrollToEnd(node)
     made.operations.command(node, "clear")
-    fabric.place(input, [1, 2, 3, 4])
+    fabric.ui.getBoundingClientRect = (_, onScreen) =>
+      onScreen ? [1, 2, 3, 4] : [5, 6, 7, 8]
     assert.deepStrictEqual(made.operations.measure(node), {
       x: 1,
       y: 2,
@@ -384,8 +482,8 @@ describe("NativeHost", () => {
     })
     const dispatch = (name: string, handler: unknown, payload: unknown) =>
       fired.push([name, handler, payload]) > 0
-    const box = host.createElement("view")
-    const toggle = host.createElement("toggle")
+    const box = host.createElement("view", {})
+    const toggle = host.createElement("toggle", {})
     host.setProp(toggle, "checked", true)
     host.setEvents(
       box,
@@ -453,15 +551,15 @@ describe("NativeHost", () => {
       rootTag: 1,
       device: FakeFabric.device({ os: "android" })
     })
-    const box = host.createElement("view")
+    const box = host.createElement("view", {})
     host.setProp(box, "margin", 4)
     host.setProp(box, "width", 100)
-    const a = host.createElement("marginWrap")
+    const a = host.createElement("marginWrap", {})
     host.insertBefore(root, box, undefined)
     host.insertBefore(box, a, undefined)
     host.commit!()
     // The renderer inserts a replacement before it removes the old node.
-    host.insertBefore(box, host.createElement("widthWrap"), a)
+    host.insertBefore(box, host.createElement("widthWrap", {}), a)
     host.remove(a)
     host.commit!()
     const [b] = fabric.committed()
@@ -478,11 +576,11 @@ describe("NativeHost", () => {
         rootTag,
         device: FakeFabric.device({ os, color: () => color })
       })
-      const scroll = host.createElement("scroll")
+      const scroll = host.createElement("scroll", {})
       host.setProp(scroll, "horizontal", true)
       host.setAttr(scroll, "backgroundColor", "red")
       host.insertBefore(root, scroll, undefined)
-      host.insertBefore(root, host.createElement("input"), undefined)
+      host.insertBefore(root, host.createElement("input", {}), undefined)
       host.commit!()
       return [
         FakeFabric.print(fabric.committed()),
@@ -509,7 +607,7 @@ describe("NativeHost", () => {
         color: (c) => `color:${String(c)}`
       })
     })
-    const input = host.createElement("input")
+    const input = host.createElement("input", {})
     host.insertBefore(root, input, undefined)
     host.commit!()
     const committed = () =>

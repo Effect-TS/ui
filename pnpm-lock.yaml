@@ -409,6 +409,31 @@ importers:
         specifier: ^8.3.6
         version: 8.3.8(@types/node@26.6.10)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)
 
+  examples/routing-tui:
+    dependencies:
+      '@effect/platform-node':
+        specifier: ^4.1.5
+        version: 4.1.5(effect@4.1.6)(redis@6.3.1)
+      '@effect/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@effect/ui-opentui':
+        specifier: workspace:*
+        version: link:../../packages/ui-opentui
+      '@opentui/core':
+        specifier: ^0.9.9
+        version: 0.9.9(typescript@7.0.2)(web-tree-sitter@0.25.10)
+      effect:
+        specifier: ^4.1.6
+        version: 4.1.6
+    devDependencies:
+      '@effect/vitest':
+        specifier: ^4.1.6
+        version: 4.1.6(effect@4.1.6)(vitest@5.1.1)
+      '@types/node':
+        specifier: ^26.6.10
+        version: 26.6.10
+
   examples/snake:
     dependencies:
       '@effect/ui':

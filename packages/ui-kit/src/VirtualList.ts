@@ -94,7 +94,10 @@
  * empty or the item with its key, even when the prop is dropped meanwhile,
  * until it's applied, a newer request replaces it, or the user scrolls.
  * `followEnd` keeps the end in
- * view while the user is there, and `contentAlignment: "end"` places a list
+ * view while the user is there. With `behavior: "smooth"` it glides after
+ * the end, such as a streamed reply, and a wheel, a touch, a new `scrollTo`
+ * or any other scroll stops it where it is. Placing the list, a `dataset`
+ * change and reduced motion still jump. `contentAlignment: "end"` places a list
  * shorter than its viewport at the bottom, as a chat does. Neither reverses
  * the order of the elements.
  *
@@ -200,6 +203,8 @@ const viewportAttr = "data-virtual-list-viewport"
 const itemAttr = "data-virtual-list-item"
 const spacerAttr = "data-virtual-list-spacer"
 const scrollEndDelay = 100
+// Milliseconds for a glide to cover all but 1/e of the way left.
+const glideTime = 100
 const layoutAttributes = ["class", "style", "hidden", "open"]
 const focusableSelector =
   "a[href],button,input,select,textarea,summary,iframe,[tabindex],[contenteditable]:not([contenteditable=\"false\"])"
@@ -386,7 +391,9 @@ const TrackVirtualListArgs = {
   waiting: Schema.Boolean,
   scrollContainer: Schema.NullOr(VirtualListScrollContainer),
   track: Schema.Boolean,
-  absolute: Schema.Boolean
+  absolute: Schema.Boolean,
+  // The first rendered index with a smooth `followEnd`, otherwise `null`.
+  head: Schema.NullOr(Schema.Number)
 }
 
 type TrackVirtualListArgs = Schema.Struct<typeof TrackVirtualListArgs>["Type"]
@@ -432,6 +439,12 @@ const TrackVirtualList = Mount.makeStream(
         let tracked: Tracked = { offset: 0, height: 0, length: 0 }
         let scrolling = false
         let endTimer: ReturnType<typeof setTimeout> | undefined
+        // The glide's frame request, and the time of its last step.
+        let glide = 0
+        let glided = 0
+        // A new dataset is placed with a jump, not glided to.
+        let epoch = initial.epoch
+        let reduced: MediaQueryList | undefined
         const observed = new Set<Element>()
         const watched = new Set<Element>()
 
@@ -483,15 +496,17 @@ const TrackVirtualList = Mount.makeStream(
         }
         const scroller = () =>
           viewport ?? document.scrollingElement ?? document.documentElement
-        const movedByUser = () => {
-          const top = scrollTop()
+        const moved = () => {
           const element = scroller()
-          const moved = !Virtualizer.same(
-            top,
+          return !Virtualizer.same(
+            scrollTop(),
             Math.min(seen, element.scrollHeight - element.clientHeight)
           )
-          seen = top
-          return moved
+        }
+        const movedByUser = () => {
+          const user = moved()
+          seen = scrollTop()
+          return user
         }
         const toEnd = () => {
           if (list === viewport) {
@@ -566,9 +581,13 @@ const TrackVirtualList = Mount.makeStream(
         const report = (scrolled: VirtualListScrollTo | null) => {
           if (hidden()) return
           const next = metrics()
-          const { height, length, offset: start } = next
+          const { height, length, offset } = next
+          // Mid-glide, report the end, which is the window already rendered.
+          const start = glide === 0 ? offset : length - height
           const atStart = start <= Virtualizer.edgeThreshold
-          atEnd = toEnd() <= (args.threshold ?? Virtualizer.edgeThreshold)
+          atEnd = glide !== 0 ||
+            length - offset - height <=
+              (args.threshold ?? Virtualizer.edgeThreshold)
           const overflowing = viewport !== null &&
             (viewport.scrollHeight > viewport.clientHeight ||
               viewport.scrollWidth > viewport.clientWidth)
@@ -752,12 +771,69 @@ const TrackVirtualList = Mount.makeStream(
           return null
         }
 
-        const unpin = () => {
+        const halt = () => {
+          window.cancelAnimationFrame(glide)
+          glide = 0
+        }
+
+        const unpin = (event: Event) => {
           pinned = null
+          // A wheel or touch scrolls after its event, so stop the glide now
+          // rather than overwrite that scroll.
+          if (
+            glide !== 0 &&
+            (event.type === "wheel" || event.type === "touchmove")
+          ) {
+            halt()
+            report(null)
+          }
+        }
+
+        // Each step covers a share of the way left, so it keeps up with a
+        // moving end. A scroll it didn't make ends it, even one whose scroll
+        // event hasn't fired yet, such as from an earlier frame callback.
+        const step = (now: number) => {
+          glide = 0
+          if (moved()) return onScroll()
+          const delta = toEnd()
+          const by = Math.max(
+            1,
+            delta * (1 - Math.exp((glided - now) / glideTime))
+          )
+          glided = now
+          if (delta - by < 1) return scrollBy(delta)
+          scrollBy(by)
+          glide = window.requestAnimationFrame(step)
+        }
+
+        // A glide starts no further back than the first rendered row, so it
+        // never shows the space of unrendered ones.
+        const follow = () => {
+          if (args.head !== null) {
+            reduced ??= window.matchMedia?.("(prefers-reduced-motion: reduce)")
+          }
+          if (args.head === null || args.epoch !== epoch || reduced?.matches) {
+            halt()
+            return scrollBy(toEnd())
+          }
+          keepAnchor()
+          const delta = toEnd()
+          const head = itemsOf().find((item) =>
+            item.getAttribute("data-index") === String(args.head)
+          )
+          const lag = head === undefined
+            ? 0
+            : Math.min(delta, box().top + delta - placedAt(head).top)
+          scrollBy(delta - lag)
+          if (lag >= 0.5 && glide === 0) {
+            glided = performance.now()
+            glide = window.requestAnimationFrame(step)
+          }
         }
 
         const onScroll = () => {
           if (movedByUser()) {
+            halt()
             pinned = null
             if (args.waiting) send(Virtualizer.Message.ScrolledByUser())
           }
@@ -821,22 +897,34 @@ const TrackVirtualList = Mount.makeStream(
             (applied === null ||
               !Virtualizer.sameScrollTo(applied, request.scrollTo))
           ) {
+            halt()
             applied = request.scrollTo
             pinned = request
             go(request)
             capture()
             report(request.scrollTo)
           } else {
-            if (pinned !== null) go(pinned)
-            else if (args.threshold !== null && atEnd) scrollBy(toEnd())
-            else keepAnchor()
+            // A scroll whose event hasn't fired yet ends the glide, so
+            // following doesn't write over it.
+            if (glide !== 0 && moved()) onScroll()
+            if (pinned !== null) go(pinned, follow)
+            else if (args.threshold !== null && atEnd) follow()
+            else {
+              halt()
+              keepAnchor()
+            }
             capture()
             report(null)
           }
+          epoch = args.epoch
           measure()
         }
 
-        const go = ({ index, offset, scrollTo }: Virtualizer.ScrollRequest) => {
+        // Re-applied requests pass `follow` as `end`, so a pinned end glides.
+        const go = (
+          { index, offset, scrollTo }: Virtualizer.ScrollRequest,
+          end = () => scrollBy(toEnd())
+        ) => {
           const view = box()
           if (index !== null) {
             const target = scrollTo.target
@@ -857,7 +945,7 @@ const TrackVirtualList = Mount.makeStream(
               ) - view.top
             )
           } else if (offset !== null) scrollBy(origin() + offset - view.top)
-          else scrollBy(toEnd())
+          else end()
         }
 
         const take = (element: HTMLElement) => {
@@ -937,6 +1025,7 @@ const TrackVirtualList = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             disposed = true
+            halt()
             clearTimeout(focusTimer)
             clearTimeout(endTimer)
             resizeObserver?.disconnect()
@@ -1145,7 +1234,11 @@ export const VirtualList = Html.component({
             waiting: plan.waiting,
             scrollContainer: props.scrollContainer ?? null,
             track: props.trackScroll === true,
-            absolute
+            absolute,
+            head: typeof props.followEnd === "object" &&
+                props.followEnd.behavior === "smooth"
+              ? plan.window[0]
+              : null
           }))
           .forward((node) => {
             if (table) {

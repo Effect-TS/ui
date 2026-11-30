@@ -110,13 +110,10 @@ await run("scrub", async ({ browser, expect, failures, url }) => {
     held.hidePopover()
     held.showPopover()
   })
-  const reopened = await onTop()
-  await drag([[max - 7, 2]])
-  const restored = await onTop()
   expect(
-    !reopened && restored,
-    "the next paint raises the panel above a popover reopened over it",
-    { reopened, restored }
+    await onTop(),
+    "the panel stays above a popover reopened over it",
+    null
   )
 
   const before = await toggles()

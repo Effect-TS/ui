@@ -121,9 +121,10 @@ const canonicalAttrs = (
 const ignore = () => {}
 
 type Node = globalThis.Node & {
-  $r?: Kernel.Rec
   moveBefore?: ParentNode["moveBefore"]
 }
+
+type Recorded = Record<symbol, Kernel.Rec | undefined>
 
 /** @internal */
 export const written = new WeakMap<globalThis.Node, Map<string, unknown>>()
@@ -146,6 +147,8 @@ export const makeHost = (
 } => {
   const document = container.ownerDocument
   const view = document.defaultView
+  // Each host keys its own records, so its listeners skip a nested root's nodes.
+  const record = Symbol()
   const listening = new Set<string>()
   const composing = new WeakSet<globalThis.Node>()
   const forms = new WeakSet<EventTarget>()
@@ -164,6 +167,8 @@ export const makeHost = (
     states.set(state.value, state)
   }
   let lastPointer: Html.PointerType | undefined
+  // Each `details`' `open` as the host last wrote, checked or saw it toggle.
+  const opens = new WeakMap<globalThis.Node, unknown>()
   let restore: Set<globalThis.Node> | undefined
   let transition: ViewTransition | undefined
   const later: (f: () => void) => void =
@@ -181,6 +186,12 @@ export const makeHost = (
       name === "value" &&
       (composing.has(element) || (value !== "" && element.type === "file"))
     ) return
+    if (name === "open") {
+      // The browser changed it and its `toggle` is still queued: a write now
+      // would coalesce the two away, so the `toggle` restores instead.
+      if (opens.get(element) === value) return
+      opens.set(element, value)
+    }
     const state = name === "value" ? focusedState(element) : undefined
     if (state === undefined) {
       element[name] = value
@@ -293,6 +304,28 @@ export const makeHost = (
   }
   const manualPopovers = new Set<HTMLElement>()
   const popoverModes = new WeakMap<globalThis.Node, string | null>()
+  // Without both popover methods, a popover is drawn in place: `popoverOpen`
+  // drives a `<dialog>`'s `open` or another element's `hidden`. The view's own
+  // value of that attribute is kept here and restored when it stops being one.
+  const inPlace = new WeakMap<globalThis.Node, string | null>()
+  const shownBy = (node: globalThis.Node) => isDialog(node) ? "open" : "hidden"
+  const placePopover = (element: HTMLElement, want: unknown) => {
+    const name = shownBy(element)
+    if (want === undefined) {
+      const own = inPlace.get(element)
+      if (own === undefined) return
+      inPlace.delete(element)
+      if (own === null) element.removeAttribute(name)
+      else element.setAttribute(name, own)
+      return
+    }
+    if (!inPlace.has(element)) {
+      inPlace.set(element, element.getAttribute(name))
+      written.get(element)?.delete("open")
+    }
+    element.removeAttribute("popover")
+    element.toggleAttribute(name, (want === true) === (name === "open"))
+  }
   const applyPopover = (element: HTMLElement, want: unknown, now?: boolean) => {
     if (want !== true) {
       popoversToShow.delete(element)
@@ -360,7 +393,9 @@ export const makeHost = (
   }
 
   const elementOf = (node: globalThis.Node) =>
-    (node as Node).$r?.v as View.Element<any, any> | undefined
+    (node as unknown as Recorded)[record]?.v as
+      | View.Element<any, any>
+      | undefined
 
   /** Applies a sending handler's options to its event. */
   const sent = (
@@ -385,7 +420,7 @@ export const makeHost = (
     payload: () => unknown,
     event?: Event
   ): boolean => {
-    const rec = (node as Node).$r
+    const rec = (node as unknown as Recorded)[record]
     const element = rec?.v as View.Element<any, any> | undefined
     const handler = element?.handlers[name]
     if (handler === undefined) return false
@@ -631,6 +666,9 @@ export const makeHost = (
         name === "pointercancel")
     ) endMove(name, event as PointerEvent)
     const target = path[0] ?? event.target as Node
+    if (name === "toggle" && opens.has(target)) {
+      opens.set(target, (target as any).open)
+    }
     const entry = name === "toggle" ? reported.get(target) : undefined
     if (entry !== undefined) {
       entry.state ??= (event as ToggleEvent).oldState
@@ -794,6 +832,13 @@ export const makeHost = (
       const normalized = attributeOf(element, name)
       if (normalized === undefined) return
       if (
+        inPlace.has(node) &&
+        (normalized === "popover" || normalized === shownBy(node))
+      ) {
+        if (normalized !== "popover") inPlace.set(node, value ?? null)
+        return
+      }
+      if (
         value !== undefined &&
         url.blockedAttribute(element.localName, normalized, value)
       ) {
@@ -830,6 +875,11 @@ export const makeHost = (
     },
     setProp(node, name, value) {
       const element = node as any
+      if (
+        name === "popoverOpen" &&
+        (inPlace.has(node) || !element.showPopover || !element.hidePopover)
+      ) return placePopover(element, value)
+      if (name === "open" && inPlace.has(node) && isDialog(node)) return
       const control = controlled.has(name)
       if (control && name !== "popoverOpen" && isCustomTag(element.localName)) {
         let values = plain.get(node)
@@ -842,6 +892,12 @@ export const makeHost = (
         const popover = name === "popoverOpen"
         if (value === undefined && !dialog && !popover) {
           values?.delete(name)
+          // Skips the guard and stays untracked, so retaking `open` writes it.
+          if (name === "open") {
+            opens.delete(node)
+            element.open = false
+            return
+          }
           value = name === "value" ? "" : false
         } else {
           if (values === undefined) {
@@ -880,6 +936,7 @@ export const makeHost = (
           values.set(name, value)
         }
         if (element[name] !== value) writeControlled(element, name, value)
+        else if (name === "open") opens.set(node, value)
         if (name === "value" && !composing.has(node)) edits.delete(node)
         return
       }
@@ -896,9 +953,9 @@ export const makeHost = (
           : null)
         : value
     },
-    setEvents(node, record, first) {
-      if (first) (node as Node).$r = record
-      const { eventOptions, handlers } = record.v as View.Element<any, any>
+    setEvents(node, rec, first) {
+      if (first) (node as unknown as Recorded)[record] = rec
+      const { eventOptions, handlers } = rec.v as View.Element<any, any>
       for (const name in handlers) listen(name)
       // `dragend` brings `dragstart` with it.
       if (eventOptions.dragstart !== undefined) listen("dragend")
@@ -992,7 +1049,7 @@ export const makeHost = (
       transition = undefined
       sync?.release()
       for (const node of container.querySelectorAll("*")) {
-        delete (node as Node).$r
+        delete (node as unknown as Recorded)[record]
       }
       for (const name of listening) {
         container.removeEventListener(name, listener, true)

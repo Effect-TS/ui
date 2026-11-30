@@ -146,4 +146,4 @@ export const InputAccessory = <Msg>(
 > =>
   options === undefined
     ? element
-    : View.withFields(element, { props: { ...options } })
+    : View.withFields(element, { elementProps: { ...options } })

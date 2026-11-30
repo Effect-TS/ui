@@ -532,20 +532,27 @@ export const ssr = <
       paths.length > 0 && !paths.some((path) => deferred.has(path))
     )
     const rebuilt = new Map<string, string>()
-    let read = 0
-    const judge = () => {
-      const entries = clientLog.entries()
-      const adoptedNow = new Set<string>()
-      for (; read < entries.length; read++) {
-        const entry = entries[read]!
+    // Collected as recorded, so entries that `logSize` evicts still count.
+    const adoptedEntries: Array<MessageLog.Mounted> = []
+    const waited = new Map<number, MessageLog.Waiting>()
+    const fetched: Array<MessageLog.FetchStarted> = []
+    let adoptedNow = new Set<string>()
+    const checked = MessageLog.fanoutAll([clientLog, {
+      enabled: true,
+      record: (entry) => {
         if (entry._tag === "Mounted" && entry.adopted) {
-          adoptedNow.add(
-            entry.path
-          )
-        }
+          adoptedEntries.push(entry)
+          adoptedNow.add(entry.path)
+        } else if (entry._tag === "Waiting") {
+          waited.set(entry.instance, entry)
+        } else if (entry._tag === "FetchStarted") fetched.push(entry)
       }
+    }])
+    const judge = () => {
+      const adopting = adoptedNow
+      adoptedNow = new Set()
       unjudged = unjudged.filter(({ node, paths }) => {
-        if (!adoptedNow.has(ownerOf(paths))) return true
+        if (!adopting.has(ownerOf(paths))) return true
         const path = paths[paths.length - 1]!
         if (!container.contains(node) && !rebuilt.has(path)) {
           rebuilt.set(
@@ -584,7 +591,7 @@ export const ssr = <
       Effect.provideContext(
         Context.make(Renderer.Renderer, { host }).pipe(
           Context.add(Html.Host, BrowserHost.htmlHost),
-          Context.add(MessageLog.MessageLog, clientLog),
+          Context.add(MessageLog.MessageLog, checked),
           Context.add(Clock.Clock, tracking),
           Context.add(Query.Visibility, testHost.visibility),
           Context.add(Query.Connectivity, testHost.connectivity),
@@ -631,10 +638,6 @@ export const ssr = <
     const clientHead = server.htmlHead(mounted.adoptionHead())
 
     // -- checks ---------------------------------------------------------------
-    const log = clientLog.entries()
-    const adoptedEntries = log.filter((entry): entry is MessageLog.Mounted =>
-      entry._tag === "Mounted" && entry.adopted
-    )
     const adopted = adoptedEntries.map((entry) => entry.path)
     const shipped = hydrating.shipped()
     for (const path of Object.keys(state)) {
@@ -644,11 +647,13 @@ export const ssr = <
         problems.push(`${path}: the client didn't adopt the server's Model`)
         continue
       }
+      // A waiting instance adopts its `Waiting` state; its `Mounted` may include `beforeCommit` updates.
+      const at = waited.get(entry.instance) ?? entry
       const encoded = yield* Effect.option(
         Effect.provideService(
           runtime.stateCodecOf(entry.component).encode(
-            entry.model,
-            entry.queries
+            at.model,
+            at.queries
           ),
           queryCore.Shipped,
           shipped
@@ -672,7 +677,8 @@ export const ssr = <
     }
     // Every server node outside a deferred instance is judged: one whose instance never adopted under
     // the path its markers carry was not adopted either.
-    for (const path of new Set(unjudged.map(({ paths }) => ownerOf(paths)))) {
+    const unadopted = new Set(unjudged.map(({ paths }) => ownerOf(paths)))
+    for (const path of unadopted) {
       problems.push(
         `${path}: no instance adopted the server's nodes under this path`
       )
@@ -682,9 +688,9 @@ export const ssr = <
     }
     problems.push(...compareHeads(serverHead, clientHead))
     if (!isStatic) {
-      for (const entry of log) {
+      for (const entry of fetched) {
         // A caller-only fetch (`stored: false`) is allowed: only a fetch the cache stores defeats hydration.
-        if (entry._tag === "FetchStarted" && entry.inWindow && entry.stored) {
+        if (entry.inWindow && entry.stored) {
           problems.push(
             `${entry.query} ${entry.logKey}: fetched inside the fetch-free window (${entry.trigger})`
           )
@@ -712,7 +718,7 @@ export const ssr = <
       container,
       root: root as TestHost.Root<Model, Msg, Events, Props>,
       adopted,
-      log,
+      log: clientLog.entries(),
       serverLog: serverLog.entries(),
       commands,
       misses

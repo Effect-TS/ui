@@ -43,6 +43,7 @@ export const modules = [
   "Separator",
   "Slider",
   "SortableList",
+  "Swipe",
   "Switch",
   "Tabs",
   "Toast",

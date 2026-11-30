@@ -18,8 +18,8 @@
  *   on a toast that shows. A toast that has closed stays closed.
  * - `{ _tag: "RequestedClose", id }` closes a toast.
  *
- * When the user closes a toast, with the close part, Escape or its timeout,
- * the provider emits `Dismissed` with its `id`.
+ * When the user closes a toast, with the close part, Escape, a swipe or its
+ * timeout, the provider emits `Dismissed` with its `id`.
  *
  * A toast that is loading, then done, is a `RequestedAdd` with
  * `type: "loading"` when the work starts, and a `RequestedUpdate` with the
@@ -43,16 +43,19 @@
  * `toastProvider.title({ element: h.strong, toast }).children(toast.title)`. `root` sets
  * the element's key to the toast's `id`, so a toast keeps its element as
  * the list changes. The viewport adds, after the consumer's children, a
- * visually hidden alert for each high-priority toast.
+ * visually hidden assertive live region that announces high-priority
+ * toasts.
  *
  * **Data attributes**
  *
  * Each present with an empty value or absent, except `data-type`, which
- * holds the toast's `type`:
+ * holds the toast's `type`, and `data-swipe-direction`, which holds the
+ * direction a swipe dismissed the toast in:
  *
  * - `viewport`: `data-expanded`
  * - `root`: `data-expanded`, `data-limited`, `data-type`,
- *   `data-starting-style`, `data-ending-style`
+ *   `data-starting-style`, `data-ending-style`, `data-swiping`,
+ *   `data-swipe-direction`
  * - `content`: `data-expanded`, `data-behind`
  * - `title`, `description`, `action`, `close`: `data-type`
  *
@@ -66,6 +69,24 @@
  * `--toast-height`, its own height, once measured. `viewport` sets
  * `--toast-frontmost-height`. They are added after the consumer's inline
  * style.
+ *
+ * **Swiping**
+ *
+ * With `swipeDirections` on the provider, a toast follows a drag from a
+ * finger, a pen or the primary mouse button, locked to the axis it first
+ * moves 6px along. Released in an allowed direction, it dismisses once it
+ * has moved 40px, or 10px while still moving at 0.5px/ms. Any other
+ * release, or a cancelled drag, puts it back. Buttons, links, form controls
+ * and anything with `data-swipe-ignore`, the root included, never start a
+ * drag. A drag pauses the timers, as hovering does.
+ *
+ * While dragging, the root has `data-swiping`, inline `transition: none`,
+ * and `--toast-swipe-movement-x` or `--toast-swipe-movement-y` in px, for
+ * example `translate: var(--toast-swipe-movement-x, 0px)
+ * var(--toast-swipe-movement-y, 0px)`. A dismissing swipe keeps the
+ * movement and sets `data-swipe-direction`, so the exit can continue that
+ * way. The root's `touch-action` leaves the browser the pan along the axis
+ * no direction uses.
  *
  * **Keyboard**
  *
@@ -84,9 +105,9 @@
  *
  * A toast closes after its `timeout`, or the provider's, 5000 ms by
  * default. `0` and `type: "loading"` turn it off. Every timer pauses
- * while the stack is expanded or the window doesn't have focus, and starts
- * again from the full timeout when it resumes. A toast added while paused
- * waits for the resume.
+ * while the stack is expanded, the window doesn't have focus or the page is
+ * hidden, and starts again from the full timeout when it resumes. A toast
+ * added while paused waits for the resume.
  *
  * **Layering**
  *
@@ -113,9 +134,10 @@
  *
  * **Limits**
  *
- * Toasts anchored to another element and swiping a toast away aren't
- * supported. Code outside the component tree, such as an Effect service,
- * posts toasts with the `Toaster` service instead.
+ * Toasts anchored to another element aren't supported. For feedback beside
+ * a control, such as "Copied", open that control's `Tooltip` from the
+ * Model. Code outside the component tree, such as an Effect service, posts
+ * toasts with the `Toaster` service instead.
  *
  * **Example** (A save button that shows a toast)
  *
@@ -196,7 +218,10 @@ import {
   withStyle
 } from "./internal/attributes.ts"
 import { activeOf, focusVisible } from "./internal/dom.ts"
+import { isHover, onHover } from "./internal/interaction.ts"
+import { isHorizontal, swipe, SwipeDirection } from "./internal/swipe.ts"
 import { keepOnTop, layered } from "./internal/topLayer.ts"
+import { frameOf, whenFinished } from "./internal/transition.ts"
 
 /**
  * The content of a toast, as a sender posts it in `RequestedAdd`.
@@ -212,9 +237,9 @@ import { keepOnTop, layered } from "./internal/topLayer.ts"
  *   consumer's styles and icons. `"loading"` never times out.
  * - `timeout`: milliseconds before the toast closes on its own, the
  *   provider's `timeout` by default. `0` keeps it until it's closed.
- * - `priority`: `"high"` announces the toast at once, as an alert, and
- *   makes the root an `alertdialog`. `"low"`, the default, waits for the
- *   screen reader to be idle.
+ * - `priority`: `"high"` announces the toast at once, in an assertive
+ *   live region, and makes the root an `alertdialog`. `"low"`, the
+ *   default, waits for the screen reader to be idle.
  *
  * @stability experimental
  * @category schemas
@@ -270,6 +295,8 @@ export interface ToastItem extends ToastData {
  * - `topLayer`: `false` draws the viewport in place, as an ordinary element
  *   where the view puts it, instead of as a popover in the top layer, as
  *   the module's **Layering** describes. `true` when left out.
+ * - `swipeDirections`: the directions a swipe dismisses a toast in, as the
+ *   module's **Swiping** describes. Left out or empty, toasts don't swipe.
  *
  * @stability experimental
  * @category schemas
@@ -278,7 +305,8 @@ export interface ToastItem extends ToastData {
 export const ToastProviderProps = Schema.Struct({
   timeout: Schema.optional(Schema.Number),
   limit: Schema.optional(Schema.Number),
-  topLayer: Schema.optional(Schema.Boolean)
+  topLayer: Schema.optional(Schema.Boolean),
+  swipeDirections: Schema.optional(Schema.Array(SwipeDirection))
 })
 
 /**
@@ -292,7 +320,7 @@ export type ToastProviderProps = typeof ToastProviderProps.Type
 
 /**
  * `Dismissed` reports that the user closed the toast `id`, with its close
- * part or Escape, or that its timeout ran out. A `RequestedClose` sent to the
+ * part, Escape or a swipe, or that its timeout ran out. A `RequestedClose` sent to the
  * provider emits nothing. Handling it is optional.
  *
  * @stability experimental
@@ -327,8 +355,11 @@ const ToastProviderMessage = UiSchema.TaggedEnum({
   BlurredViewport: {},
   FocusedWindow: {},
   BlurredWindow: {},
+  ChangedVisibility: { visible: Schema.Boolean },
   MeasuredToast: { id: Schema.String, height: Schema.Number },
   FinishedExit: { id: Schema.String },
+  StartedSwipe: { id: Schema.String },
+  EndedSwipe: { id: Schema.String, dismissed: Schema.Boolean },
   CompletedWaitBeforeDismissal: { id: Schema.String }
 })
 
@@ -345,13 +376,16 @@ const Entry = Schema.Struct({
 type Entry = typeof Entry.Type
 
 // Newest first. `hovering`: the pointer is on the viewport. `focused`:
-// keyboard focus is in it. `windowFocused`: the window has focus. The
-// timers run only while all three allow it.
+// keyboard focus is in it. `windowFocused`: the window has focus.
+// `visible`: the page isn't hidden. `swiping`: the toasts being dragged.
+// The timers run only while all five allow it.
 const ToastProviderModel = Schema.Struct({
   toasts: Schema.Array(Entry),
   hovering: Schema.Boolean,
   focused: Schema.Boolean,
-  windowFocused: Schema.Boolean
+  windowFocused: Schema.Boolean,
+  visible: Schema.Boolean,
+  swiping: Schema.Array(Schema.String)
 })
 
 type ToastProviderModel = typeof ToastProviderModel.Type
@@ -372,70 +406,118 @@ const WaitBeforeDismissal = Command.make(
     )
 )
 
-type Tracked = { readonly _tag: "Measured"; readonly height: number } | {
-  readonly _tag: "Finished"
+// What a toast's mount reports, as the message it becomes without its `id`.
+type Tracked =
+  | { readonly _tag: "MeasuredToast"; readonly height: number }
+  | { readonly _tag: "FinishedExit" }
+  | { readonly _tag: "StartedSwipe" }
+  | { readonly _tag: "EndedSwipe"; readonly dismissed: boolean }
+
+type Report = (tracked: Tracked) => void
+
+// A toast's natural height, again whenever its width or content changes.
+const measure = (node: HTMLElement, report: Report) => {
+  let last = -1
+  let width = -1
+  // The height the toast would have without the consumer's stacking
+  // styles, which may clamp it.
+  const check = () => {
+    const previous = node.style.height
+    node.style.height = "auto"
+    const height = node.offsetHeight
+    node.style.height = previous
+    if (height === last) return
+    last = height
+    report({ _tag: "MeasuredToast", height })
+  }
+  // Only a width change: a height-only resize can be the consumer's
+  // height transition, which writing `height: auto` would cut short.
+  const resize = typeof ResizeObserver === "function"
+    ? new ResizeObserver((entries) => {
+      const next = entries[0]!.contentRect.width
+      if (next === width) return
+      width = next
+      check()
+    })
+    : undefined
+  const mutation = new MutationObserver(check)
+  resize?.observe(node)
+  mutation.observe(node, {
+    childList: true,
+    subtree: true,
+    characterData: true
+  })
+  check()
+  return () => {
+    resize?.disconnect()
+    mutation.disconnect()
+  }
 }
 
-// A toast's natural height, again whenever its size or content changes.
-const heights = (node: HTMLElement) =>
+// Once the finite animations the ending style starts have run, or at once
+// without any. It waits until interrupted, not while connected, so a host
+// detached for a moment doesn't strand the toast.
+const exited = (node: HTMLElement) =>
+  Stream.fromEffect(Effect.callback<Tracked>((resume, signal) => {
+    const frame = frameOf(node.ownerDocument.defaultView)
+    frame(() =>
+      whenFinished(
+        () => [node],
+        frame,
+        () => !signal.aborted,
+        () => resume(Effect.succeed({ _tag: "FinishedExit" }))
+      )
+    )
+  }))
+
+const movementX = "--toast-swipe-movement-x"
+const movementY = "--toast-swipe-movement-y"
+
+// A restart, as when the directions change mid-drag, cuts off a swipe
+// without reporting it, so one still marked `data-swiping` ends here.
+const follow = (
+  node: HTMLElement,
+  directions: ReadonlyArray<SwipeDirection>
+) =>
   Stream.callback<Tracked>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
-        let last = -1
-        // The height the toast would have without the consumer's stacking
-        // styles, which may clamp it.
-        const measure = () => {
-          const previous = node.style.height
-          node.style.height = "auto"
-          const height = node.offsetHeight
-          node.style.height = previous
-          if (height === last) return
-          last = height
-          Queue.offerUnsafe(queue, { _tag: "Measured", height })
+        const report: Report = (tracked) => Queue.offerUnsafe(queue, tracked)
+        node.style.removeProperty(movementX)
+        node.style.removeProperty(movementY)
+        node.removeAttribute("data-swipe-direction")
+        if (node.hasAttribute("data-swiping")) {
+          report({ _tag: "EndedSwipe", dismissed: false })
         }
-        const resize = typeof ResizeObserver === "function"
-          ? new ResizeObserver(measure)
-          : undefined
-        const mutation = new MutationObserver(measure)
-        resize?.observe(node)
-        mutation.observe(node, {
-          childList: true,
-          subtree: true,
-          characterData: true
-        })
-        measure()
+        const unmeasure = measure(node, report)
+        const unswipe = swipe(node, directions, movementX, movementY, report)
         return () => {
-          resize?.disconnect()
-          mutation.disconnect()
+          unmeasure()
+          unswipe()
         }
       }),
-      (disconnect) => Effect.sync(disconnect)
+      (stop) => Effect.sync(stop)
     )
   )
 
-// Once the transitions the ending style starts have run. Without any, at
-// once.
-const exited = (node: HTMLElement) =>
-  Stream.fromEffect(Effect.promise(async (): Promise<Tracked> => {
-    await new Promise(requestAnimationFrame)
-    const animations = typeof node.getAnimations === "function"
-      ? node.getAnimations()
-      : []
-    await Promise.allSettled(animations.map((animation) => animation.finished))
-    return { _tag: "Finished" }
-  }))
-
-// Measures a toast until it closes, then reports when its exit transition
-// has finished. `ending` follows the toast, so one added again while it's
-// ending is measured again, and its cut wait reports nothing. `id` names
-// the toast in the log.
+// Measures a toast and follows its swipes until it closes, then reports
+// when its exit transition has finished. `ending` follows the toast, so one
+// added again while it's ending is measured again, and its cut wait reports
+// nothing. `id` names the toast in the log.
 const TrackToast = Mount.makeStream(
   "TrackToast",
-  { args: { id: Schema.String, ending: Schema.Boolean } },
+  {
+    args: {
+      id: Schema.String,
+      ending: Schema.Boolean,
+      swipeDirections: Schema.Array(SwipeDirection)
+    }
+  },
   (node: HTMLElement, _args, changes) =>
     Stream.switchMap(
       changes,
-      ({ ending }) => (ending ? exited(node) : heights(node))
+      ({ ending, swipeDirections }) =>
+        ending ? exited(node) : follow(node, swipeDirections)
     )
 )
 
@@ -563,9 +645,12 @@ const TrackViewport = Mount.makeStream(
           focused = false
           Queue.offerUnsafe(queue, "BlurredViewport")
         }
-        // A toast removed under the pointer sends no mouseleave.
-        const onMouseOver = (event: MouseEvent) => {
-          if (hovering && !event.composedPath().includes(node)) {
+        // A toast removed under the pointer sends no pointerleave, so a
+        // hovering pointer moving over anything else stands in for it.
+        const onPointerOver = (event: PointerEvent) => {
+          if (
+            hovering && isHover(event) && !event.composedPath().includes(node)
+          ) {
             hovering = false
             Queue.offerUnsafe(queue, "LeftViewport")
           }
@@ -591,7 +676,7 @@ const TrackViewport = Mount.makeStream(
             const controller = new AbortController()
             const { signal } = controller
             document.addEventListener("keydown", onKeyDown, { signal })
-            document.addEventListener("mouseover", onMouseOver, {
+            document.addEventListener("pointerover", onPointerOver, {
               capture: true,
               signal
             })
@@ -619,19 +704,22 @@ const TrackViewport = Mount.makeStream(
     )
 )
 
-// The window's focus, since the timers pause while it's elsewhere.
-const windowFocus = [
+// The timers pause while the window is blurred or the page is hidden.
+const attention = [
   HtmlSubscription.onWindow("focus", ToastProviderMessage.FocusedWindow()),
-  HtmlSubscription.onWindow("blur", ToastProviderMessage.BlurredWindow())
+  HtmlSubscription.onWindow("blur", ToastProviderMessage.BlurredWindow()),
+  HtmlSubscription.onVisibility((visible) =>
+    ToastProviderMessage.ChangedVisibility({ visible })
+  )
 ]
 
 // The stack is expanded while the pointer is on it or keyboard focus is in it.
 const expandedBy = (model: ToastProviderModel): boolean =>
   model.hovering || model.focused
 
-// The timers run while the stack is collapsed and the window has focus.
 const pausedBy = (model: ToastProviderModel): boolean =>
-  expandedBy(model) || !model.windowFocused
+  expandedBy(model) || !model.windowFocused || !model.visible ||
+  model.swiping.length > 0
 
 const timeoutOf = (toast: ToastData, props: ToastProviderProps): number =>
   toast.timeout ?? props.timeout ?? 5000
@@ -685,6 +773,9 @@ type ProviderUpdate = Component.Update<
   ToastProviderProps
 >
 
+const without = (ids: ReadonlyArray<string>, id: string) =>
+  ids.filter((other) => other !== id)
+
 // The toast `id` while it shows. A closing one only waits for its exit.
 const shown = (model: ToastProviderModel, id: string) =>
   model.toasts.find((toast) => toast.id === id && toast.transition !== "ending")
@@ -716,8 +807,9 @@ const settle = ($: ProviderUpdate, next: ToastProviderModel) => {
   return step
 }
 
-// A toast that shows starts closing. Once none shows, the pointer is taken
-// to have left, since a viewport that empties sends no mouseleave.
+// A toast that shows starts closing, and its swipe, if any, ends. Once none
+// shows, the pointer is taken to have left, since a viewport that empties
+// sends no pointerleave.
 const close = ($: ProviderUpdate, id: string, user: boolean) => {
   const entry = shown($.model, id)
   if (entry === undefined) return $.model
@@ -728,7 +820,11 @@ const close = ($: ProviderUpdate, id: string, user: boolean) => {
   const showing = toasts.some((toast) => toast.transition !== "ending")
   const step = settle(
     $,
-    UiStruct.evolve($.model, { toasts, hovering: showing && $.model.hovering })
+    UiStruct.evolve($.model, {
+      toasts,
+      hovering: showing && $.model.hovering,
+      swiping: without($.model.swiping, id)
+    })
   ).run(stop(id))
   return user ? step.emit(ToastProviderEvents.Dismissed({ id })) : step
 }
@@ -804,7 +900,9 @@ export const ToastProvider = Html.component({
     toasts: [],
     hovering: false,
     focused: false,
-    windowFocused: true
+    windowFocused: true,
+    visible: true,
+    swiping: []
   }),
   update: {
     // A toast that shows is replaced in place. One that is closing is added
@@ -852,6 +950,22 @@ export const ToastProvider = Html.component({
       settle($, UiStruct.evolve($.model, { windowFocused: true })),
     BlurredWindow: ($) =>
       settle($, UiStruct.evolve($.model, { windowFocused: false })),
+    ChangedVisibility: ($, { visible }) =>
+      settle($, UiStruct.evolve($.model, { visible })),
+    StartedSwipe: ($, { id }) =>
+      shown($.model, id) === undefined
+        ? $.model
+        : settle(
+          $,
+          UiStruct.evolve($.model, { swiping: [...$.model.swiping, id] })
+        ),
+    EndedSwipe: ($, { id, dismissed }) =>
+      dismissed
+        ? close($, id, true)
+        : settle(
+          $,
+          UiStruct.evolve($.model, { swiping: without($.model.swiping, id) })
+        ),
     // The first measure ends the starting style. A closing toast keeps its
     // height at 0, so the toasts behind it move up.
     MeasuredToast: ($, { id, height }) => {
@@ -872,7 +986,7 @@ export const ToastProvider = Html.component({
         })
         : $.model
   },
-  subscriptions: () => windowFocus,
+  subscriptions: () => attention,
   parts: (p, model) => {
     const expanded = expandedBy(model)
     const stack = stackOf(model.toasts, p.props.limit ?? 3)
@@ -886,18 +1000,23 @@ export const ToastProvider = Html.component({
     const empty = !model.toasts.some((toast) => toast.transition !== "ending")
     const frontmost = model.toasts[0]?.height ?? 0
     const owner = p.id("viewport")
-    // The alert copy announces high-priority text. Its toast root uses
-    // aria-live="off" to avoid a second announcement from the polite viewport.
+    // The assertive region always exists, so screen readers announce text
+    // added to it. Each copy is atomic, so a new one doesn't reread the
+    // others, and its root has aria-live="off" so the polite viewport doesn't
+    // announce it twice.
     const urgent = model.toasts.filter((toast) =>
       toast.priority === "high" && toast.transition !== "ending"
     )
-    const alerts = urgent.length === 0 ? undefined : View.toNode(
-      new Html.Element<never>("div").attr("style", visuallyHidden).children(
+    const alerts = View.toNode(
+      new Html.Element<never>("div").attrs({
+        style: visuallyHidden,
+        "aria-live": "assertive"
+      }).children(
         ...urgent.map((toast) =>
-          new Html.Element<never>("div").key(toast.id).attrs({
-            role: "alert",
-            "aria-atomic": "true"
-          }).children(
+          new Html.Element<never>("div").key(toast.id).attr(
+            "aria-atomic",
+            "true"
+          ).children(
             new Html.Element<never>("div").children(toast.title ?? ""),
             new Html.Element<never>("div").children(toast.description ?? "")
           )
@@ -905,18 +1024,30 @@ export const ToastProvider = Html.component({
       )
     )
     const topLayer = p.props.topLayer !== false
+    const swipeDirections = p.props.swipeDirections ?? []
+    const horizontal = swipeDirections.some(isHorizontal)
+    const vertical = !swipeDirections.every(isHorizontal)
+    // The browser keeps the pan along an axis no swipe takes. Inline, as
+    // `touchActionOf` costs a bundle without `Swipe` more than it saves.
+    const touchAction = swipeDirections.length === 0
+      ? undefined
+      : `touch-action:${
+        horizontal && vertical ? "none" : horizontal ? "pan-y" : "pan-x"
+      }`
     const viewport = p.part("div", (b) =>
       layered(
-        b.attrs({
-          role: "region",
-          tabindex: "-1",
-          "aria-live": "polite",
-          "aria-atomic": "false",
-          "aria-relevant": "additions text",
-          "data-expanded": flag(expanded)
-        })
-          .on("mouseenter", ToastProviderMessage.EnteredViewport())
-          .on("mouseleave", ToastProviderMessage.LeftViewport()),
+        onHover(
+          b.attrs({
+            role: "region",
+            tabindex: "-1",
+            "aria-live": "polite",
+            "aria-atomic": "false",
+            "aria-relevant": "additions text",
+            "data-expanded": flag(expanded)
+          }),
+          ToastProviderMessage.EnteredViewport(),
+          ToastProviderMessage.LeftViewport()
+        ),
         topLayer,
         true
       )
@@ -943,17 +1074,20 @@ export const ToastProvider = Html.component({
               )
             )
             : labelled
-          return alerts === undefined ? styled : styled.children(alerts)
+          return styled.children(alerts)
         }))
 
     const rootPart = p.part("div", (b, toast: ToastItem) => {
       const place = stack.get(toast.id)
       const high = toast.priority === "high"
       const ending = toast.transitionStatus === "ending"
-      const vars = place === undefined ? undefined : [
-        `--toast-index:${place.index}`,
-        `--toast-offset-y:${place.offset}px`,
-        place.height > 0 ? `--toast-height:${place.height}px` : undefined
+      const vars = [
+        touchAction,
+        ...(place === undefined ? [] : [
+          `--toast-index:${place.index}`,
+          `--toast-offset-y:${place.offset}px`,
+          place.height > 0 ? `--toast-height:${place.height}px` : undefined
+        ])
       ].filter((declaration) => declaration !== undefined).join(";")
       return b.attrs({
         role: high ? "alertdialog" : "dialog",
@@ -972,7 +1106,8 @@ export const ToastProvider = Html.component({
         "data-limited": flag(toast.limited),
         "data-type": toast.type,
         "data-starting-style": flag(toast.transitionStatus === "starting"),
-        "data-ending-style": flag(ending)
+        "data-ending-style": flag(ending),
+        "data-swiping": flag(model.swiping.includes(toast.id))
       })
         .on("keydown", (
           { key }
@@ -980,20 +1115,16 @@ export const ToastProvider = Html.component({
           ? ToastProviderMessage.PressedEscape({ id: toast.id })
           : undefined))
         .onMount(
-          TrackToast({ id: toast.id, ending }).pipe(
-            Mount.map((tracked) =>
-              tracked._tag === "Measured"
-                ? ToastProviderMessage.MeasuredToast({
-                  id: toast.id,
-                  height: tracked.height
-                })
-                : ToastProviderMessage.FinishedExit({ id: toast.id })
-            )
+          TrackToast({ id: toast.id, ending, swipeDirections }).pipe(
+            Mount.map((tracked): ToastProviderMessage => ({
+              ...tracked,
+              id: toast.id
+            }))
           )
         )
         .forward((
           node
-        ) => (vars === undefined
+        ) => (vars === ""
           ? node
           : node.attr("style", withStyle(node.elementAttrs.style, vars)))
         )

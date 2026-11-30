@@ -64,7 +64,7 @@ const Page = Html.component({
       view: (dialog) =>
         h.div(
           h.button.attr("id", "outside").children("Outside"),
-          dialog.portal(h.dialog)?.children(
+          dialog.portal(h.div)?.children(
             dialog.backdrop(h.div.attr("id", "backdrop")),
             dialog.popup(h.div.attr("id", "popup")).children(
               h.button.attr("id", "anchor").children("Edit"),
@@ -141,7 +141,7 @@ const Above = Html.component({
         },
         view: (dialog) =>
           h.div(
-            dialog.portal(h.dialog)?.children(
+            dialog.portal(h.div)?.children(
               dialog.backdrop(h.div.attr("id", "backdrop")),
               dialog.popup(h.div).children(h.button.children("OK"))
             )

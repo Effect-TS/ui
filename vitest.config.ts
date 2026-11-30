@@ -111,6 +111,12 @@ export default defineConfig({
       ...example("routing"),
       ...example("snake"),
       ...example("web-components"),
+      ...project("routing-tui", path.join("examples", "routing-tui"), true, {
+        test: {
+          include: ["src/**/*.test.ts"],
+          execArgv: ffi
+        }
+      }),
       ...project("snake-tui", path.join("examples", "snake-tui"), true, {
         test: {
           include: ["src/**/*.test.ts"],

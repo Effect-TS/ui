@@ -14,10 +14,10 @@
  * | Part           | Element                                                   |
  * | :------------- | :-------------------------------------------------------- |
  * | `trigger`      | `<button>` that opens the popover                         |
- * | `portal`       | `<dialog>` in the top layer, around the parts below       |
+ * | `portal`       | `<div>` in the top layer, around the parts below          |
  * | `backdrop`     | `<div>` that covers the page                              |
  * | `positioner`   | `<div>` placed next to the trigger                        |
- * | `popup`        | `<div>` with the popover's content                        |
+ * | `popup`        | `<div>` with the dialog role and the popover's content    |
  * | `viewport`     | `<div>` around content that changes with the trigger      |
  * | `arrow`        | `<div>` that points at the trigger                        |
  * | `title`        | a heading, `<h1>` to `<h6>`, that labels the popover        |
@@ -28,13 +28,13 @@
  *
  * Each part takes the consumer's builder and returns it with the part
  * applied, and the consumer adds the children:
- * `popover.portal(h.dialog)?.children(popover.positioner(h.div).children(popover.popup(h.div).children("Saved")))`.
+ * `popover.portal(h.div)?.children(popover.positioner(h.div).children(popover.popup(h.div).children("Saved")))`.
  * The trigger takes an options object, `popover.trigger({ element: h.button })`,
  * since each trigger has its own hover options. The portal returns `undefined`
  * while the popover is closed, unless `keepMounted`. `backdrop`, `viewport`
  * and `arrow` are optional.
  *
- * The portal is a `<dialog>` shown as a manual popover, so the popup sits in
+ * The portal is a `<div>` shown as a manual popover, so the popup sits in
  * the top layer and needs no portal to another place in the document. The kit
  * resets its box inline to an empty one with nothing visible of its own, at
  * the document's origin, or at the viewport's corner with
@@ -44,10 +44,10 @@
  *
  * **In place**
  *
- * With `topLayer: false`, the portal renders in place as a `<dialog open>`
- * with no box of its own, and the popup is placed and clipped inside the
- * positioner's containing block, as `Positioning` describes. `Dialog`'s
- * **In place** describes the rest.
+ * With `topLayer: false`, the portal renders in place as a `<div>`, `hidden`
+ * while closed, with no box of its own, and the popup is placed and clipped
+ * inside the positioner's containing block, as `Positioning` describes.
+ * `Dialog`'s **In place** describes the rest.
  *
  * The positioner's inline style carries `left` and `top`, and the variables
  * `--anchor-width`, `--anchor-height`, `--available-width`,
@@ -190,7 +190,7 @@
  *       view: (popover) =>
  *         h.div(
  *           popover.trigger({ element: h.button }).children("Notifications"),
- *           popover.portal(h.dialog)?.children(
+ *           popover.portal(h.div)?.children(
  *             popover.positioner(h.div).children(
  *               popover.popup(h.div).children(
  *                 popover.arrow(h.div),
@@ -241,7 +241,7 @@
  *         view: (popover) =>
  *           h.div(
  *             popover.trigger({ element: h.button }).children("Details"),
- *             popover.portal(h.dialog)?.children(
+ *             popover.portal(h.div)?.children(
  *               popover.positioner(h.div).children(popover.popup(h.div).children("Inside the card"))
  *             )
  *           )
@@ -249,10 +249,9 @@
  *     )
  * })
  *
- * // The portal is an ordinary closed dialog in the card, not a popover.
  * const { html } = await Effect.runPromise(HtmlServer.renderToHtml(Demo, {}))
  * if (html.includes("popover=")) throw new Error("the popover is in the top layer")
- * if (!/<dialog[^>]* style="position:static/.test(html)) throw new Error("the portal has a box of its own")
+ * if (!/<div[^>]* hidden[^>]* style="position:static/.test(html)) throw new Error("the portal has a box of its own")
  * ```
  *
  * @stability experimental
@@ -292,7 +291,13 @@ import {
   withStyle
 } from "./internal/attributes.ts"
 import { detachedChannel } from "./internal/detached.ts"
-import { methodOf, Point, pointOf } from "./internal/interaction.ts"
+import {
+  isHover,
+  methodOf,
+  onHover,
+  Point,
+  pointOf
+} from "./internal/interaction.ts"
 import { atDocumentOrigin } from "./internal/topLayer.ts"
 import { frameOf, whenFinished } from "./internal/transition.ts"
 import {
@@ -357,7 +362,7 @@ export type PopoverAlign = typeof PopoverAlign.Type
  *   hidden.
  * - `initialFocus`: `false` leaves focus where it is when the popover opens.
  * - `finalFocus`: `false` leaves focus where it is when the popover closes.
- * - `id`: the portal's `id`, generated when left out. Set it to pair the
+ * - `id`: the popup's `id`, generated when left out. Set it to pair the
  *   popover with a `PopoverTrigger` drawn somewhere else, as its `popupId`.
  * - `openMethod`: how the user opened the popover, when the consumer opens it
  *   by itself. It wins over the one a trigger's press records, and decides
@@ -572,7 +577,7 @@ const hoverOf = (options: {
 const Trigger = Html.ref("PopoverTrigger", "button")
 
 // A trigger the popover draws is checked once the wait is over: one removed or disabled meanwhile
-// sent no `mouseleave`.
+// sent no `pointerleave`.
 const WaitBeforeOpening = Command.make(
   "WaitBeforeOpening",
   {
@@ -707,8 +712,7 @@ const TrackDetachedTrigger = Mount.makeStream(
           }, { signal })
           node.addEventListener("pointerenter", (event) => {
             if (
-              current.hover === null || node.disabled ||
-              event.pointerType !== "mouse"
+              current.hover === null || node.disabled || !isHover(event)
             ) return
             entered = { triggerId: triggerId() }
             send(PopoverMessage.EnteredTrigger({
@@ -719,7 +723,7 @@ const TrackDetachedTrigger = Mount.makeStream(
             }))
           }, { signal })
           node.addEventListener("pointerleave", (event) => {
-            if (current.hover === null || event.pointerType !== "mouse") return
+            if (current.hover === null || !isHover(event)) return
             entered = null
             send(
               PopoverMessage.LeftTrigger({
@@ -907,22 +911,23 @@ export const PopoverTrigger = <Msg, R = never>(
  * it passes in, including the ones a state leaves absent: on the trigger
  * `id`, `type`, `disabled`, `aria-haspopup`, `aria-expanded`, `aria-controls`,
  * `data-popup-open`, `data-pressed`, `data-disabled` and `data-dialog-trigger`;
- * on the portal `id`, `popover`, `open` and `aria-modal`; `role` and `id` on the
+ * on the portal what a `Dialog` owns on it; `role` and `id` on the
  * positioner; `id` and `aria-hidden` on the arrow; the data attributes on the
  * backdrop, positioner, popup, viewport and arrow; and what a `Dialog` owns on
  * the popup, title, description, close, `initialFocus` and `finalFocus` parts.
  * The viewport's children are drawn inside its `data-current` container.
- * The portal's box, the positioner's and the arrow's position and the
- * backdrop's `pointer-events` are added after the consumer's inline style. A
- * handler the consumer adds to a part runs after the popover's own.
+ * Consumer inline styles override the portal's box defaults. The portal's
+ * document-origin placement, the positioner's and arrow's position and the
+ * backdrop's `pointer-events` are added after consumer styles. A handler the
+ * consumer adds to a part runs after the popover's own.
  *
  * It emits `RequestedOpen`, `RequestedClose` and `Settled`.
  *
  * On a host that doesn't run mounts, such as `TestHost`, an open popover
  * shows, so `HtmlPlay` finds it. On the server, an open popover in place
- * renders `open`, and one in the top layer stays hidden until the client's
- * first commit. On both, the popover isn't placed and doesn't open on hover
- * from a `PopoverTrigger`.
+ * renders without `hidden`, and one in the top layer stays hidden until the
+ * client's first commit. On both, the popover isn't placed and doesn't open on
+ * hover from a `PopoverTrigger`.
  *
  * History restore saves nothing of it: after Back, forward or a reload it
  * starts from `init`.
@@ -1051,14 +1056,14 @@ export const Popover = Html.component({
     const open = props.open
     const reason = reasonOf(model, open)
     const byHover = reason === "trigger-hover"
-    const portalId = props.id ?? p.id("portal")
+    const popupId = props.id ?? p.id("popup")
     const positionerId = p.id("positioner")
     const arrowId = p.id("arrow")
     const backdropKey = p.id("backdrop")
     const active = activeOf(model, props)
     const placement = model.placement
     const triggerSelector = active === null
-      ? attrSelector("aria-controls", portalId)
+      ? attrSelector("aria-controls", popupId)
       : idSelector(active)
     const tracked = Positioning.trackArgs(props, {
       side: "bottom",
@@ -1068,7 +1073,6 @@ export const Popover = Html.component({
     })
     const side = placement?.side ?? tracked.options.side
     const align = placement?.align ?? tracked.options.align
-    let triggers = 0
 
     const placed = <B extends Attributed<B>>(builder: B): B =>
       builder.attrs({ "data-side": side, "data-align": align })
@@ -1090,30 +1094,22 @@ export const Popover = Html.component({
             "aria-disabled": undefined
           })
           .disabled(disabled)
-        return hover === null ? button : button
-          .ref(Trigger.at(key))
-          .on(
-            "mouseenter",
-            (payload: Partial<Html.HoverPayload>) =>
-              PopoverMessage.EnteredTrigger({
-                triggerId: key,
-                ...hover,
-                at: pointOf(payload),
-                drawn: true
-              })
-          )
-          .on(
-            "mouseleave",
-            (payload: Partial<Html.HoverPayload>) =>
-              PopoverMessage.LeftTrigger({
-                triggerId: key,
-                at: pointOf(payload)
-              })
-          )
+        return hover === null ? button : onHover(
+          button.ref(Trigger.at(key)),
+          (payload) =>
+            PopoverMessage.EnteredTrigger({
+              triggerId: key,
+              ...hover,
+              at: pointOf(payload),
+              drawn: true
+            }),
+          (payload) =>
+            PopoverMessage.LeftTrigger({ triggerId: key, at: pointOf(payload) })
+        )
       }
     )
     const portalPart = p.part(
-      "dialog",
+      "div",
       (b) =>
         b.forward((node) =>
           tracked.positionMethod === "absolute" && tracked.topLayer !== false
@@ -1138,14 +1134,15 @@ export const Popover = Html.component({
     )
     const positionerStyle = Positioning.positionerStyle(tracked.positionMethod)
     const positioner = p.part("div", (b) => {
-      const decorated = shown(b)
-        .attrs({
+      const decorated = onHover(
+        shown(b).attrs({
           id: positionerId,
           role: "presentation",
           "data-anchor-hidden": flag(open && placement?.anchorHidden)
-        })
-        .on("mouseenter", PopoverMessage.EnteredPositioner())
-        .on("mouseleave", PopoverMessage.LeftPositioner())
+        }),
+        PopoverMessage.EnteredPositioner(),
+        PopoverMessage.LeftPositioner()
+      )
         .forward((node) =>
           node.attr(
             "style",
@@ -1183,7 +1180,7 @@ export const Popover = Html.component({
         keepMounted: props.keepMounted,
         initialFocus: byHover ? false : props.initialFocus,
         finalFocus: byHover ? false : props.finalFocus,
-        id: portalId,
+        id: popupId,
         openMethod: props.openMethod ?? model.method,
         holdExit: props.holdExit,
         topLayer: props.topLayer
@@ -1196,6 +1193,7 @@ export const Popover = Html.component({
         Settled: ({ open }) => PopoverMessage.SettledDialog({ open })
       },
       parts: (dialog) => {
+        let triggers = 0
         const instant: PopoverInstant | undefined = open
           ? model.switched
             ? "trigger-change"
@@ -1280,7 +1278,7 @@ export const Popover = Html.component({
               )
             }
           ),
-          portal: <B extends View.PartTarget<"dialog">>(element: B) =>
+          portal: <B extends View.PartTarget<"div">>(element: B) =>
             dialog.portal(portalPart(element)),
           backdrop: <B extends Keyed<"div">>(
             element: B

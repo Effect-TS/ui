@@ -1,4 +1,4 @@
-import { flag } from "./attributes.ts"
+import { flag, withStyle } from "./attributes.ts"
 
 const kept = new Set<HTMLElement>()
 
@@ -54,6 +54,14 @@ const boxReset =
 
 export const portalBox = "position:fixed;inset:0;width:0;height:0;" + boxReset
 
+// Viewport width gives unstyled popups a width; zero height prevents the
+// portal from intercepting presses outside the popup.
+export const dialogBox = "position:fixed;inset:0;width:auto;height:0;" +
+  boxReset
+
+// Distinguish kit portals from the consumer's own <dialog> elements.
+export const dialogPortal = "[data-dialog-portal]"
+
 export const atDocumentOrigin = "position:absolute;inset:0 auto auto 0"
 
 // A popup in the top layer is a manual popover. One drawn in place, with
@@ -70,19 +78,23 @@ export const layered = <
 
 // The box of a portal drawn in place: no box of its own, and no containing
 // block, so what it holds is laid out and positioned against the element
-// the view put it in. A `<dialog>`'s own `position: absolute` and its
-// `display` while closed stay out of it.
-export const inPlaceBox = "position:static;inset:auto;width:auto;height:auto;" +
+// the view put it in.
+const inPlaceBox = "position:static;inset:auto;width:auto;height:auto;" +
   boxReset
 
-// The box of a positioned popup's portal: in place, or in the top layer, at
-// the document's origin for `positionMethod: "absolute"`.
+// Apply box defaults first so consumers can override sizing. Keep document-origin
+// placement last: absolute popup coordinates depend on the portal's origin.
 export const portalStyle = (
+  consumer: string | undefined,
   topLayer: boolean,
-  positionMethod: string | undefined
-): string =>
-  !topLayer
-    ? inPlaceBox
-    : positionMethod === "absolute"
-    ? portalBox + ";" + atDocumentOrigin
-    : portalBox
+  topLayerBox: string,
+  positionMethod?: string
+): string => {
+  const box = topLayer ? topLayerBox : inPlaceBox
+  const style = consumer === undefined || consumer.trim() === ""
+    ? box
+    : box + ";" + consumer
+  return topLayer && positionMethod === "absolute"
+    ? withStyle(style, atDocumentOrigin)
+    : style
+}

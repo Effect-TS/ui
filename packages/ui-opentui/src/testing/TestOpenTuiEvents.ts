@@ -5,6 +5,7 @@
  * @stability experimental
  * @since 0.1.0
  */
+import type * as OT from "@opentui/core"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -159,6 +160,48 @@ export const make = ():
   }
 }
 
+const textEncoder = new TextEncoder()
+
+/**
+ * Creates an in-memory clipboard service over `contents`, so tests never
+ * touch the OS clipboard. Writes and clears always succeed.
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const makeClipboard = (
+  contents: Map<OpenTui.ClipboardSelection, string> = new Map()
+): OT.ClipboardService => {
+  const notAttempted = {
+    status: "not-attempted",
+    capability: "unknown"
+  } as const
+  return {
+    read: async ({ selection = "clipboard" }) => {
+      const text = contents.get(selection)
+      return text === undefined
+        ? { status: "empty" }
+        : {
+          status: "read",
+          representation: {
+            mimeType: "text/plain",
+            bytes: textEncoder.encode(text)
+          }
+        }
+    },
+    writeText: async (text, { selection = "clipboard" }) => {
+      contents.set(selection, text)
+      return { host: { status: "written" }, terminal: notAttempted }
+    },
+    clear: async ({ selection = "clipboard" }) => {
+      contents.delete(selection)
+      return { host: { status: "cleared" }, terminal: notAttempted }
+    },
+    dispose: async () => {}
+  }
+}
+
 /**
  * Recorded imperative `OpenTui.Host` calls captured by {@link makeHostRecorder}.
  *
@@ -183,6 +226,8 @@ export interface TestOpenTuiHost {
   readonly actions: ReadonlyArray<RecordedHostAction>
   readonly rect: (rect: OpenTui.Rect) => void
   readonly clear: () => void
+  /** In-memory clipboard text. Set entries to seed reads. */
+  readonly clipboard: Map<OpenTui.ClipboardSelection, string>
 }
 
 /**
@@ -210,9 +255,12 @@ export const makeHostRecorder = (
   initialRect: OpenTui.Rect = { x: 0, y: 0, width: 80, height: 24 }
 ): Context.Service.Shape<typeof OpenTui.Host> & TestOpenTuiHost => {
   const actions: Array<RecordedHostAction> = []
+  const clipboard = new Map<OpenTui.ClipboardSelection, string>()
+  const clipboardService = makeClipboard(clipboard)
   let currentRect = initialRect
   return {
     actions,
+    clipboard,
     rect: (next) => {
       currentRect = next
     },
@@ -237,7 +285,8 @@ export const makeHostRecorder = (
     },
     quit: () => {
       actions.push({ _tag: "Quit" })
-    }
+    },
+    clipboardService: () => clipboardService
   }
 }
 

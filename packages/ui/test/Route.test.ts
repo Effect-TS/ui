@@ -1,4 +1,4 @@
-import { Route } from "@effect/ui"
+import { Route, Router } from "@effect/ui"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Option, Schema } from "effect"
 
@@ -261,9 +261,9 @@ describe("Route", () => {
     assert.strictEqual(routes.print(routes.Home()), "/")
     assert.strictEqual(
       routes.print(
-        routes.Person({ params: { id: 2 }, search: { tab: "x y" } })
+        routes.Person({ params: { id: 2 }, search: { tab: "x y+z~" } })
       ),
-      "/people/2?tab=x%20y"
+      "/people/2?tab=x+y%2Bz%7E"
     )
     assert.strictEqual(
       routes.print(routes.Search({ search: { q: "a&b", page: 3 } })),
@@ -276,7 +276,7 @@ describe("Route", () => {
     for (
       const url of [
         "/",
-        "/people/2?tab=x%20y",
+        "/people/2?tab=x+y%2Bz%7E",
         "/search?q=a%26b&page=3",
         "/files/a/b%20c"
       ]
@@ -347,6 +347,26 @@ describe("Route", () => {
     assert.isUndefined(parse(people, "/"))
     assert.isUndefined((people as any).Home)
     assert.isTrue(routes.isAnyOf(["NewPerson", "Person"])(routes.NewPerson()))
+  })
+
+  it.effect("navigates from a wrapped frozen union and its subsets", () => {
+    const routes = makeRoutes()
+    const navigation = Router.navigable(Object.freeze(routes))
+    const search = navigation.subset(["Search"])
+    // Built before any Router Layer is provided.
+    const push = navigation.Person.push({ params: { id: 1 } })
+    const replace = search.Search.replace({ search: { q: "a" } })
+    routes.setBase("/en")
+    assert.strictEqual(
+      search.Search.href({ search: { q: "a" } }),
+      "/en/search?q=a"
+    )
+    const history = Router.memoryHistory("/en")
+    return Effect.gen(function*() {
+      yield* push.effect
+      yield* replace.effect
+      assert.deepStrictEqual(history.entries(), ["/en", "/en/search?q=a"])
+    }).pipe(Effect.provide(Router.make({ routes, history })))
   })
 
   it("is a Schema of its route values", () => {

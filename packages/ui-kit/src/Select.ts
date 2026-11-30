@@ -237,6 +237,7 @@ import {
   focusFinal,
   isElement,
   isHTMLElement,
+  keepFocus,
   listenTrees,
   override,
   rootOf
@@ -249,7 +250,7 @@ import {
   valueSchema,
   valuesOf
 } from "./internal/formInputs.ts"
-import { methodOf } from "./internal/interaction.ts"
+import { methodOf, onHover } from "./internal/interaction.ts"
 import { grouped, valued } from "./internal/list.ts"
 import { holdLayer, nextLayerOrder } from "./internal/modal.ts"
 import { listenOutside, releasedOutside } from "./internal/outside.ts"
@@ -1119,23 +1120,11 @@ const watch = (
       align()
       arrows()
       focusActive(false)
-      if (current.pressing) keepFocus()
+      if (current.pressing) keepFocus(trigger())
       if (!current.aligned) reveal()
       if (!current.started) {
         frame(() => frame(() => send(SelectMessage.RenderedFirstFrame())))
       }
-    }
-
-    // Opening during capture lets this listener cancel the same press before
-    // its default action moves focus back to the trigger. The timestamp check
-    // leaves later presses alone if the popup opened after dispatch ended.
-    const keepFocus = () => {
-      const openedAt = performance.now()
-      const onMouseDown = (event: Event) => {
-        event.currentTarget!.removeEventListener("mousedown", onMouseDown)
-        if (event.timeStamp <= openedAt) event.preventDefault()
-      }
-      trigger()?.addEventListener("mousedown", onMouseDown, { signal })
     }
 
     const closing = () => {
@@ -1685,7 +1674,7 @@ export const makeSelect = <V extends string>(
             type: "button",
             role: "combobox",
             "aria-haspopup": "listbox",
-            "aria-expanded": String(open),
+            "aria-expanded": `${open}`,
             "aria-readonly": readOnly ? "true" : undefined,
             "aria-required": required ? "true" : undefined,
             "aria-disabled": undefined,
@@ -1895,22 +1884,20 @@ export const makeSelect = <V extends string>(
         const selected = chosen.has(value)
         const active = highlighted === value
         const off = option.disabled === true
-        return b
-          .attrs({
+        return onHover(
+          b.attrs({
             id: itemId(value),
             role: "option",
-            "aria-selected": String(selected),
+            "aria-selected": `${selected}`,
             "aria-disabled": off ? "true" : undefined,
             tabindex: open && active ? "0" : "-1",
             "data-selected": flag(selected),
             "data-highlighted": flag(active),
             "data-disabled": flag(off)
-          })
-          .on(
-            "mouseenter",
-            () => hovers ? SelectMessage.EnteredItem({ value }) : undefined
-          )
-          .on("mouseleave", () => hovers ? SelectMessage.LeftItem() : undefined)
+          }),
+          () => hovers ? SelectMessage.EnteredItem({ value }) : undefined,
+          () => hovers ? SelectMessage.LeftItem() : undefined
+        )
           .on("mousedown", SelectMessage.PressedItem())
           .on(
             "mouseup",
@@ -2086,7 +2073,7 @@ export const makeSelect = <V extends string>(
  * - `trigger`: `mousedown`, `mouseup`, `click` and `keydown`
  * - `label`: `click`
  * - `popup`: `keydown` and `keyup`
- * - `item`: `mouseenter`, `mouseleave`, `mousedown`, `mouseup` and
+ * - `item`: `pointerenter`, `pointerleave`, `mousedown`, `mouseup` and
  *   `click`
  *
  * The trigger and the popup cancel the keys they handle. The positioner's

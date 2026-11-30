@@ -40,22 +40,49 @@ import * as Control from "./internal/control.ts"
 
 /**
  * Provides a `MessageLog` that sends entries to `server`
- * (`http://127.0.0.1:4774` by default), using the global `WebSocket`.
+ * (`http://127.0.0.1:4774` by default) through a provided
+ * `Socket.WebSocketConstructor`, for hosts without a global `WebSocket`
+ * such as JavaScriptCore or QuickJS.
+ *
+ * **Details**
+ *
  * The session's `host` defaults to `"terminal"`; inspection is read-only.
+ * Retains the last `size` entries (1,000 by default) for replay on
+ * connection, so the server can start after the app. Retries lost connections
+ * with backoff. A Model or message over `maxEntryBytes` is sent as
+ * `{ "~truncated": bytes }`.
  *
- * Retains the last `size` entries (1,000 by default) for replay on connection,
- * so the server can start after the app. Retries lost connections with backoff.
- *
+ * @see {@link layer} to use the global `WebSocket` instead
  * @stability experimental
  * @category layers
  * @since 0.1.0
  */
-export const layer = (options?: {
+export const layerWebSocket = (options?: {
   readonly server?: string | undefined
   readonly host?: MessageLog.WireHost | undefined
   readonly size?: number | undefined
-}): Layer.Layer<never> =>
+  readonly maxEntryBytes?: number | undefined
+}): Layer.Layer<never, never, Socket.WebSocketConstructor> =>
   MessageLog.socket(
     Control.socketUrl(options?.server ?? Control.serverUrl(), "/log"),
-    { host: options?.host ?? "terminal", buffer: options?.size }
-  ).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
+    {
+      host: options?.host ?? "terminal",
+      buffer: options?.size,
+      maxEntryBytes: options?.maxEntryBytes
+    }
+  )
+
+/**
+ * `layerWebSocket` with the global `WebSocket` provided.
+ *
+ * @see {@link layerWebSocket} to provide your own `Socket.WebSocketConstructor`
+ * @stability experimental
+ * @category layers
+ * @since 0.1.0
+ */
+export const layer = (
+  options?: Parameters<typeof layerWebSocket>[0]
+): Layer.Layer<never> =>
+  layerWebSocket(options).pipe(
+    Layer.provide(Socket.layerWebSocketConstructorGlobal)
+  )

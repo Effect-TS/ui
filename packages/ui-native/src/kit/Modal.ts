@@ -199,5 +199,5 @@ export const Modal = <Msg>(
 ): ModalElement<Msg, never, ModalEvents, "modal"> =>
   View.withFields(element, {
     handlers: { requestClose: onRequestClose },
-    props
+    elementProps: props
   })

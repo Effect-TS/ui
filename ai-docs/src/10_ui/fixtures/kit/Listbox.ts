@@ -189,7 +189,7 @@ export const Listbox = Html.component({
           .attrs({
             type: "button",
             "aria-haspopup": "dialog",
-            "aria-expanded": String(model.open),
+            "aria-expanded": `${model.open}`,
             "aria-controls": p.id("popup"),
             // A `popovertarget` invoker: the browser toggles the popup, and a
             // click on the trigger while it's open closes it.
@@ -239,7 +239,7 @@ export const Listbox = Html.component({
             .ref(Row.at(option.id))
             .attrs({
               role: "option",
-              "aria-selected": String(active === option.id),
+              "aria-selected": `${active === option.id}`,
               "aria-disabled": option.disabled === true ? "true" : undefined
             })
             .on(

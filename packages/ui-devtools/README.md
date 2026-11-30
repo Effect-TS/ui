@@ -140,6 +140,8 @@ import * as DevToolsHeadless from "@effect/ui-devtools/DevToolsHeadless"
 OpenTuiHost.run(App, {}).pipe(Effect.provide(DevToolsHeadless.layer()))
 ```
 
+On a host without a global `WebSocket`, such as JavaScriptCore or QuickJS, use `DevToolsHeadless.layerWebSocket` and provide a `Socket.WebSocketConstructor`.
+
 Run `effect-ui-devtools` in another terminal and open the URL it prints, `http://127.0.0.1:4774` by default. The page is the overlay's panel, filling the tab: it shows the newest session the server holds and follows it live. It's read-only, with no Time travel, and the server can't pause a terminal session or dispatch to it. The page works for web sessions too, and `DevToolsVite.plugin` prints the same URL.
 
 ## The core

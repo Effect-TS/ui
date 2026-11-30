@@ -198,7 +198,8 @@ import {
   tabStopsIn
 } from "./internal/dom.ts"
 import { watchHoverArea } from "./internal/hoverArea.ts"
-import { onEscape } from "./internal/interaction.ts"
+import { onHover } from "./internal/interaction.ts"
+import { joinEscape } from "./internal/layers.ts"
 import {
   itemAttribute,
   linkAttrs,
@@ -207,7 +208,7 @@ import {
 } from "./internal/navigation.ts"
 import { listenOutside } from "./internal/outside.ts"
 import { makeTrackPresence } from "./internal/presence.ts"
-import { layered, portalStyle } from "./internal/topLayer.ts"
+import { layered, portalBox, portalStyle } from "./internal/topLayer.ts"
 import {
   statusOf,
   transitionAttrs,
@@ -354,7 +355,6 @@ export type NavigationMenuTransitionStatus = TransitionStatus
 const NavigationMenuMessage = UiSchema.TaggedEnum({
   EnteredTrigger: { value: Schema.String },
   LeftTrigger: {},
-  TouchedTrigger: {},
   PressedTrigger: { value: Schema.String },
   PressedOpenKey: { value: Schema.String },
   PressedLink: {},
@@ -377,7 +377,6 @@ const NavigationMenuMessage = UiSchema.TaggedEnum({
 type NavigationMenuMessage = typeof NavigationMenuMessage.Type
 
 const NavigationMenuModel = Schema.Struct({
-  touched: Schema.Boolean,
   away: Schema.Boolean,
   request: Schema.NullOr(Schema.Struct({
     value: Schema.String,
@@ -413,7 +412,7 @@ const wait = <M>(name: string, message: M) =>
 
 const Trigger = Html.ref("NavigationMenuTrigger", "button")
 
-// A trigger disabled or removed during the wait sent no `mouseleave`, so it
+// A trigger disabled or removed during the wait sent no `pointerleave`, so it
 // is checked once the wait is over.
 const WaitBeforeOpening = Command.make(
   "WaitBeforeOpening",
@@ -440,8 +439,6 @@ const WaitPatience = wait(
   "WaitPatience",
   NavigationMenuMessage.CompletedPatience()
 )
-
-const escape = onEscape(NavigationMenuMessage.PressedEscape())
 
 const TrackNavigationMenuPresence = makeTrackPresence<NavigationMenuMessage>(
   "TrackNavigationMenuPresence",
@@ -611,6 +608,7 @@ const watchPanel = (
         inside(document.activeElement)
       ) send(NavigationMenuMessage.FocusedOutside())
     }
+    const escaped = () => send(NavigationMenuMessage.PressedEscape())
     const controller = new AbortController()
     const { signal } = controller
     return Effect.acquireRelease(
@@ -622,6 +620,7 @@ const watchPanel = (
           left: () => send(NavigationMenuMessage.FocusedOutside())
         })
         document.addEventListener("keydown", onKeyDown, { signal })
+        joinEscape(node, signal, escaped)
         watchHoverArea(node, signal, () => triggers, (away) =>
           send(
             away
@@ -692,9 +691,9 @@ const TrackNavigationPanel = Mount.makeStream(
  * tells its triggers and links by, and `data-navigation-menu`, which the
  * root is found by. The trigger adds the popup's id to the consumer's
  * `aria-controls` while its panel is open. The viewport's children are
- * drawn inside its `data-current` container. The portal's box and the
- * positioner's and the arrow's position are added after the consumer's inline
- * style. A handler
+ * drawn inside its `data-current` container. Consumer inline styles override
+ * the portal's box defaults. The portal's document-origin placement and the
+ * positioner's and arrow's position are added after consumer styles. A handler
  * the consumer adds to a part runs after the menu's own.
  *
  * Two menus under one parent each need a `key`.
@@ -723,7 +722,6 @@ export const NavigationMenu = Html.component({
   restore: false
 }).make({
   init: () => ({
-    touched: false,
     away: true,
     request: null,
     reason: null,
@@ -739,20 +737,15 @@ export const NavigationMenu = Html.component({
     EnteredTrigger: ($, { value }) => {
       const next = UiStruct.evolve($.model, { away: false })
       if ($.props.value === null) {
-        return next.touched ? next : $.set(next).run(
+        return $.set(next).run(
           WaitBeforeOpening.make({ delay: $.props.delay ?? 50, value })
         )
       }
-      return $.props.value === value || next.touched
+      return $.props.value === value
         ? $.set(next).run(Command.interrupt(WaitBeforeClosing))
         : openFor(next, $, value, "trigger-hover")
     },
-    LeftTrigger: ($) =>
-      $.evolve({ touched: false }).run(
-        Command.interrupt(WaitBeforeOpening)
-      ),
-    TouchedTrigger: ($) =>
-      $.evolve({ touched: true }).run(Command.interrupt(WaitBeforeOpening)),
+    LeftTrigger: ($) => $.run(Command.interrupt(WaitBeforeOpening)),
     PressedTrigger: ($, { value }) =>
       $.props.value === value && !$.model.patient
         ? dismiss($, "trigger-press")
@@ -775,7 +768,7 @@ export const NavigationMenu = Html.component({
     FocusedOutside: ($) => dismiss($, "focus-out"),
     ShowedValue: ($, { value }) => showed($.model, $, value),
     CompletedWaitBeforeOpening: ($, { value }) =>
-      $.props.value === null && !$.model.touched
+      $.props.value === null
         ? openFor($.model, $, value, "trigger-hover")
         : $.model,
     CompletedWaitBeforeClosing: ($) =>
@@ -806,7 +799,6 @@ export const NavigationMenu = Html.component({
       stepViewport($.model, change, $.props.value !== null),
     ChangedPlacement: ($, { placement }) => $.evolve({ placement })
   },
-  subscriptions: ({ props }) => props.value === null ? [] : [escape],
   parts: (p, model) => {
     const props = p.props
     const open = props.value !== null
@@ -848,7 +840,7 @@ export const NavigationMenu = Html.component({
         const button = b
           .attrs({
             type: "button",
-            "aria-expanded": String(expanded),
+            "aria-expanded": `${expanded}`,
             "aria-controls": expanded ? popupId : undefined,
             "aria-disabled": undefined,
             "data-popup-open": flag(expanded),
@@ -857,18 +849,13 @@ export const NavigationMenu = Html.component({
             [triggerAttribute]: item
           })
           .disabled(disabled)
-        return disabled ? button : button
-          .ref(Trigger.at(item))
-          .on("click", NavigationMenuMessage.PressedTrigger({ value: item }))
-          .on("pointerdown", ({ pointerType }) =>
-            pointerType === "mouse"
-              ? undefined
-              : NavigationMenuMessage.TouchedTrigger())
-          .on(
-            "mouseenter",
-            NavigationMenuMessage.EnteredTrigger({ value: item })
-          )
-          .on("mouseleave", NavigationMenuMessage.LeftTrigger())
+        return disabled ? button : onHover(
+          button
+            .ref(Trigger.at(item))
+            .on("click", NavigationMenuMessage.PressedTrigger({ value: item })),
+          NavigationMenuMessage.EnteredTrigger({ value: item }),
+          NavigationMenuMessage.LeftTrigger()
+        )
       }
     )
     const trigger = View.wrapPart(
@@ -908,11 +895,20 @@ export const NavigationMenu = Html.component({
     )
 
     const topLayer = tracked.topLayer !== false
-    const portalBox = portalStyle(topLayer, tracked.positionMethod)
     const portalPart = p.part(
       "div",
       (b) =>
-        layered(b, topLayer, true).forward(ownStyle(portalBox)).onMount(
+        layered(b, topLayer, true).forward((node) =>
+          node.attr(
+            "style",
+            portalStyle(
+              node.elementAttrs.style,
+              topLayer,
+              portalBox,
+              tracked.positionMethod
+            )
+          )
+        ).onMount(
           TrackNavigationMenuPresence({
             open,
             mounted: model.mounted,

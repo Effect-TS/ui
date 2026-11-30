@@ -3,9 +3,9 @@
  * or a navigation drawer, and is swiped away.
  *
  * `Drawer` is a headless component over a `Dialog`: the `Dialog` keeps the
- * `<dialog>`, focus, dismissal, transitions and nesting, and the drawer adds
- * the swipe. The consumer owns whether the drawer is open and where it
- * rests, passes them as `open` and `snapPoint`, and stores what
+ * portal and the dialog role, focus, dismissal, transitions and nesting, and
+ * the drawer adds the swipe. The consumer owns whether the drawer is open and
+ * where it rests, passes them as `open` and `snapPoint`, and stores what
  * `RequestedOpen`, `RequestedClose` and `Snapped` ask for. A refused close
  * keeps the drawer open, and a swipe that asked for it slides back.
  *
@@ -15,7 +15,7 @@
  * | :------------- | :------------------------------------------------------- |
  * | `trigger`      | `<button>` that opens the drawer                         |
  * | `swipeArea`    | `<div>` outside the portal that a swipe opens the drawer from |
- * | `portal`       | `<dialog>` in the top layer, around the parts below      |
+ * | `portal`       | `<div>` in the top layer, around the parts below         |
  * | `backdrop`     | `<div>` that covers the page                             |
  * | `viewport`     | `<div>` that positions the popup                         |
  * | `popup`        | `<div>` with the drawer's content, which a swipe moves   |
@@ -25,7 +25,7 @@
  * | `title`, `description`, `close`, `initialFocus`, `finalFocus` | as for a `Dialog` |
  *
  * Each part takes the consumer's builder and returns it, as a `Dialog`'s do:
- * `drawer.portal(h.dialog)?.children(drawer.popup(h.div).children(...))`.
+ * `drawer.portal(h.div)?.children(drawer.popup(h.div).children(...))`.
  * `swipeArea` takes `{ element, swipeDirection, disabled }` and can be drawn
  * more than once. Its direction is the opposite of the drawer's by default.
  *
@@ -84,6 +84,11 @@
  * With snap points it runs from `0` at the tallest snap point to `1` at the
  * next one, and rests there, so the backdrop shows only while the drawer is
  * expanded.
+ * Where `CSS.registerProperty` exists, `--drawer-swipe-movement-x`,
+ * `--drawer-swipe-movement-y` and `--drawer-swipe-progress` don't inherit.
+ * To use one in a descendant, define an alias on the part. For example:
+ * `.popup { --movement: var(--drawer-swipe-movement-y) }` lets descendants
+ * read `var(--movement)`.
  * With `virtualKeyboard`, the viewport sets `--drawer-keyboard-inset` while
  * the software keyboard covers part of it: read it as
  * `var(--drawer-keyboard-inset, 0px)`.
@@ -155,7 +160,7 @@
  *       view: (drawer) =>
  *         h.div(
  *           drawer.trigger(h.button).children("Filters"),
- *           drawer.portal(h.dialog)?.children(
+ *           drawer.portal(h.div)?.children(
  *             drawer.backdrop(h.div.class("backdrop")),
  *             drawer.viewport(h.div.class("viewport")).children(
  *               drawer.popup(h.div.class("sheet")).children(
@@ -202,7 +207,7 @@ import {
   followPointer,
   isHTMLElement,
   onRange,
-  saved
+  registerProperties
 } from "./internal/dom.ts"
 import {
   popupAttribute,
@@ -211,6 +216,25 @@ import {
 } from "./internal/drawerKeyboard.ts"
 import { modalOf } from "./internal/modal.ts"
 import { clamp } from "./internal/range.ts"
+import {
+  axisLockSlop,
+  damp,
+  displacement,
+  fastSwipeVelocity,
+  freeze,
+  ignoreAttribute,
+  isHorizontal,
+  minSwipeThreshold,
+  minVelocityDuration,
+  noSwipe,
+  type Point,
+  record,
+  releaseVelocity,
+  SwipeDirection,
+  type Velocity,
+  velocity
+} from "./internal/swipe.ts"
+import { dialogPortal } from "./internal/topLayer.ts"
 
 /**
  * The direction a swipe dismisses a drawer in, which is also the edge it
@@ -220,12 +244,7 @@ import { clamp } from "./internal/range.ts"
  * @category schemas
  * @since 0.1.0
  */
-export const DrawerSwipeDirection = Schema.Literals([
-  "up",
-  "down",
-  "left",
-  "right"
-])
+export const DrawerSwipeDirection = SwipeDirection
 
 /**
  * The direction a swipe dismisses a drawer in.
@@ -392,8 +411,6 @@ export const DrawerProviderProps = Schema.Struct({})
  */
 export type DrawerProviderProps = typeof DrawerProviderProps.Type
 
-const fastSwipeVelocity = 0.5
-const minSwipeThreshold = 10
 const reverseCancelThreshold = 10
 const snapVelocityThreshold = 0.5
 const snapVelocityMultiplier = 300
@@ -404,20 +421,12 @@ const minReleaseDuration = 80
 const maxReleaseDuration = 360
 const minReleaseScalar = 0.1
 const maxReleaseScalar = 1
-const axisLockSlop = 6
 const axisLockBias = 2
-const minVelocityDuration = 50
-const minSampleDuration = 4
-const maxSampleAge = 80
-const minSampleDistance = 1
 const openRatio = 0.5
 const fallbackOpenThreshold = 40
 const openVelocityThreshold = 0.1
 const minOpenDistance = 1
 
-const interactive =
-  "button,a,input,select,textarea,label,[role=button],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option]"
-const ignoreAttribute = "data-swipe-ignore"
 const contentAttribute = "data-drawer-content"
 
 const opposite: Record<DrawerSwipeDirection, DrawerSwipeDirection> = {
@@ -426,22 +435,6 @@ const opposite: Record<DrawerSwipeDirection, DrawerSwipeDirection> = {
   left: "right",
   right: "left"
 }
-
-const isHorizontal = (direction: DrawerSwipeDirection): boolean =>
-  direction === "left" || direction === "right"
-
-const displacement = (
-  direction: DrawerSwipeDirection,
-  x: number,
-  y: number
-): number =>
-  direction === "up"
-    ? -y
-    : direction === "down"
-    ? y
-    : direction === "left"
-    ? -x
-    : x
 
 const closestIndex = (
   values: ReadonlyArray<number>,
@@ -754,70 +747,6 @@ type DrawerModel = typeof DrawerModel.Type
 const frontmostOf = (model: DrawerModel): number =>
   model.nestedHeight > 0 ? model.nestedHeight : model.height
 
-interface Point {
-  readonly x: number
-  readonly y: number
-}
-
-interface Sample extends Point {
-  readonly time: number
-}
-
-// Some Android devices send a stationary move just before the release, so a
-// sample that didn't move doesn't replace the last one that did.
-interface Velocity {
-  sample: Sample | null
-  stationary: boolean
-  x: number
-  y: number
-}
-
-const velocity = (): Velocity => ({
-  sample: null,
-  stationary: false,
-  x: 0,
-  y: 0
-})
-
-const record = (state: Velocity, offset: Point, time: number): void => {
-  if (!Number.isFinite(time) || time <= 0) return
-  const last = state.sample
-  if (last !== null && time > last.time) {
-    const stationary = Math.abs(offset.x - last.x) < minSampleDistance &&
-      Math.abs(offset.y - last.y) < minSampleDistance
-    const skip = stationary && !state.stationary
-    state.stationary = stationary
-    if (skip) return
-    const duration = Math.max(time - last.time, minSampleDuration)
-    state.x = (offset.x - last.x) / duration
-    state.y = (offset.y - last.y) / duration
-  }
-  state.sample = { x: offset.x, y: offset.y, time }
-}
-
-const releaseVelocity = (
-  state: Velocity,
-  offset: Point,
-  time: number
-): Point => {
-  const last = state.sample
-  if (last === null || !Number.isFinite(time) || time < last.time) {
-    return { x: state.x, y: state.y }
-  }
-  const age = time - last.time
-  if (age > maxSampleAge) return { x: 0, y: 0 }
-  const duration = Math.max(age, minSampleDuration)
-  const dx = offset.x - last.x
-  const dy = offset.y - last.y
-  return {
-    x: Math.abs(dx) >= minSampleDistance ? dx / duration : state.x,
-    y: Math.abs(dy) >= minSampleDistance ? dy / duration : state.y
-  }
-}
-
-const damp = (delta: number, allowed: boolean): number =>
-  allowed ? delta : Math.sign(delta) * Math.abs(delta) ** 0.5
-
 const snapMovement = (base: number, movement: number): number => {
   const next = base + movement
   return next >= 0 ? movement : -Math.sqrt(-next) - base
@@ -939,6 +868,11 @@ const movementY = "--drawer-swipe-movement-y"
 const progressVar = "--drawer-swipe-progress"
 const heightVar = "--drawer-height"
 
+const registerSwipeVars = (view: Window | null): void =>
+  registerProperties(view, [movementX, movementY, progressVar], {
+    inherits: false
+  })
+
 const ProgressArgs = {
   drawerId: Schema.String,
   open: Schema.Boolean,
@@ -968,12 +902,6 @@ const frame = (view: Window | null, f: () => void): void => {
   if (view !== null && typeof view.requestAnimationFrame === "function") {
     view.requestAnimationFrame(f)
   } else setTimeout(f, 0)
-}
-
-const freeze = (element: HTMLElement): () => void => {
-  const thaw = saved(element, ["transition"])
-  element.style.transition = "none"
-  return thaw
 }
 
 const TrackSwipeArgs = {
@@ -1028,6 +956,7 @@ const TrackSwipe = Mount.makeStream(
       Effect.gen(function*() {
         const document = node.ownerDocument
         const view = document.defaultView
+        registerSwipeVars(view)
         let args: TrackSwipeArgs = initial
         let gesture: Gesture | null = null
         let held: Gesture | null = null
@@ -1037,7 +966,7 @@ const TrackSwipe = Mount.makeStream(
         let measured = ""
         const send = (message: DrawerMessage) =>
           Queue.offerUnsafe(queue, message)
-        const portal = () => node.closest("dialog")
+        const portal = () => node.closest(dialogPortal)
         const directions = (): ReadonlyArray<DrawerSwipeDirection> =>
           args.snapping
             ? [args.direction, opposite[args.direction]]
@@ -1046,7 +975,7 @@ const TrackSwipe = Mount.makeStream(
         const inOwn = (target: EventTarget | null): Element | null => {
           const element = elementOf(target)
           return element !== null && node.contains(element) &&
-              element.closest("dialog") === portal()
+              element.closest(dialogPortal) === portal()
             ? element
             : null
         }
@@ -1276,10 +1205,8 @@ const TrackSwipe = Mount.makeStream(
           const target = canStart(event.target)
           if (target === null) return
           if (
-            target.closest(
-                "[" + ignoreAttribute + "],[" + contentAttribute + "]," +
-                  interactive
-              ) !== null ||
+            target.closest(noSwipe + ",[" + contentAttribute + "]") !==
+              null ||
             scrollableAncestor(target, node, isHorizontal(args.direction)) !==
               null
           ) return
@@ -1712,10 +1639,12 @@ const DrawerProviderModel = Schema.Struct({
 const ReportIndent = Mount.makeStream(
   "ReportIndent",
   { args: { id: Schema.String } },
-  (_node: HTMLElement, _args, changes) =>
-    changes.pipe(
+  (node: HTMLElement, _args, changes) => {
+    registerSwipeVars(node.ownerDocument.defaultView)
+    return changes.pipe(
       Stream.map(({ id }) => DrawerProviderMessage.MountedIndent({ id }))
     )
+  }
 )
 
 /**
@@ -1977,8 +1906,6 @@ export const Drawer = Html.component({
     const active = props.snapPoint ?? props.snapPoints?.[0]
     const expanded = active === 1
     const swipeDismiss = model.dismissed && !open
-    let areas = 0
-
     const popup = p.part("div", (b) =>
       b
         .attrs({
@@ -2105,24 +2032,6 @@ export const Drawer = Html.component({
           }))
       }
     )
-    const swipeArea = View.wrapPart(
-      swipeAreaPart,
-      <B extends View.PartTarget<"div">>(options: {
-        /** The area's element. */
-        readonly element: B
-        /** The direction a swipe on the area opens the drawer in. The opposite of the drawer's by default. */
-        readonly swipeDirection?: DrawerSwipeDirection | undefined
-        /** Whether a swipe on the area does nothing. */
-        readonly disabled?: boolean | undefined
-      }): ReturnType<B["attr"]> =>
-        swipeAreaPart(
-          options.element,
-          p.id("swipe-area", areas++),
-          options.swipeDirection ?? opposite[swipeDirection],
-          options.disabled === true
-        )
-    )
-
     return p.child(Dialog, {
       props: dialogPropsOf(props),
       onEmit: {
@@ -2132,26 +2041,45 @@ export const Drawer = Html.component({
           DrawerMessage.RequestedCloseDialog({ reason }),
         Settled: ({ open }) => DrawerMessage.SettledDialog({ open })
       },
-      parts: (dialog) => ({
-        ...dialog,
-        swiping,
-        swipeDirection,
-        expanded,
-        nestedDrawers,
-        nestedDrawerSwiping,
-        popup: <B extends View.PartTarget<"div">>(element: B) =>
-          popup(dialog.popup(element)),
-        backdrop: <B extends View.PartTarget<"div">>(element: B) => {
-          const out = dialog.backdrop(element)
-          return out === undefined ? undefined : backdrop(out)
-        },
-        viewport: <B extends View.PartTarget<"div">>(element: B) =>
-          viewport(dialog.viewport(element)),
-        content,
-        swipeArea,
-        snapTrigger,
-        snapStatus
-      })
+      parts: (dialog) => {
+        let areas = 0
+        return {
+          ...dialog,
+          swiping,
+          swipeDirection,
+          expanded,
+          nestedDrawers,
+          nestedDrawerSwiping,
+          popup: <B extends View.PartTarget<"div">>(element: B) =>
+            popup(dialog.popup(element)),
+          backdrop: <B extends View.PartTarget<"div">>(element: B) => {
+            const out = dialog.backdrop(element)
+            return out === undefined ? undefined : backdrop(out)
+          },
+          viewport: <B extends View.PartTarget<"div">>(element: B) =>
+            viewport(dialog.viewport(element)),
+          content,
+          swipeArea: View.wrapPart(
+            swipeAreaPart,
+            <B extends View.PartTarget<"div">>(options: {
+              /** The area's element. */
+              readonly element: B
+              /** The direction a swipe on the area opens the drawer in. The opposite of the drawer's by default. */
+              readonly swipeDirection?: DrawerSwipeDirection | undefined
+              /** Whether a swipe on the area does nothing. */
+              readonly disabled?: boolean | undefined
+            }): ReturnType<B["attr"]> =>
+              swipeAreaPart(
+                options.element,
+                p.id("swipe-area", areas++),
+                options.swipeDirection ?? opposite[swipeDirection],
+                options.disabled === true
+              )
+          ),
+          snapTrigger,
+          snapStatus
+        }
+      }
     })
   }
 })

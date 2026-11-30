@@ -34,8 +34,10 @@ import * as SchemaTransformation from "effect/SchemaTransformation"
 import type * as Scope from "effect/Scope"
 import type * as Component from "./Component.ts"
 import type * as Kernel from "./internal/kernel.ts"
+import * as owners from "./internal/owners.ts"
 import * as runtime from "./internal/runtime.ts"
 import * as services from "./internal/services.ts"
+import type * as Mount from "./Mount.ts"
 import type * as View from "./View.ts"
 
 /**
@@ -115,6 +117,20 @@ export interface HostEvents<Node> {
 }
 
 /**
+ * A mount a host's `runsMounts` function stands in for: the instance's
+ * path, the element's node, and the mount the view last rendered there.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface HostMount<Node> {
+  readonly path: string
+  readonly node: Node
+  readonly mount: Mount.Any
+}
+
+/**
  * What a target must provide to show views: node operations plus a few
  * capabilities.
  *
@@ -136,14 +152,23 @@ export interface HostEvents<Node> {
  * as given and passes that same value back to `dispatch`, never calling or
  * copying it.
  *
+ * `createElement` gets the element's props, for options fixed at
+ * construction. It must not change or keep the record. `setProp` still sets
+ * each prop after the children are placed, and a changed prop never rebuilds
+ * the node: give the element a new `key` to remount it.
+ *
  * `elements` lists the vocabularies the host shows, by name, or is `"any"`.
  * `controlled` lists the properties re-applied after every patch, since the
  * user may have changed them; the host skips a no-op. A user edit the Model
  * didn't follow isn't patched, so the host puts it back once the event has
- * run. Its members must not
- * change once the host renders. `runsMounts` is `false` on hosts that never
- * run `onMount` work. `commit` is called once at the end of each flush and
- * after mounting, for hosts that apply changes in a batch.
+ * run. Its members must not change once the host renders. `runsMounts: true`
+ * promises each mount the node its vocabulary types, a DOM element for
+ * `Html`. A host that never runs `onMount` work, or shows a vocabulary on
+ * other nodes, sets it to `false`. A function runs in place of each mount's
+ * body, with the mount's lifecycle and log unchanged: `send` delivers a
+ * result as the body would, and the Effect is interrupted when the element
+ * goes. `commit` is called once at the end of each flush and after mounting,
+ * for hosts that apply changes in a batch.
  *
  * `head` receives the head the runtime folded, in the root vocabulary's form
  * (an `HtmlHead` for `Html` when `HtmlHead` is imported, else a title-only
@@ -200,7 +225,7 @@ export interface HostEvents<Node> {
  * @since 0.1.0
  */
 export interface Host<Node> {
-  createElement(tag: string): Node
+  createElement(tag: string, props: Readonly<Record<string, unknown>>): Node
   createText(text: string): Node
   setText(node: Node, text: string): void
   /**
@@ -218,6 +243,7 @@ export interface Host<Node> {
   setProp(node: Node, name: string, value: unknown): void
   insertBefore(parent: Node, node: Node, ref: Node | undefined): void
   remove(node: Node): void
+  /** The node's parent, or `undefined` once it's removed. `instanceAt` relies on this. */
   parentOf(node: Node): Node | undefined
   nextOf(node: Node): Node | undefined
   setEvents(
@@ -228,7 +254,12 @@ export interface Host<Node> {
   ): void
   readonly elements: ReadonlyArray<string> | "any"
   readonly controlled: ReadonlySet<string>
-  readonly runsMounts: boolean
+  readonly runsMounts:
+    | boolean
+    | ((
+      mount: HostMount<Node>,
+      send: (result: unknown) => Effect.Effect<void>
+    ) => Effect.Effect<void>)
   /**
    * Returns `attrs` keyed by the names `setAttr` stores them under on `node`,
    * the later of two aliases winning, so that updating or removing a losing
@@ -707,6 +738,57 @@ export interface Root<out Model, in Msg, in Props = never> {
    * it yet.
    */
   readonly adopted: Effect.Effect<void>
+}
+
+/**
+ * An instance of a mounted root, as its `MessageLog` entries name it.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface Instance {
+  /** The number the instance's `MessageLog` entries carry. */
+  readonly instance: number
+  readonly path: string
+  /** The component's name. */
+  readonly component: string
+}
+
+/**
+ * Returns the instance of `root` that owns a host node, or `undefined`.
+ * With `root.session`, its `instance` finds the instance's `MessageLog`
+ * entries.
+ *
+ * **Details**
+ *
+ * Slot content belongs to the instance that passed it. An element with a
+ * headless component's part belongs to that component, or the outermost owner
+ * when parts are composed. Other rendered nodes belong to the instance whose
+ * view wrote them. A node the renderer didn't create belongs to the owner of
+ * its nearest rendered ancestor, found with `Host.parentOf`.
+ *
+ * Returns `undefined` for the container, nodes outside it, nodes of a nested
+ * root, nodes of parked `keepAlive` children, removed nodes, and every node
+ * once the root has closed. Without a `MessageLog`, instances are
+ * unnumbered, so it always returns `undefined`.
+ *
+ * @stability experimental
+ * @category inspection
+ * @since 0.1.0
+ */
+export const instanceAt = (
+  root: Root<unknown, never, never>,
+  node: unknown
+): Instance | undefined => {
+  const live = root as unknown as runtime.Root
+  const owner = owners.lookup(live)(node)
+  const instance = owner && live.numberOf(owner)
+  return instance === undefined ? undefined : {
+    instance,
+    path: owner!.path,
+    component: owner!.component.definition.name
+  }
 }
 
 /**

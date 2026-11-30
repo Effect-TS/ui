@@ -309,4 +309,101 @@ it.layer(TestHost.layer(), { buildPerTest: true })("Play", (it) => {
       })
       assert.isNull(Case.make(Nullable, { empty: { props: null } }).empty.props)
     }))
+
+  it.effect("custom adds a host's steps under the Play's rules", () =>
+    Effect.gen(function*() {
+      const pad = yield* Play.custom({
+        module: "Pad",
+        caller: Play.custom,
+        start: { component: Page, props: {} },
+        refuse: (element) => element.tag === "p" ? "is a paragraph" : undefined,
+        steps: (driver) => ({
+          tap(target: string): Effect.Effect<void, Play.StepError> {
+            return driver.step("tap", function*(action) {
+              const sent = action.send(
+                action.find(Locator.text(target)),
+                "click",
+                {}
+              )
+              // Settles here, between the press and whatever follows it.
+              if (sent?.handled === true) yield
+            })
+          },
+          hum(): Effect.Effect<void, Play.StepError> {
+            return driver.step("hum", (action) => action.heard(false))
+          },
+          expect(locator: Locator.Locator) {
+            return driver.expect(locator, {
+              toBeTag: (tag: string): Play.Matcher => (nodes) =>
+                nodes.length === 1 && nodes[0]!.tag === tag
+                  ? undefined
+                  : "it is another tag"
+            }) as Play.Expect & {
+              toBeTag(tag: string): Effect.Effect<void, Play.StepError>
+            }
+          }
+        })
+      })
+      yield* pad.tap("Save")
+      yield* TestClock.adjust("1 second")
+      yield* pad.expect(saves).toHaveText("saves: 1")
+      yield* pad.expect(saves).toBeTag("p")
+      yield* pad.hum()
+      assert.match(
+        failureOf(yield* Effect.exit(pad.tap("Save"))),
+        /Pad\.tap: the hum before it produced no message: acknowledge it with expectIgnored\(\)/
+      )
+      yield* pad.expectIgnored()
+      // The Play's own steps look elements up through `refuse` too.
+      assert.match(
+        failureOf(yield* Effect.exit(pad.click("saves: 1"))),
+        /Pad\.click: text "saves: 1" is a paragraph/
+      )
+    }))
+
+  it.effect("custom calls around once per run", () =>
+    Effect.gen(function*() {
+      const State = Context.Service<{}>("State")
+      const make = Play.custom({
+        module: "Pad",
+        caller: Play.custom,
+        start: { component: Page, props: {} },
+        steps: () => Effect.map(Effect.service(State), (state) => ({ state })),
+        around: (run) => Effect.provideService(run, State, {})
+      })
+      const first = yield* Effect.scoped(make)
+      const second = yield* Effect.scoped(make)
+      assert.notStrictEqual(first.state, second.state)
+    }))
+
+  it.effect("custom keeps its own step and end check when a host names a step step or finish", () =>
+    Effect.gen(function*() {
+      const pad = yield* Play.custom({
+        module: "Pad",
+        caller: Play.custom,
+        start: { component: Page, props: {} },
+        steps: (driver) => ({
+          step(target: string): Effect.Effect<void, Play.StepError> {
+            return driver.step("step", (action) => {
+              action.send(action.find(Locator.text(target)), "click", {})
+            })
+          },
+          finish(): Effect.Effect<void, Play.StepError> {
+            return driver.step("finish", (action) => action.heard(false))
+          }
+        })
+      })
+      yield* pad.step("Save")
+      yield* pad.finish()
+      return pad
+    }).pipe(
+      Effect.scoped,
+      Effect.exit,
+      Effect.map((exit) =>
+        assert.match(
+          failureOf(exit),
+          /Pad\.make: the last finish produced no message/
+        )
+      )
+    ))
 })

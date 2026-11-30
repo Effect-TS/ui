@@ -5,7 +5,7 @@ import { Schema } from "effect"
 import { HomePage } from "./pages/HomePage.ts"
 import { LoginPage } from "./pages/login/LoginPage.ts"
 import { NotFound } from "./pages/NotFound.ts"
-import { AppRoute, LoggedOutRoute } from "./routes.ts"
+import { LoggedOutRoute } from "./routes.ts"
 
 export const LoggedOutMessage = UiSchema.TaggedEnum({
   SignedInLogin: { session: Session }
@@ -40,7 +40,7 @@ export const LoggedOut = Html.component({
         NotFound: (route) =>
           NotFound(h, {
             path: route.params["*"],
-            backHref: AppRoute.print(LoggedOutRoute.Home()),
+            backHref: LoggedOutRoute.Home.href(),
             backText: "Go Home"
           })
       })

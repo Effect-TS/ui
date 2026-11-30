@@ -144,12 +144,17 @@ export const Props = Schema.Struct({
   scrollTo: Schema.optional(ScrollTo),
   /**
    * Keeps the end of the list in view as it grows or resizes while the user
-   * is within `threshold` of it, 1 when omitted.
+   * is within `threshold` of it, 1 when omitted. On the web,
+   * `behavior: "smooth"` glides there rather than jumping, and the list
+   * counts as at the end meanwhile. Native lists always jump.
    */
   followEnd: Schema.optional(
     Schema.Union([
       Schema.Boolean,
-      Schema.Struct({ threshold: Schema.optional(Schema.Number) })
+      Schema.Struct({
+        threshold: Schema.optional(Schema.Number),
+        behavior: Schema.optional(Schema.Literals(["instant", "smooth"]))
+      })
     ])
   ),
   /**

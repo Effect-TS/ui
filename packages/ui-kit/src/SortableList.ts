@@ -615,7 +615,7 @@ export const SortableList = Html.component({
         .attrs({
           type: "button",
           "aria-disabled": undefined,
-          "aria-pressed": String(keyboard && move.id === id),
+          "aria-pressed": `${keyboard && move.id === id}`,
           "data-moving": flag(move?.id === id),
           "data-disabled": flag(disabled)
         })

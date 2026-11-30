@@ -5,8 +5,11 @@
  * A node is anything with some of `tag`, `attrs`, `text` and `children`:
  * an element has a `tag`, a text node has `text`. Locators match elements.
  * `text` matches the innermost elements whose text contains the string,
- * `attr` and `testId` match by attribute, and `inside` narrows a locator to
- * the subtree of another.
+ * `attr` and `className` match by attribute, `testId` by a web
+ * `data-testid` or a React Native `testID`, and `inside` narrows a locator
+ * to the subtree of another. `and` and `not` combine locators, so
+ * `li.row:not(.selected) button` is
+ * `inside(and(tag("li"), className("row"), not(className("selected"))), tag("button"))`.
  *
  * **Example** (Finding a row's button)
  *
@@ -27,6 +30,8 @@
  * @stability experimental
  * @since 0.1.0
  */
+
+import { matcher, own } from "../internal/attrs.ts"
 
 /**
  * The structural tree every locator runs over.
@@ -135,6 +140,9 @@ const make = (
   all
 })
 
+const where = (description: string, keep: (node: Node) => boolean): Locator =>
+  make(description, (root) => elements(root).filter(keep))
+
 /**
  * The innermost elements whose text contains `text`, or equals it with
  * `{ exact: true }`.
@@ -151,41 +159,68 @@ export const text = (
     options?.exact === true
       ? textOf(node).trim() === text
       : textOf(node).includes(text)
-  return make(
+  return where(
     `text ${JSON.stringify(text)}`,
-    (root) =>
-      elements(root).filter((node) =>
-        matches(node) && !childElements(node).some(matches)
-      )
+    (node) => matches(node) && !childElements(node).some(matches)
   )
 }
 
 /**
- * Elements with the attribute `name`, equal to `value` when one is given.
+ * Elements with the attribute `name`, equal to or matching `value` when one
+ * is given.
+ *
+ * **Details**
+ *
+ * A string matches the whole value, so `attr("class", "row")` skips
+ * `class="row selected"`; use `className` for that. A prefix is `/^prefix/`.
  *
  * @stability experimental
  * @category locators
  * @since 0.1.0
  */
-export const attr = (name: string, value?: string): Locator =>
-  make(
-    value === undefined ? `[${name}]` : `[${name}=${JSON.stringify(value)}]`,
-    (root) =>
-      elements(root).filter((node) =>
-        value === undefined
-          ? node.attrs?.[name] !== undefined
-          : node.attrs?.[name] === value
-      )
+export const attr = (name: string, value?: string | RegExp): Locator => {
+  if (value === undefined) {
+    return where(`[${name}]`, (node) => own(node.attrs, name) !== undefined)
+  }
+  const test = matcher(value)
+  return where(
+    `[${name}=${typeof value === "string" ? JSON.stringify(value) : value}]`,
+    (node) => {
+      const actual = own(node.attrs, name)
+      return actual !== undefined && test(actual)
+    }
+  )
+}
+
+/**
+ * Elements whose `class` has the token `name`, split on ASCII whitespace as
+ * in CSS.
+ *
+ * @stability experimental
+ * @category locators
+ * @since 0.1.0
+ */
+export const className = (name: string): Locator =>
+  where(
+    `.${name}`,
+    (node) =>
+      name !== "" &&
+      own(node.attrs, "class")?.split(/[\t\n\f\r ]/).includes(name) === true
   )
 
 /**
- * Elements with `data-testid` equal to `id`.
+ * Elements whose `data-testid` attribute, or React Native `testID` prop,
+ * equals `id`.
  *
  * @stability experimental
  * @category locators
  * @since 0.1.0
  */
-export const testId = (id: string): Locator => attr("data-testid", id)
+export const testId = (id: string): Locator =>
+  where(
+    `testId ${JSON.stringify(id)}`,
+    (node) => own(node.attrs, "data-testid") === id || node.props?.testID === id
+  )
 
 /**
  * Elements with the tag `tag`.
@@ -195,7 +230,7 @@ export const testId = (id: string): Locator => attr("data-testid", id)
  * @since 0.1.0
  */
 export const tag = (tag: string): Locator =>
-  make(`<${tag}>`, (root) => elements(root).filter((node) => node.tag === tag))
+  where(`<${tag}>`, (node) => node.tag === tag)
 
 /**
  * Matches of `locator` that are descendants of elements matched by `container`.
@@ -221,6 +256,45 @@ export const inside: {
       }
       return elements(root).filter((node) => found.has(node))
     })
+
+/**
+ * Elements every locator finds.
+ *
+ * @stability experimental
+ * @category combinators
+ * @since 0.1.0
+ */
+export const and = (
+  first: Locator,
+  ...rest: ReadonlyArray<Locator>
+): Locator =>
+  make(
+    [first, ...rest].map((locator) => locator.description).join(" and "),
+    (root) => {
+      const found = rest.map((locator) => new Set<Node>(locator.all(root)))
+      return first.all(root).filter((node) =>
+        found.every((set) => set.has(node))
+      )
+    }
+  )
+
+/**
+ * Elements under the root, the root included, that `locator` doesn't find.
+ *
+ * **Details**
+ *
+ * `not(text("Save"))` also finds the ancestors of the innermost match, since
+ * `text` finds only that one.
+ *
+ * @stability experimental
+ * @category combinators
+ * @since 0.1.0
+ */
+export const not = (locator: Locator): Locator =>
+  make(`not ${locator.description}`, (root) => {
+    const found = new Set<Node>(locator.all(root))
+    return elements(root).filter((node) => !found.has(node))
+  })
 
 /**
  * Every match, in document order.

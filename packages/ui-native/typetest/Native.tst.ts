@@ -1,5 +1,6 @@
 import type { Native } from "@effect/ui-native"
 import { Animation, Css } from "@effect/ui-native/kit"
+import type * as Option from "effect/Option"
 import { describe, expect, it } from "tstyche"
 
 declare const h: Native.H<never>
@@ -22,17 +23,25 @@ describe("Native.Element", () => {
       "keyboardShouldPersistTaps",
       "handled"
     )
+    expect(h.view.props).type.toBeCallableWith({ role: "button", custom: 1 })
+    expect(h.view.props).type.toBeCallableWith({} as Native.ViewProps)
+    expect(h.view.props).type.not.toBeCallableWith({ role: "pushbutton" })
   })
 
   it("takes only processed colours inside style values", () => {
     expect(h.view.style).type.not.toBeCallableWith({
       boxShadow: [{ offsetX: 0, offsetY: 2, color: "red" }]
     })
+    expect(Css.color("red")).type.toBe<Option.Option<Native.ProcessedColor>>()
     expect(h.view.style).type.toBeCallableWith({
-      boxShadow: [{ offsetX: 0, offsetY: 2, color: Css.color("red") }]
+      boxShadow: [{
+        offsetX: 0,
+        offsetY: 2,
+        color: Css.color("red").valueOrUndefined
+      }]
     })
     expect(h.view.style).type.not.toBeCallableWith({
-      backgroundColor: Css.color("red")
+      backgroundColor: Css.color("red").valueOrUndefined
     })
     expect(h.view.style).type.not.toBeCallableWith({
       transform: "rotate(45deg)"

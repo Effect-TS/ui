@@ -1,13 +1,14 @@
 import * as Animation from "@effect/ui-native/kit/Animation"
 import { Pressable } from "@effect/ui-native/kit/Pressable"
 import { Stack } from "@effect/ui-native/kit/Stack"
-import * as StackSlide from "@effect/ui-native/kit/StackSlide"
 import * as StackSwipe from "@effect/ui-native/kit/StackSwipe"
+import * as StackTransition from "@effect/ui-native/kit/StackTransition"
 import * as Native from "@effect/ui-native/Native"
 import * as NativeRouter from "@effect/ui-native/NativeRouter"
 import * as Renderer from "@effect/ui/Renderer"
 import * as Route from "@effect/ui/Route"
 import * as Router from "@effect/ui/Router"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -52,25 +53,25 @@ const Person = Native.component({
 })
 
 const AppMessage = UiSchema.TaggedEnum({
-  Navigated: { navigation: NativeRouter.Navigation(AppRoute) }
+  Navigated: { navigation: RouterStack.Navigation(AppRoute) }
 })
 
 const makeApp = (
-  transition: ReturnType<typeof StackSlide.slide<Router.Router>>
+  transition: StackTransition.StackTransition<Router.Router>
 ) =>
   Native.component({
     name: "App",
-    props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
-    model: NativeRouter.Stack(AppRoute),
+    props: Schema.Struct({ stack: RouterStack.Stack(AppRoute) }),
+    model: RouterStack.Stack(AppRoute),
     message: AppMessage
   }).make({
     init: ($) => $.props.stack,
     update: {
       Navigated: ($, { navigation }) =>
-        $.set(NativeRouter.follow(AppRoute, $.model, navigation))
+        $.set(RouterStack.follow(AppRoute, $.model, navigation))
     },
     subscriptions: ({ model }) => [
-      NativeRouter.subscription(
+      RouterStack.subscription(
         AppRoute,
         model,
         (navigation) => AppMessage.Navigated({ navigation })
@@ -89,7 +90,9 @@ const makeApp = (
       })
   })
 
-const App = makeApp(StackSlide.slide({ swipeBack: StackSwipe.swipeBack() }))
+const App = makeApp(
+  StackTransition.slide({ swipeBack: StackSwipe.swipeBack() })
+)
 
 const idle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0))
@@ -109,7 +112,7 @@ const start = async (
         )
         router = Context.get(context, Router.Router)
         return yield* Effect.flatMap(
-          NativeRouter.props(AppRoute),
+          RouterStack.props(AppRoute),
           (props) => Renderer.mount(options?.app ?? App, props, container)
         ).pipe(Effect.provide(context))
       }).pipe(Effect.provideService(Native.Device, fake.device)),
@@ -173,7 +176,7 @@ const start = async (
 }
 
 // A runtime recognizes one touch at a time, so the tests take turns.
-describe("StackSlide", { concurrent: false }, () => {
+describe("StackTransition.slide", { concurrent: false }, () => {
   it("slides a pushed screen in and a popped one out, keeping it until it is off", async () => {
     const app = await start()
     assert.deepStrictEqual(app.screens(), [[0, 1]])
@@ -247,7 +250,7 @@ describe("StackSlide", { concurrent: false }, () => {
 
   it("takes a second swipe after an immediate spring back", async () => {
     const app = await start("ios", {
-      app: makeApp(StackSlide.slide({
+      app: makeApp(StackTransition.slide({
         transition: Animation.immediate,
         swipeBack: StackSwipe.swipeBack()
       }))

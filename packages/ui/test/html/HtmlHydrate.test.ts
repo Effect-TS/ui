@@ -139,6 +139,71 @@ const renderLate = Effect.fnUntraced(function*<A, E>(
   return [rendered, Deferred.succeed(latch, undefined)] as const
 })
 
+// Like `@ui-sdk/web`'s parts, once on connect: it marks itself, wraps its
+// children in a button when it has no element child, binds its buttons and
+// adds an element of its own.
+class XTab extends HTMLElement {
+  connectedCallback() {
+    this.setAttribute("data-bound", "")
+    if (this.firstElementChild === null) {
+      const button = document.createElement("button")
+      button.append(...this.childNodes)
+      this.append(button)
+    }
+    for (const button of this.querySelectorAll(":scope > button")) {
+      button.setAttribute("role", "tab")
+      button.setAttribute("tabindex", "-1")
+      button.addEventListener(
+        "click",
+        () => button.setAttribute("aria-selected", "true")
+      )
+    }
+    this.append(document.createElement("i"))
+  }
+}
+const Tab = Html.customElement({ tag: "x-tab" })
+
+const Word = Html.component({
+  name: "Word",
+  props: Schema.Struct({ word: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => h.text(h.props.word)
+})
+
+const LateWord = Html.component({
+  name: "LateWord",
+  model: LateLabel,
+  message: Schema.Never
+}).make({
+  init: () => "late",
+  update: ($) => $.model,
+  view: (h) => h.text("late word")
+})
+
+const Tabs = Html.component({
+  name: "Tabs",
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    h.div(
+      Tab(h).children(
+        h.button.attr("tabindex", "0").children("now"),
+        Word(h, { key: "a", props: { word: "after" } })
+      ),
+      Tab(h).children("wrapped"),
+      Tab(h).children(Word(h, { key: "b", props: { word: "word" } })),
+      Tab(h).children(LateWord(h, { key: "c" })),
+      h.p("outside")
+    )
+})
+
 const submitted = (form: Element): boolean =>
   form.dispatchEvent(
     new Event("submit", { bubbles: true, cancelable: true })
@@ -372,6 +437,111 @@ describe("HtmlHydrate", () => {
       assert.strictEqual(app.textContent, "1000")
     }).pipe(Effect.scoped))
 
+  describe("a served lazy child", () => {
+    let decodeGate: Effect.Effect<void> = Effect.void
+    // The client's init differs, so only the restored Model renders the server's text.
+    let initial = 0
+    const Page = Html.component({
+      name: "Page",
+      model: Schema.Date.pipe(Schema.decode({
+        decode: SchemaGetter.transformEffect((at: Date) =>
+          Effect.andThen(Effect.suspend(() => decodeGate), Effect.succeed(at))
+        ),
+        encode: SchemaGetter.passthrough()
+      })),
+      message: Schema.Never
+    }).make({
+      init: () => new Date(initial),
+      update: ($) => $.model,
+      view: (h, at) => h.text("Settings" + at.getTime())
+    })
+    const app = (load: () => Promise<typeof Page>) => {
+      const LazyPage = Component.lazy("LazyPage", load)
+      return Html.component({
+        name: "App",
+        model: Schema.Number,
+        message: Bumped
+      }).make({
+        init: () => 0,
+        update: ($) => $.model + 1,
+        view: (h, count) =>
+          h.div(
+            h.button.on("click", Bumped.Bumped()).children(String(count)),
+            LazyPage(h, {
+              key: "p",
+              fallback: (result) =>
+                h.p(result._tag === "Failure" ? "Failed" : "Loading…")
+            })
+          )
+      })
+    }
+    const served = HtmlServer.renderToHtml(
+      app(() => Promise.resolve(Page)),
+      {}
+    )
+
+    it.effect("keeps its nodes while its module loads and its state decodes, then adopts them", () =>
+      Effect.gen(function*() {
+        const rendered = yield* served
+        let release!: () => void
+        const loaded = new Promise<void>((resolve) => release = resolve)
+        const decoding = yield* Deferred.make<void>()
+        decodeGate = Deferred.await(decoding)
+        initial = 1
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            decodeGate = Effect.void
+            initial = 0
+          })
+        )
+        const App = app(() => loaded.then(() => Page))
+        const root = yield* container(rendered.html)
+        const server = [...root.querySelectorAll("*")]
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()!.textContent !== "Settings0");
+        const text = walker.currentNode
+        const hydrated = yield* HtmlHydrate.hydrateEffect(
+          App,
+          {},
+          root,
+          rendered.state
+        )
+        let adopted = false
+        yield* hydrated.adopted.pipe(
+          Effect.tap(() => Effect.sync(() => adopted = true)),
+          Effect.forkScoped
+        )
+        yield* tick
+        root.querySelector("button")!.click()
+        yield* tick
+        assert.strictEqual(root.textContent, "1Settings0")
+        release()
+        yield* tick
+        assert.strictEqual(root.textContent, "1Settings0")
+        assert.isFalse(adopted)
+        yield* Deferred.succeed(decoding, undefined)
+        yield* hydrated.adopted
+        sameElements(root, server)
+        assert.strictEqual(root.textContent, "1Settings0")
+        assert.isTrue(text.isConnected)
+      }).pipe(Effect.scoped))
+
+    it.effect("shows the Failure fallback without loading again when its module fails", () =>
+      Effect.gen(function*() {
+        const rendered = yield* served
+        let loads = 0
+        const App = app(() => {
+          loads++
+          return Promise.reject(new Error("offline"))
+        })
+        const root = yield* container(rendered.html)
+        yield* HtmlHydrate.hydrateEffect(App, {}, root, rendered.state)
+        yield* tick
+        assert.strictEqual(root.textContent, "0Failed")
+        assert.strictEqual(loads, 1)
+      }).pipe(Effect.scoped))
+  })
+
   it.effect("hydrates two keyed roots in reverse order and preserves their server ids", () =>
     Effect.gen(function*() {
       const Slot = Html.component({
@@ -486,6 +656,42 @@ describe("HtmlHydrate", () => {
       assert.isFalse(stale.isConnected)
     }).pipe(Effect.scoped))
 
+  it.effect("adopts an element as a mount builds it: stale attributes go, then properties are set, then handlers", () =>
+    Effect.gen(function*() {
+      customElements.define(
+        "x-clicks-when-set",
+        class extends HTMLElement {
+          set foo(_: number) {
+            this.dispatchEvent(new Event("click", { bubbles: true }))
+          }
+        }
+      )
+      const Page = Html.component({
+        name: "Page",
+        model: Schema.Number,
+        message: Bumped
+      }).make({
+        init: () => 0,
+        update: ($) => $.model + 1,
+        view: (h, clicks) =>
+          h.div.prop("className", "note").prop("tabIndex", -1).children(
+            h.input.attr("type", "checkbox").prop("checked", false),
+            h.el("x-clicks-when-set").prop("foo", 1)
+              .on("click", Bumped.Bumped()).children(String(clicks))
+          )
+      })
+      const { html, state } = yield* HtmlServer.renderToHtml(Page, {})
+      const app = yield* container(
+        html.replace("type=\"checkbox\"", "type=\"checkbox\" hidden")
+      )
+      yield* HtmlHydrate.hydrateEffect(Page, {}, app, state)
+      yield* tick
+      assert.strictEqual(
+        app.firstElementChild!.outerHTML,
+        "<div class=\"note\" tabindex=\"-1\"><input type=\"checkbox\"><x-clicks-when-set>0</x-clicks-when-set></div>"
+      )
+    }).pipe(Effect.scoped))
+
   describe("children whose state decodes asynchronously", () => {
     it.effect("drop the server's attributes and children the view doesn't render once they adopt", () =>
       Effect.gen(function*() {
@@ -535,6 +741,56 @@ describe("HtmlHydrate", () => {
         yield* root.adopted
       }).pipe(Effect.scoped))
   })
+
+  it.effect("keeps what a defined custom element added to itself and its children", () =>
+    Effect.gen(function*() {
+      const [rendered, open] = yield* renderLate(
+        HtmlServer.renderToHtml(Tabs, {})
+      )
+      if (customElements.get("x-tab") === undefined) {
+        customElements.define("x-tab", XTab)
+      }
+      const app = yield* container(rendered.html)
+      app.querySelector("p")!.setAttribute("data-drift", "")
+      const served = [...app.querySelectorAll("button")]
+      yield* HtmlHydrate.hydrateEffect(Tabs, {}, app, rendered.state)
+      yield* open
+      yield* tick
+      const tab = (label: string) =>
+        `<button role="tab" tabindex="-1">${label}</button>`
+      assert.strictEqual(
+        app.innerHTML,
+        `<div><x-tab data-bound=""><button tabindex="0" role="tab">now</button>after<i></i></x-tab><x-tab data-bound="">${
+          tab("wrapped")
+        }<i></i></x-tab><x-tab data-bound="">${
+          tab("word")
+        }<i></i></x-tab><x-tab data-bound="">${
+          tab("late word")
+        }<i></i></x-tab><p>outside</p></div>`
+      )
+      assert.deepStrictEqual([...app.querySelectorAll("button")], served)
+      for (const wrapper of served.slice(1)) {
+        wrapper.click()
+        assert.strictEqual(wrapper.getAttribute("aria-selected"), "true")
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("drops drift in a parsed document, which has no custom elements", () =>
+    Effect.gen(function*() {
+      const rendered = yield* HtmlServer.renderToHtml(Search, {})
+      const parsed = new DOMParser().parseFromString(
+        `<div>${rendered.html}</div>`,
+        "text/html"
+      )
+      Object.defineProperty(parsed, "defaultView", { value: null })
+      const app = parsed.body.firstElementChild!
+      app.querySelector("input")!.setAttribute("data-stale", "")
+      yield* HtmlHydrate.hydrateEffect(Search, {}, app, rendered.state)
+      assert.strictEqual(
+        app.innerHTML,
+        "<form method=\"dialog\"><input name=\"q\"></form>"
+      )
+    }).pipe(Effect.scoped))
 
   describe("forms", () => {
     it.effect("own an adopted form's submissions, as a built one's", () =>

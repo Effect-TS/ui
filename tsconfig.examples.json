@@ -13,6 +13,7 @@
     { "path": "examples/launch" },
     { "path": "examples/native" },
     { "path": "examples/routing" },
+    { "path": "examples/routing-tui" },
     { "path": "examples/snake" },
     { "path": "examples/snake-tui" },
     { "path": "examples/virtual-list" },

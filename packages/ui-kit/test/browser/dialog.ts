@@ -3,6 +3,7 @@ import { Dialog } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
 import { Effect, Layer, Schema } from "effect"
 
+const search = new URLSearchParams(location.search)
 const Message = UiSchema.TaggedEnum({ RequestedClose: {} })
 
 const Page = Html.component({
@@ -15,7 +16,11 @@ const Page = Html.component({
   update: { RequestedClose: () => ({ open: false }) },
   view: (h, model) =>
     Dialog(h, {
-      props: { open: model.open },
+      props: {
+        open: model.open,
+        holdExit: search.has("holdExit"),
+        modal: search.has("trapFocus") ? "trap-focus" : true
+      },
       onEmit: {
         RequestedOpen: () => undefined,
         RequestedClose: () => Message.RequestedClose(),
@@ -23,7 +28,7 @@ const Page = Html.component({
       },
       view: (dialog) =>
         h.div(
-          dialog.portal(h.dialog)?.children(
+          dialog.portal(h.div)?.children(
             dialog.popup(h.div).children(h.input)
           )
         )
@@ -31,7 +36,7 @@ const Page = Html.component({
 })
 
 const root = document.getElementById("root")!
-const mode = new URLSearchParams(location.search).get("shadow")
+const mode = search.get("shadow")
 // The check reaches a closed root through this global.
 const shadow = mode === null ? undefined : root.attachShadow({
   mode: mode === "closed" ? "closed" : "open"

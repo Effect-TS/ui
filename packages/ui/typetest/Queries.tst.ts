@@ -269,6 +269,30 @@ describe("Component queries", () => {
       view: () => null as never
     })
   })
+
+  it("take undefined from onChange as no message", () => {
+    Component.define({
+      name: "OnFailure",
+      model: Schema.Struct({}),
+      message: Message,
+      queries: {
+        user: {
+          query: GetUser,
+          args: () => ({ id: "1" }),
+          onChange: (result) =>
+            AsyncResult.isFailure(result)
+              ? Message.UserChanged({ state: result._tag, failed: true })
+              : undefined
+        },
+        users: {
+          queryMany: GetUser,
+          args: () => [{ id: "1" }],
+          onChange: (_results, changes) =>
+            changes.length > 0 ? Message.Bump() : undefined
+        }
+      }
+    })
+  })
 })
 
 describe("debounce", () => {

@@ -50,10 +50,11 @@
  *   About: Route.make("/about"),
  *   NotFound: Route.make("/*")
  * })
+ * const AppNavigation = Router.navigable(AppRoute)
  *
  * const Message = UiSchema.TaggedEnum({
  *   ChangedRoute: { route: AppRoute },
- *   ClickedLink: { route: AppRoute }
+ *   ClickedHome: {}
  * })
  *
  * const App = Component.define({
@@ -67,15 +68,15 @@
  *     Message.match(message, {
  *       ChangedRoute: ({ route }) => ({ route }),
  *       // The new route comes back through the subscription: the push itself sends nothing.
- *       ClickedLink: ({ route }) => $.run(Router.push(AppRoute, route).pipe(Command.asNoop))
+ *       ClickedHome: () => $.run(AppNavigation.Home.push().pipe(Command.asNoop))
  *     }),
  *   subscriptions: ({ model }) => [Router.subscription(AppRoute, model.route, (route) => Message.ChangedRoute({ route }))],
  *   view: (h, model) => h.el("p", model.route._tag)
  * })
  *
- * // The initial route comes from the Router, here at "/about".
+ * // The initial route comes from the Router.
  * const mount = TestHost.mount(App, Router.props(AppRoute)).pipe(
- *   Effect.provide(Router.memory({ routes: AppRoute, url: "/about" }))
+ *   Effect.provide(Router.memory({ routes: AppRoute, url: AppRoute.About.href() }))
  * )
  * ```
  *
@@ -337,7 +338,8 @@ export class Replace extends Command.Service<Replace>()(
  * it, it sends no message. It returns `"blocked"` without navigating while a
  * `Router.blocked` Subscription holds a block. Map the outcome to a message
  * with `Command.map`, or end it with no message with `Command.asNoop`, which
- * also hides a `"blocked"` outcome. The component requires `Push`.
+ * also hides a `"blocked"` outcome. The component requires `Push`. For a
+ * route whose tag is known, `navigable` is shorter.
  *
  * @stability experimental
  * @category commands
@@ -357,7 +359,8 @@ export const push = <U extends Routes>(
  * replace that stays on the page, with the same tag and pathname, settles
  * quietly: it isn't announced and leaves focus and scroll alone. A search
  * that a page writes as the user types is better written with `patchSearch`.
- * The component requires `Replace`.
+ * The component requires `Replace`. For a route whose tag is known,
+ * `navigable` is shorter.
  *
  * @stability experimental
  * @category commands
@@ -368,6 +371,97 @@ export const replace = <U extends Routes>(
   route: U["Type"]
 ): Command.Issued<Outcome, Replace, Outcome, "Effect"> =>
   Replace.make({ route })
+
+/**
+ * A route union whose constructors, and those of its subsets, also have
+ * `push` and `replace`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type Navigable<Routes extends Record<string, Route.Any>> =
+  & {
+    readonly [K in keyof Routes & string]: NavigableConstructor<
+      Route.Union.Constructors<Routes>[K]
+    >
+  }
+  & {
+    readonly subset: <const Tags extends keyof Routes & string>(
+      tags: ReadonlyArray<Tags>
+    ) => Navigable<{ readonly [K in Tags]: Routes[K] }>
+  }
+  & Route.Union.Base<Routes>
+
+type NavigableConstructor<C extends (...args: any) => any> = C & {
+  /** Pushes a history entry for the route, as `push` does. */
+  readonly push: (
+    ...args: Parameters<C>
+  ) => Command.Issued<Outcome, Push, Outcome, "Effect">
+  /** Replaces the current history entry with the route, as `replace` does. */
+  readonly replace: (
+    ...args: Parameters<C>
+  ) => Command.Issued<Outcome, Replace, Outcome, "Effect">
+}
+
+/**
+ * Wraps a route union so each constructor also has `push` and `replace`,
+ * which take the constructor's argument.
+ *
+ * **When to use**
+ *
+ * Use when code navigates to a route whose tag is known. Export the bare
+ * union from a routes module and wrap it in a navigation module, so code that
+ * only prints links doesn't bundle the Command runner.
+ *
+ * **Details**
+ *
+ * The wrapper otherwise behaves as `routes`, shares its base path, and wraps
+ * its subsets. `routes` is left unchanged.
+ *
+ * **Example** (A routes module and a navigation module)
+ *
+ * ```ts import.meta.vitest
+ * import { Command, Route, Router } from "@effect/ui"
+ * import { Schema } from "effect"
+ *
+ * // routes.ts
+ * const AppRoute = Route.union({
+ *   Home: Route.make("/"),
+ *   Person: Route.make("/people/:id", { params: { id: Schema.Number } })
+ * })
+ *
+ * // navigation.ts
+ * const AppNavigation = Router.navigable(AppRoute)
+ *
+ * AppRoute.Person.href({ params: { id: 1 } }) // => "/people/1"
+ * AppNavigation.Person.push({ params: { id: 1 } }).pipe(Command.asNoop)
+ * ```
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const navigable = <Routes extends Record<string, Route.Any>>(
+  routes: Route.Union<Routes>
+): Navigable<Routes> => {
+  // Own properties, so a frozen union can be wrapped too.
+  const members: PropertyDescriptorMap = {
+    subset: {
+      value: (tags: ReadonlyArray<any>) => navigable(routes.subset(tags))
+    }
+  }
+  for (const tag of Object.keys(routes.routes)) {
+    const make = (routes as any)[tag]
+    members[tag] = {
+      value: Object.assign((args?: object) => make(args), make, {
+        push: (args?: object) => Push.make({ route: make(args) }),
+        replace: (args?: object) => Replace.make({ route: make(args) })
+      })
+    }
+  }
+  return Object.create(routes, members)
+}
 
 /** A search patch: the args Schema of `PatchSearch`. The log encodes it structurally. */
 const SearchPatchValue = Schema.declare(
@@ -689,7 +783,7 @@ export const currentRoute = <U extends Routes>(
  *
  * // Requires the Router: the initial route comes from its URL.
  * const mount = TestHost.mount(App, Router.props(AppRoute)).pipe(
- *   Effect.provide(Router.memory({ routes: AppRoute, url: "/" }))
+ *   Effect.provide(Router.memory({ routes: AppRoute, url: AppRoute.Home.href() }))
  * )
  * ```
  *
@@ -1868,6 +1962,14 @@ const build = (
       )
     }
 
+    // A `replaceState` outside the Router fires no event, so adopt the entry's hash. Not while a
+    // queued replace is newer than the entry, or while a reverted pop is still on another one.
+    const syncHash = () => {
+      if (queued !== undefined || reverting > 0) return
+      const hash = split(history.current().url)[1]
+      if (hash !== current.hash) current = { ...current, hash }
+    }
+
     const navigate = (
       href: string,
       replace: boolean,
@@ -1881,6 +1983,7 @@ const build = (
         history.load(href)
         return "navigated"
       }
+      syncHash()
       const route = found.value.route
       const printed = canonical(routes, found.value, url)
       // A route equal to the current one, by tag and printed route, keeps the URL with its undeclared
@@ -1931,6 +2034,7 @@ const build = (
       if (
         at._tag !== held._tag || routes.printPath(at) !== routes.printPath(held)
       ) return "stale"
+      syncHash()
       const union = routes as Route.AnyUnion & UnionInternals
       const declared = new Set(Object.keys(union.routes[at._tag]?.search ?? {}))
       const search: Record<string, unknown> = {

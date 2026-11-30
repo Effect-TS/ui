@@ -46,7 +46,7 @@ Test wrapper event mappings and the props they feed back with `HtmlPlay` on `Tes
 - [DrawerProvider](src/Drawer.ts): scales the page behind the drawers inside it while one is open, as a native sheet does.
 - [Field](src/Field.ts): a label, a description and an error for a form control or a group of them, such as a range slider, with its validity, touched and focused state.
 - [Fieldset](src/Fieldset.ts): a native fieldset named by a legend, around several fields, which disables every control and every `Field` inside it at once.
-- [FileDrop](src/FileDrop.ts): a file drop zone and picker trigger with shared `accept` and `multiple` filtering, drag-over state, and `Picked` / `Rejected` events.
+- [FileDrop](src/FileDrop.ts): a file drop zone and picker trigger with shared `accept`, `multiple` and `maxSize` filtering, drag-over state, and `Picked` / `Rejected` events.
 - [Form](src/Form.ts): a native form that focuses its first invalid control after a submit.
 - [Input](src/Input.ts): a native text input whose value lives in your Model.
 - [Menu](src/Menu.ts): a button that opens a list of actions, checkbox and radio items and submenus, whose open state lives in your Model, with typeahead, a filter input, several triggers and a viewport that resizes the popup as it moves between them.
@@ -81,5 +81,6 @@ Test wrapper event mappings and the props they feed back with `HtmlPlay` on `Tes
 - [Dismissal](src/Dismissal.ts): puts a widget of your own, such as an inline editor, in the stack of layers the kit's dialogs keep, so Escape, a press outside, focus leaving it and Android's back gesture reach only the topmost layer. The `Dismissal.TrackDismissal` mount reports each request with its reason, and your Model decides whether to close.
 - [ListNavigation](src/ListNavigation.ts): resolves arrow keys, `Home` and `End` to list indexes, respecting orientation, text direction and looping. The caller moves focus or updates a highlight.
 - [Positioning](src/Positioning.ts): places a popup of your own against an anchor, as `Tooltip` places its popup. `Positioning.place` computes a position from rectangles, and the `Positioning.TrackPosition` mount keeps a positioner next to its anchor.
+- [Swipe](src/Swipe.ts): adds swipe-to-dismiss behavior to banners and list rows. `Swipe.TrackSwipe` writes movement to CSS variables and reports swipe events; your styles animate the exit and your component removes the element.
 - [Typeahead](src/Typeahead.ts): matches typed prefixes against enabled items and cycles on repeated letters. Store `Typeahead.State` in your Model, advance it with `Typeahead.step`, and use `Typeahead.waitReset` to schedule a reset message.
 - [VirtualKeyboard](src/VirtualKeyboard.ts): tells which band of the screen the software keyboard leaves visible, read from `visualViewport`, so content fixed to the bottom can sit above it. `VirtualKeyboard.step` works out the band from the viewport's sizes, without reading the DOM. `VirtualKeyboard.watch` is a Stream of the band, and the `VirtualKeyboard.TrackKeyboard` mount writes the covered height on its node as `--keyboard-inset`.

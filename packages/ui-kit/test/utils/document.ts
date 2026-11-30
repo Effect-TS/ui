@@ -64,6 +64,33 @@ export const holdExits = Effect.acquireRelease(
     Effect.sync(() => (Element.prototype.getAnimations = original))
 )
 
+/** Replaces `ResizeObserver`. `resize` calls every observer with an entry of `width`. */
+export const resizeObservers = Effect.acquireRelease(
+  Effect.sync(() => {
+    const original = Object.getOwnPropertyDescriptor(window, "ResizeObserver")
+    const callbacks: Array<(entries: ReadonlyArray<unknown>) => void> = []
+    Object.defineProperty(window, "ResizeObserver", {
+      configurable: true,
+      value: class {
+        constructor(callback: (entries: ReadonlyArray<unknown>) => void) {
+          callbacks.push(callback)
+        }
+        observe() {}
+        disconnect() {}
+      }
+    })
+    const resize = (width = 0) =>
+      callbacks.forEach((callback) => callback([{ contentRect: { width } }]))
+    return { original, resize }
+  }),
+  ({ original }) =>
+    Effect.sync(() => {
+      if (original === undefined) {
+        delete (window as { ResizeObserver?: unknown }).ResizeObserver
+      } else Object.defineProperty(window, "ResizeObserver", original)
+    })
+)
+
 export const focusVisibility = Effect.acquireRelease(
   Effect.sync(() => {
     const proto = window.HTMLElement.prototype
@@ -93,6 +120,23 @@ export const press = (target: Element, pointerType = "mouse") =>
       button: 0
     })
   )
+
+/** Moves the mouse as a browser does: the pointer event, then the mouse event. */
+export const mouse = (
+  target: Element,
+  type: "mouseenter" | "mouseleave" | "mousemove",
+  clientX = 0,
+  clientY = 0
+) => {
+  const init = { clientX, clientY, bubbles: type === "mousemove" }
+  target.dispatchEvent(
+    new PointerEvent(type.replace("mouse", "pointer"), {
+      ...init,
+      pointerType: "mouse"
+    })
+  )
+  target.dispatchEvent(new MouseEvent(type, init))
+}
 
 export const click = (target: Element, pointerType = "mouse") => {
   press(target, pointerType)

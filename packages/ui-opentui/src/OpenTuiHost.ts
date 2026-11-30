@@ -25,6 +25,13 @@ import * as OpenTuiSubscription from "./OpenTuiSubscription.ts"
  * Constructor type for custom OpenTUI renderables registered through
  * `renderables` on {@link makeHost} or {@link layer}.
  *
+ * **Details**
+ *
+ * The constructor gets the element's props and `id`, for options it only
+ * takes at construction. Each prop is then set as usual, except read-only
+ * ones. Props OpenTUI resets on removal, such as `border`, are left out of
+ * the constructor options, so removing one restores the renderable's default.
+ *
  * @stability experimental
  * @category models
  * @since 0.1.0
@@ -46,6 +53,14 @@ export interface MakeHostOptions {
     | Readonly<Record<string, RenderableConstructor>>
     | undefined
   readonly onTitle?: ((title: string) => void) | undefined
+  /**
+   * Creates the clipboard service on the first clipboard Command. It is
+   * disposed when `renderer` is destroyed. Defaults to OpenTUI's
+   * `createClipboard` over the host clipboard and OSC 52.
+   */
+  readonly clipboard?:
+    | ((renderer: OT.CliRenderer) => OT.ClipboardService)
+    | undefined
 }
 
 /**
@@ -57,7 +72,9 @@ export interface MakeHostOptions {
  * @since 0.1.0
  */
 export interface LayerConfig
-  extends OT.CliRendererConfig, Pick<MakeHostOptions, "renderables">
+  extends
+    OT.CliRendererConfig,
+    Pick<MakeHostOptions, "renderables" | "clipboard">
 {}
 
 /**
@@ -129,6 +146,20 @@ const controlledProps: ReadonlySet<string> = new Set([
   "selectedIndex",
   "focused"
 ])
+
+const readOnly = (target: object, name: string): boolean => {
+  for (
+    let at: object | null = target;
+    at !== null;
+    at = Object.getPrototypeOf(at)
+  ) {
+    const descriptor = Object.getOwnPropertyDescriptor(at, name)
+    if (descriptor !== undefined) {
+      return descriptor.set === undefined && descriptor.writable !== true
+    }
+  }
+  return false
+}
 
 const resettableProps: ReadonlySet<string> = new Set([
   "border",
@@ -244,6 +275,20 @@ const detach = (child: OT.BaseRenderable): void => {
   else parent?.remove(child)
 }
 
+const isWithin = (
+  node: OT.BaseRenderable,
+  ancestor: OT.BaseRenderable
+): boolean => {
+  for (
+    let at: OT.BaseRenderable | undefined = node;
+    at !== undefined;
+    at = realParent(at)
+  ) {
+    if (at === ancestor) return true
+  }
+  return false
+}
+
 const childrenOf = (
   node: OT.BaseRenderable
 ): ReadonlyArray<OT.BaseRenderable> =>
@@ -321,31 +366,53 @@ interface EventEntry {
   readonly wired: Set<string>
 }
 
+const defaultClipboard = (renderer: OT.CliRenderer): OT.ClipboardService =>
+  OT.createClipboard({
+    host: OT.createHostClipboard(),
+    terminal: OT.createRendererClipboardAdapter(renderer)
+  })
+
 const makeHostService = (
-  renderer: OT.CliRenderer
-): Context.Service.Shape<typeof OpenTui.Host> => ({
-  focus: (node) => {
-    if (!node.isDestroyed) node.focus()
-  },
-  blur: (node) => {
-    if (!node.isDestroyed) node.blur()
-  },
-  scrollTo: (node, position) => {
-    if (!node.isDestroyed) node.scrollTo(position as any)
-  },
-  scrollBy: (node, delta) => {
-    if (!node.isDestroyed) node.scrollBy(delta as any)
-  },
-  measure: (node) => ({
-    x: node.x,
-    y: node.y,
-    width: node.width,
-    height: node.height
-  }),
-  quit: () => {
-    if (!renderer.isDestroyed) renderer.destroy()
+  renderer: OT.CliRenderer,
+  options?: MakeHostOptions | undefined
+): Context.Service.Shape<typeof OpenTui.Host> => {
+  let clipboard: OT.ClipboardService | undefined
+  return {
+    focus: (node) => {
+      // A parked node, such as one on a covered screen, isn't under the root.
+      if (!node.isDestroyed && isWithin(node, renderer.root)) node.focus()
+    },
+    blur: (node) => {
+      if (!node.isDestroyed) node.blur()
+    },
+    scrollTo: (node, position) => {
+      if (!node.isDestroyed) node.scrollTo(position as any)
+    },
+    scrollBy: (node, delta) => {
+      if (!node.isDestroyed) node.scrollBy(delta as any)
+    },
+    measure: (node) => ({
+      x: node.x,
+      y: node.y,
+      width: node.width,
+      height: node.height
+    }),
+    quit: () => {
+      if (!renderer.isDestroyed) renderer.destroy()
+    },
+    clipboardService: () => {
+      if (renderer.isDestroyed) throw new Error("Renderer is destroyed")
+      if (clipboard === undefined) {
+        const created = (options?.clipboard ?? defaultClipboard)(renderer)
+        clipboard = created
+        renderer.once(OT.CliRenderEvents.DESTROY, () => {
+          created.dispose().catch(() => {})
+        })
+      }
+      return clipboard
+    }
   }
-})
+}
 
 const makeGlobalEvents = (
   renderer: OT.CliRenderer
@@ -392,10 +459,7 @@ export const makeHost = (
   renderer: OT.CliRenderer,
   options?: MakeHostOptions | undefined
 ): Renderer.Host<HostNode> => {
-  const catalogue: Record<string, RenderableConstructor> = {
-    ...builtInCatalogue,
-    ...options?.renderables
-  }
+  const renderables = options?.renderables
   // OpenTUI's RenderContext omits `| undefined` under exactOptionalPropertyTypes.
   const renderCtx = renderer as unknown as OT.RenderContext
   let nextId = 0
@@ -413,6 +477,11 @@ export const makeHost = (
 
   const detached = new Set<HostNode>()
   const pendingFocus = new Map<OT.Renderable, boolean>()
+  // OpenTUI leaves focus, and its key and paste handlers, on a removed
+  // renderable. Parking blurs the focused descendant and unparking (Back on
+  // a screen stack) refocuses it, unless a commit while parked set its
+  // `.focused` since.
+  const parkedFocus = new WeakMap<HostNode, OT.Renderable>()
   const pendingRevert = new Set<Controlled>()
   let revertScheduled = false
 
@@ -434,18 +503,6 @@ export const makeHost = (
 
   const wrap = (renderable: OT.BaseRenderable): HostNode =>
     slots.get(renderable) ?? renderable
-
-  const isAttachedToLiveTree = (node: OT.Renderable): boolean => {
-    let at: HostNode | undefined = node
-    while (at !== undefined) {
-      if (at === renderer.root) return true
-      if (at instanceof Container) return false
-      const parked = containerParent.get(at)
-      if (parked !== undefined) return false
-      at = at instanceof Slot ? at.parent : realParent(at)
-    }
-    return false
-  }
 
   const write = (node: Controlled, value: string | number): boolean => {
     const current = node instanceof OT.TextareaRenderable
@@ -570,16 +627,18 @@ export const makeHost = (
     )
   }
 
-  const detachFromContainer = (node: HostNode): void => {
+  // Whether the node was parked in a container.
+  const detachFromContainer = (node: HostNode): boolean => {
     const container = containerParent.get(node)
-    if (container === undefined) return
+    if (container === undefined) return false
     const index = container.children.indexOf(node)
     if (index >= 0) container.children.splice(index, 1)
     containerParent.delete(node)
+    return true
   }
 
   return {
-    createElement(tag) {
+    createElement(tag, props) {
       if (tag === "br") {
         return OT.TextNodeRenderable.fromString("\n", { id: `br-${nextId++}` })
       }
@@ -589,24 +648,25 @@ export const makeHost = (
           attributes: textTagAttributes[tag]!
         })
       }
-      const Ctor = catalogue[tag]
+      const Custom = renderables?.[tag]
+      const Ctor = Custom ?? builtInCatalogue[tag]
       if (Ctor === undefined) {
         throw new Error(`Unknown OpenTUI tag: <${tag}>`)
       }
-      const id = `${tag}-${nextId++}`
+      const options: Record<string, unknown> = {}
       if (Ctor === OT.SliderRenderable) {
-        return new OT.SliderRenderable(renderCtx, {
-          id,
-          orientation: "horizontal"
-        })
+        options.orientation = "horizontal"
+      } else if (Ctor === OT.CodeRenderable || Ctor === OT.MarkdownRenderable) {
+        options.syntaxStyle = defaultSyntaxStyle(renderer)
       }
-      if (Ctor === OT.CodeRenderable || Ctor === OT.MarkdownRenderable) {
-        return new Ctor(renderCtx, {
-          id,
-          syntaxStyle: defaultSyntaxStyle(renderer)
-        })
+      if (Custom !== undefined) {
+        // Left to `setProp`, so removing one restores the default.
+        for (const name in props) {
+          if (!resettableProps.has(name)) options[name] = props[name]
+        }
       }
-      return new Ctor(renderCtx, { id })
+      options.id = `${tag}-${nextId++}`
+      return new Ctor(renderCtx, options)
     },
 
     createText(text) {
@@ -692,15 +752,32 @@ export const makeHost = (
         }
         revertNode(node)
       } else {
-        target[name] = next
+        try {
+          target[name] = next
+        } catch (error) {
+          // Such as an option taken only at construction.
+          if (!readOnly(target, name)) throw error
+        }
       }
     },
 
     insertBefore(parent, node, ref) {
       detached.delete(node)
-      detachFromContainer(node)
+      if (detachFromContainer(node)) {
+        const refocus = parkedFocus.get(node)
+        if (refocus !== undefined) {
+          parkedFocus.delete(node)
+          pendingFocus.set(refocus, true)
+        }
+      }
       if (parent instanceof Container) {
-        detach(real(node))
+        const child = real(node)
+        const focused = renderer.currentFocusedRenderable
+        if (focused !== null && isWithin(focused, child)) {
+          parkedFocus.set(node, focused)
+          focused.blur()
+        }
+        detach(child)
         if (node instanceof Slot) node.parent = parent
         containerParent.set(node, parent)
         const index = ref === undefined ? -1 : parent.children.indexOf(ref)
@@ -834,19 +911,23 @@ export const makeHost = (
         if (realParent(child) === undefined) destroyHostNode(node)
       }
       detached.clear()
+      const live: Array<OT.Renderable> = []
       for (const [node, focused] of pendingFocus) {
-        if (!focused && !node.isDestroyed && node.focused) node.blur()
-      }
-      for (const [node, focused] of pendingFocus) {
-        if (
-          focused &&
-          !node.isDestroyed &&
-          !node.focused &&
-          isAttachedToLiveTree(node)
-        ) {
-          node.focus()
+        if (node.isDestroyed) continue
+        let top: OT.BaseRenderable = node
+        for (let up = realParent(top); up !== undefined; up = realParent(top)) {
+          top = up
+        }
+        const parked = wrap(top)
+        if (top === renderer.root) {
+          if (!focused && node.focused) node.blur()
+          else if (focused) live.push(node)
+        } else if (containerParent.has(parked)) {
+          if (focused) parkedFocus.set(parked, node)
+          else if (parkedFocus.get(parked) === node) parkedFocus.delete(parked)
         }
       }
+      for (const node of live) if (!node.focused) node.focus()
       pendingFocus.clear()
       if (!renderer.isDestroyed) renderer.requestRender()
     },
@@ -869,7 +950,7 @@ const makeContext = (
   options?: MakeHostOptions | undefined
 ): Context.Context<Renderer.Renderer | OpenTui.Host> =>
   Context.make(Renderer.Renderer, { host: makeHost(renderer, options) }).pipe(
-    Context.add(OpenTui.Host, makeHostService(renderer)),
+    Context.add(OpenTui.Host, makeHostService(renderer, options)),
     Context.add(OpenTuiSubscription.GlobalEvents, makeGlobalEvents(renderer))
   )
 
@@ -910,11 +991,11 @@ export const layerFromRenderer = (
 export const layer = (
   config?: LayerConfig | undefined
 ): Layer.Layer<Renderer.Renderer | OpenTui.Host> => {
-  const { renderables, ...rendererConfig } = config ?? {}
+  const { renderables, clipboard, ...rendererConfig } = config ?? {}
   return Layer.effectContext(
     Effect.map(
       acquireRenderer(rendererConfig),
-      (renderer) => makeContext(renderer, { renderables })
+      (renderer) => makeContext(renderer, { renderables, clipboard })
     )
   )
 }
@@ -949,11 +1030,12 @@ export const mountEffect = <
   Exclude<R | RF | RP, OpenTui.Host> | Scope.Scope
 > =>
   Effect.gen(function*() {
-    const { renderables, ...rendererConfig } = options?.renderer ?? {}
+    const { renderables, clipboard, ...rendererConfig } = options?.renderer ??
+      {}
     const renderer = yield* acquireRenderer(rendererConfig)
     return yield* Effect.provideContext(
       Renderer.mount(component as any, props as any, renderer.root, options),
-      makeContext(renderer, { renderables })
+      makeContext(renderer, { renderables, clipboard })
     )
   }) as any
 

@@ -10,33 +10,26 @@ import * as FakeFabric from "../utils/FakeFabric.ts"
 const Message = UiSchema.TaggedEnum({ Got: { event: Schema.String } })
 const got = (event: string) => Message.Got({ event })
 
-const make = (cancelable: boolean) =>
-  Native.component({
-    name: "Swipe",
-    model: Schema.Struct({ log: Schema.Array(Schema.String) }),
-    message: Message
-  }).make({
-    init: () => ({ log: [] }),
-    update: {
-      Got: ($, { event }) => $.evolve({ log: (log) => [...log, event] })
-    },
-    view: (h) =>
-      Pan(h, {
-        onStart: (g) => g.dy > 0 ? undefined : got(`start ${g.dx}`),
-        onMove: (g) => got(`move ${g.dx}`),
-        onEnd: (g) => got(`end ${g.vx}`),
-        onCancel: got("cancel"),
-        props: { axis: "x", cancelable }
-      }).style({ padding: 1 }).children(
-        h.scroll.children(
-          Pressable(h, {
-            onPress: got("press"),
-            onPressIn: got("in"),
-            onPressOut: got("out")
-          }).style({ padding: 2 }).children(h.text("Row"))
-        )
-      )
-  })
+const Log = Native.component({
+  name: "Log",
+  model: Schema.Struct({ log: Schema.Array(Schema.String) }),
+  message: Message
+})
+
+const mount = (view: Parameters<typeof Log.make>[0]["view"]) =>
+  FakeFabric.mount((container) =>
+    Renderer.mount(
+      Log.make({
+        init: () => ({ log: [] }),
+        update: {
+          Got: ($, { event }) => $.evolve({ log: (log) => [...log, event] })
+        },
+        view
+      }),
+      {},
+      container
+    )
+  )
 
 const at = (x: number, t: number, down = true, y = 10) => {
   const touch = { pageX: x, pageY: y, timestamp: t }
@@ -44,8 +37,22 @@ const at = (x: number, t: number, down = true, y = 10) => {
 }
 
 const setup = async (cancelable: boolean) => {
-  const mounted = await FakeFabric.mount((container) =>
-    Renderer.mount(make(cancelable), {}, container)
+  const mounted = await mount((h) =>
+    Pan(h, {
+      onStart: (g) => g.dy > 0 ? undefined : got(`start ${g.dx}`),
+      onMove: (g) => got(`move ${g.dx}`),
+      onEnd: (g) => got(`end ${g.vx}`),
+      onCancel: got("cancel"),
+      props: { axis: "x", cancelable }
+    }).style({ padding: 1 }).children(
+      h.scroll.children(
+        Pressable(h, {
+          onPress: got("press"),
+          onPressIn: got("in"),
+          onPressOut: got("out")
+        }).style({ padding: 2 }).children(h.text("Row"))
+      )
+    )
   )
   const text = mounted.find(FakeFabric.byText("Row"))
   const pan = mounted.find((n) => n.props.padding === 1)
@@ -106,6 +113,29 @@ describe("Pan", { concurrent: false }, () => {
     assert.deepStrictEqual(log(), ["in", "out", "start 20", "move 20", "end 2"])
   })
 
+  it("reports no speed when the touch rests before it ends, even if fingers change", async () => {
+    const { fabric, log, settle, text } = await setup(true)
+    fabric.emit(text, "topTouchStart", at(10, 0))
+    fabric.emit(text, "topTouchMove", at(30, 16))
+    // A second finger lands and the first lifts, neither moving.
+    const one = { pageX: 30, pageY: 10, timestamp: 516 }
+    const two = { pageX: 130, pageY: 10, timestamp: 516 }
+    fabric.emit(text, "topTouchStart", {
+      touches: [one, two],
+      changedTouches: [two]
+    })
+    fabric.emit(text, "topTouchEnd", { touches: [two], changedTouches: [one] })
+    fabric.emit(text, "topTouchEnd", at(130, 526, false))
+    await settle()
+    assert.deepStrictEqual(log().slice(2), [
+      "start 20",
+      "move 20",
+      "move 20",
+      "move 20",
+      "end 0"
+    ])
+  })
+
   it("ends a touch whose element leaves, without ending another surface's", async () => {
     const a = await setup(true)
     const b = await setup(true)
@@ -141,5 +171,23 @@ describe("Pan", { concurrent: false }, () => {
           : ["start 20", "move 20", "move 30", "end 1"]
       )
     }
+  })
+
+  it("takes the touch from a Pressable around it once it moves along its axis", async () => {
+    const { fabric, find, root, settle } = await mount((h) =>
+      Pressable(h, { onPress: got("press") }).children(
+        Pan(h, {
+          onMove: (g) => got(`move ${g.dx}`),
+          onEnd: (g) => got(`end ${g.dx}`),
+          props: { axis: "x", threshold: 6 }
+        }).children(h.text("Thumb"))
+      )
+    )
+    const thumb = find(FakeFabric.byText("Thumb"))
+    fabric.emit(thumb, "topTouchStart", at(100, 0))
+    fabric.emit(thumb, "topTouchMove", at(124, 16))
+    fabric.emit(thumb, "topTouchEnd", at(124, 32, false))
+    await settle()
+    assert.deepStrictEqual(root.model()!.log, ["move 24", "end 24"])
   })
 })

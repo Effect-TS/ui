@@ -6,7 +6,7 @@ import {
   type FileDropRejectReason
 } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
-import { Context, Schema } from "effect"
+import { type ByteSize, Context, Schema } from "effect"
 import { describe, expect, it } from "tstyche"
 
 class Clock extends Context.Service<Clock, {}>()("Clock") {}
@@ -74,11 +74,12 @@ describe("FileDrop", () => {
       never
     >()
     expect<FileDropRejectReason>().type.toBe<
-      "too-many-files" | "invalid-type"
+      "too-many-files" | "invalid-type" | "file-too-large"
     >()
     expect<FileDropProps>().type.toBe<{
       readonly accept?: ReadonlyArray<string> | undefined
       readonly multiple?: boolean | undefined
+      readonly maxSize?: ByteSize.ByteSize | undefined
       readonly disabled?: boolean | undefined
     }>()
     expect<FileDropEvents>().type.toBe<

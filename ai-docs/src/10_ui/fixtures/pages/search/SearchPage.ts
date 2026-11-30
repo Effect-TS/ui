@@ -12,9 +12,6 @@ import { AppRoute } from "../../routes.ts"
 // `patchSearch`.
 const SearchRoute = AppRoute.subset(["Search"])
 
-const noteUrl = (id: string) =>
-  AppRoute.print(AppRoute.Note({ params: { id } }))
-
 export const SearchPageMessage = UiSchema.TaggedEnum({
   UpdatedSearch: { text: Schema.String },
   SelectedOrder: { sort: NoteSort },
@@ -82,10 +79,11 @@ export const SearchPageNoDeps = Html.component({
 
     const resultsView = (results: NoteResults, waiting: boolean) =>
       h.div(
-        h.ul.attr("aria-busy", String(waiting)).children(
+        h.ul.attr("aria-busy", `${waiting}`).children(
           results.notes.map((note) =>
             h.li.key(note.id).children(
-              h.a.attr("href", noteUrl(note.id)).children(note.title)
+              h.a.attr("href", AppRoute.Note.href({ params: { id: note.id } }))
+                .children(note.title)
             )
           )
         ),

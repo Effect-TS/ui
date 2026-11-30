@@ -24,7 +24,7 @@ Not reading all that? Copy a prompt to explore Effect UI with an AI agent.
 
 Frontend apps get hard for the same reasons everywhere: tangled state, race conditions in async work and side effects scattered across callbacks. Effect UI puts every state transition in one pure function and handles async work, cancellation and errors with Effect. If you also use Effect on the server, the same programming model carries across the whole stack.
 
-Like Effect itself, Effect UI and Effect UI Kit have zero third-party runtime dependencies. Typed routing, a query cache, shared state, server rendering, DevTools, testing harnesses and 52 headless UI modules all come built in, so you don't have to assemble a frontend stack out of half a dozen packages.
+Like Effect itself, Effect UI and Effect UI Kit have zero third-party runtime dependencies. Typed routing, a query cache, shared state, server rendering, DevTools, testing harnesses and 53 headless UI modules all come built in, so you don't have to assemble a frontend stack out of half a dozen packages.
 
 ## Components
 
@@ -85,11 +85,11 @@ A test can also supply test values for everything around the Component: a Query'
 
 ## Effect UI Kit
 
-**`@effect/ui-kit` ships 52 modules**, so you don't have to build accessible UI from scratch. Each handles keyboard, focus and ARIA while you write the markup and styles, and you can build your own headless Components the same way.
+**`@effect/ui-kit` ships 53 modules**, so you don't have to build accessible UI from scratch. Each handles keyboard, focus and ARIA while you write the markup and styles, and you can build your own headless Components the same way.
 
-Of those, 46 are headless components and 5 are lower-level primitives: `Dismissal`, `ListNavigation`, `Positioning`, `Typeahead` and `VirtualKeyboard`. The kit covers every component in [Base UI](https://base-ui.com/), plus `Calendar`, `RangeCalendar`, `DateField`, `DatePicker`, `FileDrop`, `SortableList`, `NavigationLinks`, `VirtualList` and `DirectionProvider`.
+Of those, 46 are headless components and 6 are lower-level primitives: `Dismissal`, `ListNavigation`, `Positioning`, `Swipe`, `Typeahead` and `VirtualKeyboard`. The kit covers every component in [Base UI](https://base-ui.com/), plus `Calendar`, `RangeCalendar`, `DateField`, `DatePicker`, `FileDrop`, `SortableList`, `NavigationLinks`, `VirtualList` and `DirectionProvider`.
 
-Here are all 52 modules. Hover or tap to animate.
+Here are all 53 modules. Hover or tap to animate.
 
 ::Kit
 

@@ -11,7 +11,9 @@ import type * as Component from "../Component.ts"
 import type * as Feature from "../Feature.ts"
 import * as Mount from "../Mount.ts"
 import * as Locator from "../testing/Locator.ts"
+import type * as Play from "../testing/Play.ts"
 import type * as View from "../View.ts"
+import { matcher, own } from "./attrs.ts"
 import * as match from "./match.ts"
 import { noop } from "./noop.ts"
 import type { SlotResult } from "./slotStatus.ts"
@@ -40,17 +42,8 @@ const findDeclared = (
   return found
 }
 
-/**
- * A check on the elements a locator matched. It returns what it found when the check fails, or
- * `undefined` when it passes. `root` is the whole tree, for checks such as an accessible name that read
- * outside the element.
- *
- * @internal
- */
-export type Matcher = (
-  nodes: ReadonlyArray<Locator.Node>,
-  root: Locator.Node
-) => string | undefined
+/** @internal */
+export type Matcher = Play.Matcher
 
 /**
  * One element, for the matchers that check a single one.
@@ -65,11 +58,6 @@ export const single = (
     ? check(nodes[0]!, root)
     : `${nodes.length} elements match`
 
-const matches = (value: string, expected: string | RegExp): boolean =>
-  typeof expected === "string"
-    ? value === expected
-    : new RegExp(expected).test(value)
-
 const compare = (
   value: string | undefined,
   expected: string | RegExp | false | undefined,
@@ -79,7 +67,7 @@ const compare = (
   const pass = expected === false
     ? value === undefined
     : value !== undefined &&
-      (expected === undefined || matches(value, expected))
+      (expected === undefined || matcher(expected)(value))
   if (pass) return undefined
   const what = JSON.stringify(name) + " " + kind
   return value === undefined
@@ -89,9 +77,6 @@ const compare = (
 
 /** @internal */
 export type Expected = { readonly [name: string]: string | RegExp | false }
-
-const own = (values: Locator.Node["attrs"], name: string) =>
-  values !== undefined && Object.hasOwn(values, name) ? values[name] : undefined
 
 /**
  * `key` normalizes expected names for both lookup and failure messages.
@@ -132,7 +117,7 @@ export const matchers = {
   toHaveText: (expected: string | RegExp): Matcher =>
     single((node) => {
       const text = Locator.textOf(node).replace(/\s+/g, " ").trim()
-      return matches(text, expected)
+      return matcher(expected)(text)
         ? undefined
         : `its text is ${JSON.stringify(text)}`
     }),
@@ -427,29 +412,36 @@ const trackMounts = (
   return engine.update(state, { ack: { ...state.ack, mounts, tree } })
 }
 
-/** The one mount of the scene matching `target`. Throws when none or several do, listing them. */
-const findMount = (
-  state: engine.State<any, any, any, any>,
+/**
+ * The one of `candidates` matching `target`. Throws when none or several do,
+ * listing `all` with `describe`.
+ *
+ * @internal
+ */
+export const pickMount = <A extends { readonly mount: Mount.Any }>(
+  step: string,
+  kind: string,
   target: Mount.Definition.Any | Mount.Any,
-  step: string
-): engine.LiveMount => {
-  const rendered = state.ack.mounts
-  const found = rendered.filter((live) =>
-    Mount.isDefinition(target)
+  all: ReadonlyArray<A>,
+  candidates: ReadonlyArray<A> = all,
+  describe: (live: A) => string = (live) =>
+    engine.describeMount(live.mount as View.Mount<any>)
+): A => {
+  const byName = Mount.isDefinition(target)
+  const found = candidates.filter((live) =>
+    byName
       ? live.mount.name === target.name
       : Mount.sameArgs(live.mount, target)
   )
   if (found.length === 1) return found[0]!
-  const wanted = Mount.isDefinition(target)
+  const wanted = byName
     ? target.name
     : engine.describeMount(target as View.Mount<any>)
-  const list = rendered.length === 0
-    ? "nothing"
-    : rendered.map((live) => engine.describeMount(live.mount)).join(", ")
+  const list = all.length === 0 ? "nothing" : all.map(describe).join(", ")
   throw new Error(
     found.length === 0
-      ? `${step}: no rendered mount matches ${wanted}; mounts: ${list}`
-      : `${step}: ${found.length} rendered mounts match ${wanted}; mounts: ${list}`
+      ? `${step}: no ${kind} mount matches ${wanted}; mounts: ${list}`
+      : `${step}: ${found.length} ${kind} mounts match ${wanted}; mounts: ${list}`
   )
 }
 
@@ -677,7 +669,7 @@ export class SceneCursor extends Cursor {
     ...result: ReadonlyArray<unknown>
   ): this {
     const step = this.name("mounted")
-    const live = findMount(this.state, target, step)
+    const live = pickMount(step, "rendered", target, this.state.ack.mounts)
     if (live.ended && !live.mount.stream) {
       throw new Error(
         `${step}: the mount ${
@@ -701,7 +693,12 @@ export class SceneCursor extends Cursor {
     )
   }
   expectMount(mount: Mount.Any): this {
-    const live = findMount(this.state, mount, this.name("expectMount"))
+    const live = pickMount(
+      this.name("expectMount"),
+      "rendered",
+      mount,
+      this.state.ack.mounts
+    )
     return this.replace(
       withMount(this.state, live, { ...live, acknowledged: true })
     )

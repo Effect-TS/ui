@@ -36,8 +36,8 @@
  * again as measured sizes move its target, until the user drags. While items
  * are measured or `keys` are passed, the scroll keeps the first visible item
  * in place as the items before it change, with
- * `maintainVisibleContentPosition`. `followEnd` scrolls to the end when the
- * content grows while the user is there.
+ * `maintainVisibleContentPosition`. `followEnd` jumps to the end when the
+ * content grows while the user is there, and ignores `behavior`.
  *
  * `scrolling` turns `true` when a drag begins and `false` when the
  * momentum after it ends, or 100ms after a drag that has none.
@@ -675,11 +675,11 @@ export const VirtualList = Native.component({
       })
     })
 
-    const withSpacers = (
-      children: ReadonlyArray<View.Node<any, any>>,
+    const withSpacers = <Msg, R>(
+      children: ReadonlyArray<View.Node<Msg, R>>,
       owner: View.Owner | undefined
-    ): ReadonlyArray<View.Node<any, any>> => {
-      const out: Array<View.Node<any, any>> = []
+    ): ReadonlyArray<View.Node<Msg, R>> => {
+      const out: Array<View.Node<Msg, R>> = []
       const before = spacer("before", plan.before + reserveOf(props), true)
       let k = 0
       for (const child of children) {

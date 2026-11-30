@@ -50,6 +50,20 @@ const matches = (node: Node, tag: string | null): boolean =>
     ? node.nodeType === TEXT
     : (node as Element).localName === tag
 
+const inDefined = (element: Element): boolean => {
+  // A parsed document has no window, so nothing in it is defined.
+  const registry = element.ownerDocument.defaultView?.customElements
+  if (registry === undefined) return false
+  for (
+    let node: Element | null = element;
+    node !== null;
+    node = node.parentElement
+  ) {
+    if (registry.get(node.localName) !== undefined) return true
+  }
+  return false
+}
+
 const emptyValue = (name: string): unknown => name === "value" ? "" : false
 
 /** Input types whose `change` the browser fires when the field loses focus, not when the value changes. */
@@ -202,8 +216,14 @@ interface Held {
 interface Building {
   readonly node: Node
   names: Array<string> | undefined
+  /** The properties set on the node, as name/value pairs, written once its stale attributes are gone. */
+  props: Array<unknown> | undefined
+  /** Whether `made` has written the queued properties, so later ones are written directly. */
+  written: boolean
   last: Node | undefined
   readonly rangeDepth: number
+  /** Child adoption failed; discard leftover nodes rather than duplicate content. */
+  rebuilt?: true
 }
 
 const between = (
@@ -228,6 +248,8 @@ const between = (
   const stack: Array<Building> = [{
     node: container,
     names: undefined,
+    props: undefined,
+    written: false,
     last: edges[0],
     rangeDepth: 0
   }]
@@ -241,7 +263,6 @@ const between = (
   let missing = false
   const ours = new WeakSet<Node>()
   let made = false
-  let propped: Node | undefined
 
   const scopeOf = (node: Node): Node => {
     const list = node.parentNode!
@@ -322,10 +343,33 @@ const between = (
     node.parentNode!.removeChild(node)
   }
 
+  // Custom elements may wrap served children, for example in a button.
+  const enter = (fits: (node: Node) => boolean): boolean => {
+    const wrapper = at
+    if (
+      wrapper === null || wrapper === end || wrapper.nodeType !== ELEMENT ||
+      ours.has(wrapper)
+    ) return false
+    let first = wrapper.firstChild
+    while (first !== null && first.nodeType === COMMENT && !fits(first)) {
+      first = first.nextSibling
+    }
+    if (first === null || !fits(first) || !inDefined(wrapper as Element)) {
+      return false
+    }
+    parent = wrapper
+    at = wrapper.firstChild
+    return true
+  }
+
   const take = (tag: string | null): Node | null => {
     if (freshDepth > 0) return null
     let node = next()
     if (node === null) return null
+    if (
+      node !== bare && !matches(node, tag) &&
+      enter((first) => matches(first, tag))
+    ) node = next()!
     if (node === bare) {
       bare = undefined
       if (!matches(node, tag)) {
@@ -356,50 +400,52 @@ const between = (
     }
   }
 
+  const writeProp = (node: Node, name: string, value: unknown): void => {
+    if (edits.keeps(node, name, value)) {
+      keeping(node, name, value, () => base.setProp(node, name, value))
+    } else base.setProp(node, name, value)
+  }
+
   const complete = (
-    into: Node,
-    { node, names, last: previous, rangeDepth }: Building
+    { node, last: previous, rangeDepth, rebuilt }: Building
   ): void => {
     const element = node as Element
     const inside = parent === element || element.contains(parent)
-    for (
-      let node = previous === undefined
-        ? element.firstChild
-        : previous.nextSibling;
-      node !== null;
-    ) {
-      const following = node.nextSibling
-      element.removeChild(node)
-      node = following
-    }
-    if (names !== undefined || propped === element || element.hasAttributes()) {
-      const served = element.getAttributeNames()
-      if (propped === element || served.length !== (names?.length ?? 0)) {
-        for (const name of served) {
-          if (names === undefined || !names.includes(name)) {
-            element.removeAttribute(name)
-          }
-        }
+    // Preserve possible custom-element additions unless child adoption failed.
+    let extra = previous === undefined
+      ? element.firstChild
+      : previous.nextSibling
+    if (extra !== null) {
+      const keep = !rebuilt && inDefined(element)
+      while (extra !== null) {
+        const following: ChildNode | null = extra.nextSibling
+        if (!keep || markerOf(extra) !== undefined) element.removeChild(extra)
+        extra = following
       }
     }
     if (inside) {
+      for (let node = parent === element ? null : at; node !== null;) {
+        const following = node.nextSibling
+        if (markerOf(node) !== undefined) node.parentNode!.removeChild(node)
+        node = following
+      }
       while (
         ranges.length > rangeDepth &&
         element.contains(ranges[ranges.length - 1]!.open)
       ) ranges.pop()
       at = element.nextSibling
-      parent = into
+      parent = element.parentNode!
     }
   }
 
   const host: Kernel.Host<Node> = {
     ...base,
-    createElement(tag) {
+    createElement(tag, props) {
       const node = take(tag)
       if (node === null) {
         const element = tag === "form"
           ? container.ownerDocument!.createElement(tag)
-          : base.createElement(tag)
+          : base.createElement(tag, props)
         fresh.add(element)
         ours.add(element)
         made = true
@@ -409,6 +455,8 @@ const between = (
       stack.push({
         node,
         names: undefined,
+        props: undefined,
+        written: false,
         last: undefined,
         rangeDepth: ranges.length
       })
@@ -470,23 +518,37 @@ const between = (
     },
     setProp(node, name, value) {
       const entry = building(node)
-      if (entry !== undefined) {
-        ;(entry.names ??= []).push(name.toLowerCase())
-        propped = node
+      if (entry === undefined || entry.written) {
+        return writeProp(node, name, value)
       }
-      if (edits.keeps(node, name, value)) {
-        return keeping(node, name, value, () => base.setProp(node, name, value))
-      }
-      // An equal `href` property can still have its attribute, which the host removes.
-      if (
-        entry !== undefined && (node as any)[name] === value &&
-        base.controlled?.has(name) !== true &&
-        !url.blockedProperty((node as Element).localName, name, value)
-      ) return
-      base.setProp(node, name, value)
+      // A controlled property keeps the attribute the server wrote for it.
+      if (base.controlled?.has(name) === true) (entry.names ??= []).push(name)
+      ;(entry.props ??= []).push(name, value)
     },
     made(node, inst) {
       if (freshDepth > 0 && fresh.delete(node)) freshDepth--
+      const entry = building(node)
+      // As on a mount, stale attributes go and properties are written before handlers.
+      if (entry !== undefined) {
+        entry.written = true
+        const { names, props } = entry
+        const element = node as Element
+        if (element.hasAttributes()) {
+          let defined: boolean | undefined
+          for (const name of element.getAttributeNames()) {
+            if (names?.includes(name) === true) continue
+            // Attributes on or inside a defined custom element stay.
+            defined ??= inDefined(element)
+            if (defined) break
+            element.removeAttribute(name)
+          }
+        }
+        if (props !== undefined) {
+          for (let index = 0; index < props.length; index += 2) {
+            writeProp(node, props[index] as string, props[index + 1])
+          }
+        }
+      }
       if ((node as Element).localName === "form") {
         const env = inst.env
         if (
@@ -506,30 +568,46 @@ const between = (
       const held = holds.size > 0 && before === null
         ? holds.get(node)
         : undefined
-      if (held !== undefined && held.first.parentNode === into) {
-        into.insertBefore(node, held.first)
-        if (list !== undefined) list.last = held.last
-        return
+      if (held !== undefined) {
+        // The range can sit in a wrapper the custom element made in `into`.
+        let top = held.last
+        for (let up = held.first.parentNode; up !== null && up !== into;) {
+          top = up
+          up = up.parentNode
+        }
+        if (top.parentNode === into) {
+          held.first.parentNode!.insertBefore(node, held.first)
+          if (list !== undefined) list.last = top
+          return
+        }
       }
       if (before !== null || list === undefined) base.insert(into, node, before)
       else {
         const previous = list.last
+        let top = node
+        for (let up = node.parentNode; up !== null && up !== into;) {
+          top = up
+          up = up.parentNode
+        }
         let ref = previous === undefined
           ? into.firstChild
           : previous.nextSibling
         while (
-          ref !== node && ref !== null && ref !== end &&
+          ref !== top && ref !== null && ref !== end &&
           ref.nodeType === COMMENT
         ) {
           if (!kept.has(ref)) passed.push(ref)
           ref = ref.nextSibling
         }
-        if (ref !== node) into.insertBefore(node, ref)
-        list.last = node
+        if (ref !== top && previous !== top) {
+          into.insertBefore(node, ref)
+          list.rebuilt = true
+          top = node
+        }
+        list.last = top
       }
       if (own > 0) {
         complete(
-          into,
           own < stack.length - 1 ? stack.splice(own, 1)[0]! : stack.pop()!
         )
       }
@@ -541,6 +619,7 @@ const between = (
     child(path, served) {
       bare = undefined
       if (freshDepth > 0) return
+      enter((first) => isOpen(first, path))
       let node = at
       while (node !== null && node !== end && node.nodeType === COMMENT) {
         if (isOpen(node, path)) return
@@ -746,6 +825,15 @@ export const hydrateEffect = <
  * rest is built fresh, and an instance the server deferred is built fresh.
  * An instance whose state decodes only asynchronously keeps the server's
  * nodes until it has.
+ *
+ * Custom elements can be defined before hydrating. A defined custom element
+ * and its descendants keep attributes the view doesn't write; attributes the
+ * view writes take its value. Adoption also follows children into wrappers
+ * added by the custom element and preserves trailing nodes, except hydration
+ * markers. If child adoption fails, leftover nodes are removed instead.
+ *
+ * The trade-off: server-only attributes and trailing nodes can remain on or
+ * inside defined custom elements when the client view no longer renders them.
  *
  * An instance the server rendered with its provided Layer ready, whose
  * Layer is still building here, keeps the server's nodes until the Layer is

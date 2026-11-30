@@ -137,7 +137,7 @@ export const run: Effect.Effect<ReadonlyArray<Frame>> = record({
   Effect.scoped,
   Effect.provide(
     Layer.mergeAll(
-      Router.memory({ routes: AppRoute, url: "/login" }),
+      Router.memory({ routes: AppRoute, url: AppRoute.Login.href() }),
       SessionStore.layer.pipe(
         Layer.provide(KeyValueStore.layerMemory)
       ),

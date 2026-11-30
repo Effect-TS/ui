@@ -45,9 +45,9 @@ import type * as Subscription from "@effect/ui/Subscription"
 import type * as View from "@effect/ui/View"
 import type * as Effect from "effect/Effect"
 import type * as Stream from "effect/Stream"
+import { offScreen } from "../internal/focus.ts"
 import * as Native from "../Native.ts"
 import * as device from "./internal/device.ts"
-import { dimensions } from "./internal/dimensions.ts"
 
 /**
  * The keyboard while it shows: its frame on the screen in points, and the
@@ -84,14 +84,6 @@ const sameFrame = (a: Keyboard | undefined, b: Keyboard | undefined) =>
   a === b ||
   (a !== undefined && b !== undefined && a.screenX === b.screenX &&
     a.screenY === b.screenY && a.width === b.width && a.height === b.height)
-
-// iOS reports a keyboard dismissed interactively, or moved off the screen,
-// as a frame change rather than a hide.
-const offScreen = (d: Native.Device, frame: any) => {
-  const screen = dimensions(d).get().screen.height
-  return frame == null || frame.height <= 0 ||
-    (screen > 0 && frame.screenY >= screen)
-}
 
 const keyboard = device.source<Keyboard | undefined>(
   () => undefined,

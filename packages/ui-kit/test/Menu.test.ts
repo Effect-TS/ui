@@ -588,25 +588,25 @@ describe("Menu", () => {
   it.effect("the pointer highlights the item it's over, unless highlightItemOnHover is false", () =>
     Effect.gen(function*() {
       const scene = yield* open()
-      scene.fire(item("paste"), "mouseenter").emitted(
+      scene.fire(item("paste"), "pointerenter").emitted(
         highlighted("paste", "pointer")
       )
       assert.deepInclude(scene.get(item("paste")).attrs, {
         tabindex: "0",
         "data-highlighted": ""
       })
-      scene.fire(item("paste"), "mouseleave").emitted(
+      scene.fire(item("paste"), "pointerleave").emitted(
         highlighted(null, "pointer")
       )
       scene.props({ open: true, items, highlightItemOnHover: false })
-      scene.fire(item("paste"), "mouseenter").expectIgnored()
+      scene.fire(item("paste"), "pointerenter").expectIgnored()
       assert.isNull(partsOf(scene).highlighted)
     }))
 
   it.effect("picking an item reports it, a checkbox's new state and a radio's, and closes unless told not to", () =>
     Effect.gen(function*() {
       const scene = yield* open()
-      scene.fire(item("cut"), "mouseenter").emitted(
+      scene.fire(item("cut"), "pointerenter").emitted(
         highlighted("cut", "pointer")
       )
       scene.fire(item("cut"), "click", pointer("mouse")).emitted(picked("cut"))
@@ -695,13 +695,13 @@ describe("Menu", () => {
         openOnHover: true,
         delay: 200
       }, standIn)
-      scene.fire(trigger, "mouseenter")
+      scene.fire(trigger, "pointerenter")
       assert.deepStrictEqual(
         scene.current.pending.map(({ command }) => command.args),
         [{ delay: 200 }]
       )
-      scene.fire(trigger, "mouseleave").expectNone()
-      scene.fire(trigger, "mouseenter")
+      scene.fire(trigger, "pointerleave").expectNone()
+      scene.fire(trigger, "pointerenter")
       yield* elapse(scene, "WaitBeforeHoverOpen", 200)
       scene.emitted(opened("trigger-hover"))
       scene.props({ open: true, items, openOnHover: true, delay: 200 }).mounted(
@@ -721,7 +721,7 @@ describe("Menu", () => {
       scene.props({ open: false, items, openOnHover: true, delay: 200 })
         .mounted(tracked(scene), sent("FinishedTransition", { open: false }))
         .emitted({ _tag: "Settled", open: false })
-      scene.fire(trigger, "mouseenter")
+      scene.fire(trigger, "pointerenter")
       yield* elapse(scene, "WaitBeforeHoverOpen", 200)
       scene.emitted(opened("trigger-hover"))
       scene.props({ open: true, items, openOnHover: true, delay: 200 }).mounted(

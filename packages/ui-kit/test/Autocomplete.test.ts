@@ -262,17 +262,17 @@ describe("Autocomplete", () => {
       scene.props({ ...both, value: "ap" })
       assert.strictEqual(shownText(scene), "ap")
       scene.props({ ...base, open: true })
-      scene.fire(item("banana"), "mouseenter").emitted(
+      scene.fire(item("banana"), "pointerenter").emitted(
         highlighted("banana", 2, "pointer")
       )
-      scene.fire(item("banana"), "mouseleave").emitted(
+      scene.fire(item("banana"), "pointerleave").emitted(
         highlighted(null, -1, "pointer")
       )
       scene.props({ ...base, open: true, keepHighlight: true })
-      scene.fire(item("grape"), "mouseenter").emitted(
+      scene.fire(item("grape"), "pointerenter").emitted(
         highlighted("grape", 4, "pointer")
       )
-      scene.fire(item("grape"), "mouseleave")
+      scene.fire(item("grape"), "pointerleave")
       assert.strictEqual(partsOf(scene).highlighted, "grape")
     }))
 
@@ -290,7 +290,7 @@ describe("Autocomplete", () => {
       )
       assert.strictEqual(shownText(scene), "Apricot")
       assert.deepStrictEqual(values(scene), ["apple", "apricot", "grape"])
-      scene.fire(item("grape"), "mouseenter").emitted(
+      scene.fire(item("grape"), "pointerenter").emitted(
         highlighted("grape", 2, "pointer")
       )
       assert.strictEqual(shownText(scene), "Apricot")

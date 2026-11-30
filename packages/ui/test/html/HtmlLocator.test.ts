@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { Html } from "@effect/ui/html"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator, Scene, TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
@@ -54,6 +55,15 @@ describe("HtmlLocator", () => {
       ])
     })
 
+    it("inherited attributes don't count, as in Locator.attr", () => {
+      const link: Locator.Node = {
+        tag: "a",
+        attrs: Object.create({ href: "/" }),
+        children: [text("Home")]
+      }
+      expect(HtmlLocator.queryAllByRole(link, "link")).toEqual([])
+    })
+
     it("header and footer are landmarks outside sectioning elements only", () => {
       const tree = el(
         "div",
@@ -66,21 +76,39 @@ describe("HtmlLocator", () => {
       expect(HtmlLocator.queryAllByRole(tree, "contentinfo")).toHaveLength(1)
     })
 
-    it("hidden elements are left out unless asked for", () => {
+    it("hidden elements, by attribute or property, are left out unless asked for", () => {
       const tree = el(
         "div",
         {},
         el("button", { hidden: "" }, text("A")),
         el("div", { "aria-hidden": "true" }, el("button", {}, text("B"))),
-        el("button", {}, text("C"))
+        {
+          tag: "button",
+          props: { hidden: "until-found" },
+          children: [text("Found")]
+        },
+        {
+          tag: "button",
+          attrs: { hidden: "" },
+          props: { hidden: false },
+          children: [text("Shown")]
+        },
+        {
+          tag: "button",
+          children: [{
+            tag: "span",
+            props: { hidden: true },
+            children: [text("Remove ")]
+          }, text("Save")]
+        }
       )
       expect(
         HtmlLocator.queryAllByRole(tree, "button").map((node) =>
-          Locator.textOf(node)
+          HtmlLocator.nameOf(tree, node)
         )
-      ).toEqual(["C"])
+      ).toEqual(["Shown", "Save"])
       expect(HtmlLocator.queryAllByRole(tree, "button", { hidden: true }))
-        .toHaveLength(3)
+        .toHaveLength(5)
     })
 
     it("expanded filters by explicit aria-expanded state and reports it in diagnostics", () => {
@@ -139,6 +167,25 @@ describe("HtmlLocator", () => {
       ).toEqual(["Inside"])
       expect(HtmlLocator.queryAllByRole(tree, "button", { hidden: true }))
         .toHaveLength(4)
+    })
+
+    it("on the DOM, form controls named like the properties and methods it reads don't hide or break the form", () => {
+      const names = ["hidden", "inert", "hasAttribute", "getAttribute"]
+      const form = document.createElement("form")
+      form.innerHTML = names.map((name) => `<input name="${name}">`).join("") +
+        "<button>Save</button>"
+      // happy-dom doesn't shadow form properties with named controls; a browser does.
+      for (const name of names) {
+        Object.defineProperty(form, name, {
+          value: form.elements.namedItem(name)
+        })
+      }
+      expect(
+        HtmlLocator.queryAllByRole(form, "button").map((node) =>
+          node.textContent
+        )
+      )
+        .toEqual(["Save"])
     })
 
     it("DOM queries and actions follow the flat tree through shadow hosts and slots, and a modal in a shadow root blocks the rest", () => {
@@ -208,6 +255,11 @@ describe("HtmlLocator", () => {
         expect(HtmlLocator.dialogState(open.get(dialog))).toBe("open")
         // A static `open` attribute counts too.
         expect(HtmlLocator.dialogState(el("dialog", { open: "" }))).toBe("open")
+        // Match the renderer's handling of non-boolean values.
+        expect(
+          HtmlLocator.dialogState({ tag: "dialog", props: { open: "false" } })
+        )
+          .toBe("closed")
         expect(HtmlLocator.dialogState(document.createElement("dialog"))).toBe(
           "closed"
         )
@@ -237,7 +289,7 @@ describe("HtmlLocator", () => {
           "Hidden"
         )
       )
-      const names = (role: string) =>
+      const names = (role: Html.AriaRole) =>
         HtmlLocator.queryAllByRole(tree, role).map((node) =>
           HtmlLocator.nameOf(tree, node)
         )
@@ -339,6 +391,12 @@ describe("HtmlLocator", () => {
       ).toBeDefined()
       expect(HtmlLocator.getByRole(tree, "heading", { name: /two$/ }))
         .toBeDefined()
+    })
+
+    it("a global RegExp name matches the same on every query", () => {
+      const tree = el("div", {}, el("button", {}, text("Save")))
+      const save = HtmlLocator.role("button", { name: /Save/g })
+      expect(Locator.all(tree, Locator.and(save, save))).toHaveLength(1)
     })
 
     it("a label that both wraps and names a control counts once", () => {

@@ -55,7 +55,7 @@ export const Posts = Html.component({
         onFailure: () => h.p.children("Could not load posts"),
         // waiting covers both a refetch and a changed search, including debounce.
         onSuccess: ({ value, waiting }) =>
-          h.ul.attr("aria-busy", String(waiting)).children(
+          h.ul.attr("aria-busy", `${waiting}`).children(
             value.map((post) =>
               h.li.key(post.id).children(post.title)
             )

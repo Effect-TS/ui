@@ -1,9 +1,16 @@
 import { Session } from "#domain/Session"
 import { Command, Component, UiSchema, Validation } from "@effect/ui"
-import { Button, Field, fieldValidationProps, Input } from "@effect/ui-kit"
+import {
+  Button,
+  Field,
+  fieldValidationProps,
+  Form,
+  FormFocusInvalid,
+  Input
+} from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Duration, Effect, Option, Redacted, Schema } from "effect"
-import { AppRoute, LoggedOutRoute } from "../../routes.ts"
+import { LoggedOutRoute } from "../../routes.ts"
 
 const Rule = Validation.Rule
 
@@ -53,6 +60,8 @@ export class SimulateAuthRequest extends Command.Service<SimulateAuthRequest>()(
     })
   )
 }
+
+const LoginForm = Html.ref("LoginForm", "form")
 
 const FormField = <M>(h: Html.H<M>, options: {
   readonly key: string
@@ -142,7 +151,7 @@ export const LoginPageNoDeps = Html.component({
       $.evolve({
         submitting: false,
         form: (form) => LoginValidation.reject(form, { password: [error] })
-      })
+      }).run(FormFocusInvalid.make({ ref: LoginForm }))
   },
 
   view: (h, model) => {
@@ -158,43 +167,48 @@ export const LoginPageNoDeps = Html.component({
               "Hint: Use any email with password \"password\""
             )
           ),
-        h.form.attr("aria-label", "Sign in").attr("novalidate", "").class(
-          "space-y-6"
-        )
-          .on("submit", LoginPageMessage.SubmittedForm()).children(
-            FormField(h, {
-              key: "email",
-              label: "Email",
-              type: "email",
-              placeholder: "you@example.com",
-              state: validated.fields.email,
-              value: validated.fields.email.value,
-              disabled: model.submitting,
-              onUpdate: (value) => LoginPageMessage.ChangedEmail({ value })
-            }),
-            FormField(h, {
-              key: "password",
-              label: "Password",
-              type: "password",
-              placeholder: "Enter your password",
-              state: validated.fields.password,
-              value: Redacted.value(validated.fields.password.value),
-              disabled: model.submitting,
-              onUpdate: (value) =>
-                LoginPageMessage.ChangedPassword({
-                  value: Redacted.make(value)
-                })
-            }),
-            Button(h, { props: { type: "submit", disabled: !canSubmit } })
-              .class(
-                "w-full py-3 font-medium rounded-lg transition bg-blue-500 text-white cursor-pointer",
-                "enabled:hover:bg-blue-600 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed"
+        Form(h, {
+          onEmit: () => LoginPageMessage.SubmittedForm(),
+          view: (form) =>
+            form.root(
+              h.form.ref(LoginForm).attr("aria-label", "Sign in").class(
+                "space-y-6"
               )
-              .children(model.submitting ? "Signing in..." : "Sign In")
-          ),
+            ).children(
+              FormField(h, {
+                key: "email",
+                label: "Email",
+                type: "email",
+                placeholder: "you@example.com",
+                state: validated.fields.email,
+                value: validated.fields.email.value,
+                disabled: model.submitting,
+                onUpdate: (value) => LoginPageMessage.ChangedEmail({ value })
+              }),
+              FormField(h, {
+                key: "password",
+                label: "Password",
+                type: "password",
+                placeholder: "Enter your password",
+                state: validated.fields.password,
+                value: Redacted.value(validated.fields.password.value),
+                disabled: model.submitting,
+                onUpdate: (value) =>
+                  LoginPageMessage.ChangedPassword({
+                    value: Redacted.make(value)
+                  })
+              }),
+              Button(h, { props: { type: "submit", disabled: !canSubmit } })
+                .class(
+                  "w-full py-3 font-medium rounded-lg transition bg-blue-500 text-white cursor-pointer",
+                  "enabled:hover:bg-blue-600 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed"
+                )
+                .children(model.submitting ? "Signing in..." : "Sign In")
+            )
+        }),
         h.div.class("mt-6 text-center").children(
           h.span.class("text-gray-600").children("Back to "),
-          h.a.attr("href", AppRoute.print(LoggedOutRoute.Home())).class(
+          h.a.attr("href", LoggedOutRoute.Home.href()).class(
             "text-blue-500 hover:underline"
           ).children(
             "Home"

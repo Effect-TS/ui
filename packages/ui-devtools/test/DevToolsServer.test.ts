@@ -3,6 +3,7 @@ import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient"
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import { Command, MessageLog, Query, UiSchema } from "@effect/ui"
 import { DevTools, Inspector } from "@effect/ui-devtools"
+import * as DevToolsHeadless from "@effect/ui-devtools/DevToolsHeadless"
 import * as Control from "@effect/ui-devtools/internal/control"
 import * as Mcp from "@effect/ui-devtools/internal/mcp"
 import * as Remote from "@effect/ui-devtools/internal/remote"
@@ -426,6 +427,57 @@ describe("DevToolsServer", { concurrent: false }, () => {
   )
 
   it.live(
+    "truncates a headless app's Model over maxEntryBytes",
+    () =>
+      Effect.gen(function*() {
+        const { agent, url } = yield* serve()
+        const services = yield* Layer.build(
+          DevToolsHeadless.layer({ server: url, maxEntryBytes: 1 })
+        )
+        const log = Context.get(services, MessageLog.MessageLog)
+        const base = { session: "s", at: 0 }
+        log.record({ _tag: "SessionStarted", ...base, seq: 0, app: "Note" })
+        log.record({
+          _tag: "Mounted",
+          ...base,
+          seq: 1,
+          path: "/Note",
+          instance: 1,
+          component: Note,
+          props: { id: "a" },
+          model: {},
+          commands: [],
+          events: [],
+          adopted: false
+        } as MessageLog.Entry)
+        yield* agent.call<ReadonlyArray<any>>("list_sessions").pipe(
+          Effect.filterOrFail(([session]) => session?.last === 1),
+          Effect.retry(Schedule.spaced("10 millis")),
+          Effect.timeout("5 seconds")
+        )
+        const state = yield* agent.call("get_state", { instance: 1 })
+        assert.deepStrictEqual(state.model, { "~truncated": 2 })
+      }).pipe(Effect.scoped),
+    30_000
+  )
+
+  it.live("headless log connects with the provided WebSocket constructor", () =>
+    Effect.gen(function*() {
+      const urls: Array<string> = []
+      yield* Layer.build(
+        DevToolsHeadless.layerWebSocket({ server: "http://127.0.0.1:4774" })
+          .pipe(Layer.provide(
+            Layer.succeed(Socket.WebSocketConstructor, (url) => {
+              urls.push(String(url))
+              throw new Error("no WebSocket on this host")
+            })
+          ))
+      )
+      yield* until(() => urls.length > 0)
+      assert.deepStrictEqual(urls, ["ws://127.0.0.1:4774/log"])
+    }).pipe(Effect.scoped))
+
+  it.live(
     "shows live state that left the page's buffer before the server started",
     () =>
       Effect.gen(function*() {
@@ -526,6 +578,35 @@ describe("DevToolsServer", { concurrent: false }, () => {
         const state = yield* agent.call("get_state", { instance: 1 })
         assert.deepStrictEqual(state.props, { id: "c" })
         assert.strictEqual(state.queries.note[2], "Note c")
+      }).pipe(Effect.scoped),
+    30_000
+  )
+
+  it.live(
+    "keeps the host a native app's socket reports",
+    () =>
+      Effect.gen(function*() {
+        const { agent, url } = yield* serve()
+        const page = yield* Layer.build(
+          MessageLog.socket(url.replace("http", "ws") + "/log", {
+            host: "native"
+          }).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
+        )
+        Context.get(page, MessageLog.MessageLog).record({
+          _tag: "SessionStarted",
+          seq: 0,
+          at: 0,
+          session: "s",
+          app: "App"
+        })
+        const [session] = yield* agent.call<ReadonlyArray<any>>(
+          "list_sessions"
+        ).pipe(
+          Effect.filterOrFail(([session]) => session !== undefined),
+          Effect.retry(Schedule.spaced("10 millis")),
+          Effect.timeout("5 seconds")
+        )
+        assert.strictEqual(session.host, "native")
       }).pipe(Effect.scoped),
     30_000
   )

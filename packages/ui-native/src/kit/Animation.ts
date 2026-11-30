@@ -347,7 +347,9 @@ export const style: {
     from?: Style<number>
   ) => {
     install()
-    const spec: Record<string, Layer> = { ...(self.props.animation as Spec) }
+    const spec: Record<string, Layer> = {
+      ...(self.elementProps.animation as Spec)
+    }
     for (const key in style) {
       const value = style[key as keyof Style]
       // A transform with no keys, such as `[]` or `[{}]`, animates nothing.
@@ -511,17 +513,22 @@ export const set = (
   if (d == null || e === undefined) {
     const shown = plain.get(n)
     if (shown === undefined) return
-    // As with the driver, only the numeric leaves of the element's style
-    // are set, by their place in it. Fabric shows a transform flattened, one
-    // item per leaf.
+    // Match the driver: update numeric style leaves by position, and update
+    // targets only with a transition. Fabric flattens transforms to one item
+    // per leaf.
     const was = n.props.transform as ReadonlyArray<object> | undefined
+    const targets: Record<string, Layer> | undefined = transition &&
+      { ...shown }
     let flat: Array<object> | undefined
+    let items: Array<object> | undefined
     let i = 0
-    leaves(shown, (path, value) => {
+    leaves(shown, (path, value, layer) => {
       const [key, item, k] = path.split(".") as [keyof Style, string, string]
       if (k === undefined) {
-        const v = style[key]
-        if (typeof value === "number" && v !== undefined) n.host.set(n, key, v)
+        const v = style[key] as number | undefined
+        if (typeof value !== "number" || v === undefined) return
+        n.host.set(n, key, v)
+        if (targets !== undefined) targets[key] = { ...layer, value: v }
         return
       }
       const v = (style.transform as Transforms | undefined)?.[+item]?.[
@@ -529,12 +536,21 @@ export const set = (
       ]
       if (typeof value === "number" && v !== undefined) {
         ;(flat ??= [...was!])[i] = { [k]: v }
+        if (targets !== undefined) {
+          if (items === undefined) {
+            items = [...layer.value as Transforms]
+            targets[key] = { ...layer, value: items as Transforms }
+          }
+          items[+item] = { ...items[+item], [k]: v }
+        }
       }
       i++
     })
     if (flat !== undefined) n.host.set(n, "transform", flat)
     n.host.commit()
-    if (transition !== undefined) n.host.fire(n, "animationEnd", {})
+    if (targets === undefined) return
+    plain.set(n, targets)
+    n.host.fire(n, "animationEnd", {})
     return
   }
   const spec: Record<string, Layer> = {}
@@ -825,8 +841,8 @@ const setSpec = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
     else own.set(n, spec)
     return show(d, n, host)
   }
-  // Without a native driver, the view shows its targets, and reaches them
-  // at the commit.
+  // Without a native driver, changed targets take effect at commit.
+  // Unchanged targets preserve the values displayed by `set`.
   const last = plain.get(n)
   for (const key in last) {
     if (spec?.[key] === undefined) host.set(n, key, undefined)
@@ -834,8 +850,13 @@ const setSpec = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
   let moved = false
   for (const key in spec) {
     const layer = spec[key]!
+    const prev = last?.[key]?.value
+    // Compare before resolving: a number and an expression can resolve equally.
+    if (
+      prev !== undefined && JSON.stringify(layer.value) === JSON.stringify(prev)
+    ) continue
+    const was = prev ?? layer.from ?? layer.value
     const shown = resolve(layer.value, true)
-    const was = last?.[key]?.value ?? layer.from ?? layer.value
     if (JSON.stringify(shown) !== JSON.stringify(resolve(was, true))) {
       moved = true
     }
@@ -1135,7 +1156,10 @@ const evaluate = (v: Value): number => {
       }
       let k = 1
       while (k < last && x > at[k]!) k++
-      let t = (x - at[k - 1]!) / (at[k]! - at[k - 1]!)
+      const a = at[k - 1]!
+      // Match React Native's step behavior for zero-width segments.
+      if (a === at[k]) return x <= a ? to[k - 1]! : to[k]!
+      let t = (x - a) / (at[k]! - a)
       if (v.extrapolate === "clamp") t = Math.min(Math.max(t, 0), 1)
       return to[k - 1]! + t * (to[k]! - to[k - 1]!)
     }

@@ -7,7 +7,8 @@ import { keyOf, ownerValue, readsOf } from "./shared.ts"
 
 type Inst = Kernel.Instance
 
-interface Owning {
+/** @internal */
+export interface Owning {
   value: unknown
   readonly readers: Set<Inst>
   seq: number | undefined | void
@@ -134,7 +135,7 @@ const bindAll = (inst: Inst): boolean => {
   for (const read of readsOf(definitionOf(inst))) {
     const owned = read.key
     const was = reading.owners.get(owned)
-    const owner = nearest(inst, owned)
+    const owner = owned["~owner"]?.(inst) ?? nearest(inst, owned)
     if (owner === was && (owner !== undefined || read.optional)) continue
     Kernel.markDirty(inst)
     if (was !== undefined) {
@@ -163,6 +164,15 @@ const bindAll = (inst: Inst): boolean => {
   return true
 }
 
+/**
+ * Binds a reader to its owners again, once the services it found one through have settled or been replaced.
+ *
+ * @internal
+ */
+export const rebind = (inst: Inst): void => {
+  if (!inst.closed && bindAll(inst)) report(inst)
+}
+
 /** @internal */
 export const first = (inst: Inst): void => {
   const definition = definitionOf(inst)
@@ -170,7 +180,7 @@ export const first = (inst: Inst): void => {
   if (reads.length > 0) {
     const reading: Reading = { owners: new Map(), seen: new Map() }
     inst.reading = reading
-    if (!bindAll(inst)) return
+    if (!bindAll(inst)) return leave(inst)
     sharedOf(inst.tree).readers.add(inst)
     inst.look = (owner) =>
       (reading.owners.get(keyOf(owner))?.owning as Owning | undefined)?.value
@@ -226,6 +236,7 @@ export const sync = (
   next: Kernel.Next | undefined,
   seq: number | undefined | void
 ): void => {
+  inst.reselect?.()
   if (inst.owning !== undefined && !refresh(inst, seq)) return
   report(inst)
   const sends = next?.sends as ReadonlyArray<Component.Send> | undefined

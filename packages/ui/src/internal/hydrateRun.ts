@@ -6,6 +6,7 @@ import type * as Renderer from "../Renderer.ts"
 import type * as View from "../View.ts"
 import { runCodec } from "./codecRun.ts"
 import * as Kernel from "./kernel.ts"
+import * as lazy from "./lazy.ts"
 import { segmentOf } from "./paths.ts"
 import * as queryCore from "./queryCore.ts"
 import { restored } from "./sharedRun.ts"
@@ -94,7 +95,7 @@ const shippedOf = (state: Renderer.State): Shipped => {
 }
 
 const decode = (
-  component: Kernel.Runnable,
+  component: Kernel.Runnable | Component.Any,
   encoded: unknown,
   shipped?: queryCore.ShippedContext | undefined
 ): Exit.Exit<Decoded, unknown> | Fiber.Fiber<Decoded, unknown> =>
@@ -227,6 +228,9 @@ export const make = (
     if (resuming && resumed.delete(rec)) return false
     const served = serves(owner, path)
     if (view.alive === undefined) active?.child(path, served)
+    // A served lazy child keeps the server's nodes while its module loads.
+    const pending = lazy.isLazy(component)
+    if (pending && (!served || view.alive !== undefined)) return false
     const from = served
       ? state as Saved
       : supplyOf(owner, path, view.alive !== undefined)
@@ -251,7 +255,7 @@ export const make = (
     const behind = receiver !== undefined
     const away = served && view.alive !== undefined &&
       active?.has(path) === false
-    const exit = behind
+    const exit = behind || pending
       ? undefined
       : decode(component, from[path], shipped()?.lookup)
     if (exit !== undefined && Exit.isExit(exit) && !away) {
@@ -299,11 +303,28 @@ export const make = (
         finish()
       })
     }
-    if (exit !== undefined && Exit.isExit(exit)) go(exit)
-    else if (exit !== undefined) {
+    const run = (
+      exit: Exit.Exit<Decoded, unknown> | Fiber.Fiber<Decoded, unknown>
+    ) => {
+      if (Exit.isExit(exit)) return go(exit)
       exit.addObserver(go)
       drops.set(rec, [owner, () => exit.interruptUnsafe()])
-    } else {
+    }
+    if (pending) {
+      // Decodes before resuming, so the range is held once. Runs once: on
+      // load, or when the child is replaced first.
+      const loaded = () => {
+        if (!drops.delete(rec)) return
+        const page = lazy.componentOf(component)
+        if (rec.inst !== owner || page === undefined) {
+          return go(Exit.interrupt())
+        }
+        run(decode(page, from[path], shipped()?.lookup))
+      }
+      component.preload().then(loaded)
+      drops.set(rec, [owner, loaded])
+    } else if (exit !== undefined) run(exit)
+    else {
       let waiting = true
       const wake = () => {
         if (!waiting) return

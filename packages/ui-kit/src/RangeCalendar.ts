@@ -151,6 +151,7 @@ import {
   sameDay,
   toDay
 } from "./internal/calendar.ts"
+import { isHover } from "./internal/interaction.ts"
 
 /**
  * Props for a `RangeCalendar`.
@@ -304,7 +305,7 @@ export const RangeCalendar = Html.component({
     const cellPart = p.part(
       "td",
       (b, date: DateTime.Utc) =>
-        b.attr("aria-selected", String(inRange(date, selected)))
+        b.attr("aria-selected", `${inRange(date, selected)}`)
     )
 
     const min = normalizeOptional(props.min)
@@ -323,7 +324,10 @@ export const RangeCalendar = Html.component({
             "data-range-end": flag(shown !== null && sameDay(date, shown.end)),
             "data-in-range": flag(inRange(date, shown))
           })
-          .on("mouseenter", () => inert ? undefined : preview(date))
+          .on(
+            "pointerenter",
+            (payload) => inert || !isHover(payload) ? undefined : preview(date)
+          )
           .on("focus", () => preview(date))
           .on(
             "keydown",

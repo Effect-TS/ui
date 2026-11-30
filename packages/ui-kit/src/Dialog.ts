@@ -14,10 +14,10 @@
  * | Part           | Element                                              |
  * | :------------- | :--------------------------------------------------- |
  * | `trigger`      | `<button>` that opens the dialog                       |
- * | `portal`       | `<dialog>` in the top layer, around the parts below  |
+ * | `portal`       | `<div>` in the top layer, around the parts below     |
  * | `backdrop`     | `<div>` that covers the page                           |
  * | `viewport`     | `<div>` that positions the popup                       |
- * | `popup`        | `<div>` with the dialog's content                      |
+ * | `popup`        | `<div>` with the dialog role and the dialog's content  |
  * | `title`        | a heading, `<h1>` to `<h6>`, that labels the dialog          |
  * | `description`  | `<p>` that describes the dialog                        |
  * | `close`        | `<button>` that closes the dialog                      |
@@ -26,24 +26,27 @@
  *
  * Each part takes the consumer's builder and returns it with the part
  * applied, and the consumer adds the children:
- * `dialog.portal(h.dialog)?.children(dialog.popup(h.div).children(dialog.title(h.h2).children("Settings")))`.
+ * `dialog.portal(h.div)?.children(dialog.popup(h.div).children(dialog.title(h.h2).children("Settings")))`.
  * The portal returns `undefined` while the dialog is closed, unless
  * `keepMounted`, and the backdrop returns `undefined` in a nested dialog, unless
  * `forceRenderBackdrop`. `backdrop` and `viewport` are optional. A part's result
  * is a builder, so it can also be another kit call's `element`, such as a
  * ui-kit Button's.
  *
- * The portal is a `<dialog>` shown as a manual popover, in every mode, so it
- * sits in the top layer and needs no portal to another place in the document.
+ * The portal is a presentational `<div>` shown as a manual popover, in every
+ * mode, so it sits in the top layer and needs no portal to another place in
+ * the document. The popup is the element with `role="dialog"`, so the dialog's
+ * accessible bounds are the popup's.
  * With `topLayer: false` it stays in place instead, as **In place** below
  * describes.
- * The kit resets its box inline to an empty one at the viewport's corner,
- * with nothing visible of its own, so style the backdrop, viewport and popup
- * as fixed-position layers:
+ * The kit resets its box inline to a strip along the viewport's top edge,
+ * with no height and nothing visible of its own, so it takes no presses: an
+ * unstyled popup shows there, as wide as the viewport. Style the backdrop,
+ * viewport and popup as fixed-position layers:
  * `.viewport { position: fixed; inset: 0; display: grid; place-items: center }`.
  * With `modal: true`, the kit draws a transparent layer over the whole
- * viewport as the portal's first child, before the consumer's children. It
- * takes the presses meant for the page behind. A closed `keepMounted` portal
+ * viewport as the portal's first child, before the consumer's children and
+ * beneath them. It takes the presses meant for the page behind. A closed `keepMounted` portal
  * keeps it, inert, so the children after it keep their elements when the
  * dialog opens.
  *
@@ -81,8 +84,9 @@
  * Focus already inside the popup stays. Opened by touch, it focuses the popup
  * instead of the first field, so the on-screen keyboard doesn't open, but
  * still focuses an `initialFocus` element. `initialFocus: false` leaves focus
- * where it is. When the focused element inside is removed or hidden, focus
- * moves to the popup.
+ * where it is unless `modal: true`, which focuses the popup because the
+ * background is inert. When the focused element inside is removed or hidden,
+ * focus moves to the popup.
  *
  * As soon as the close starts, focus moves to the `finalFocus` element,
  * unless the dialog closed because focus left it, or because a press outside
@@ -94,24 +98,33 @@
  * once the finger lifts, so a tap on a field of the page keeps the field
  * focused. The popup is `inert` while the dialog closes, so during the exit
  * transition Tab skips it and screen readers don't reach it. Tab stays
- * inside a dialog with `modal: true` or `modal: "trap-focus"`.
+ * inside a dialog with `modal: true` or `modal: "trap-focus"`. Containment
+ * covers this document only: a modal takes back focus moved from the page
+ * into an iframe behind it, but not focus moved from one iframe's document
+ * straight into another's.
  *
  * **Modes**
  *
- * - `modal: true`, the default: the page behind takes no presses, the page
- *   doesn't scroll, focus stays inside, and the page is hidden from screen
- *   readers.
+ * - `modal: true`, the default: the page behind is `inert`, so it takes no
+ *   presses or focus and is hidden from screen readers and find-in-page, and
+ *   it doesn't scroll. Focus stays inside.
  * - `modal: "trap-focus"`: focus stays inside and the page is hidden from
- *   screen readers, but the page behind still scrolls and takes clicks.
+ *   screen readers with `aria-hidden`, but the page behind still scrolls and
+ *   takes clicks.
  * - `modal: false`: the page stays usable, and the dialog asks to close when
- *   focus leaves it. The portal has `aria-modal="false"`, as Chromium takes
- *   any `<dialog>` in the top layer as modal.
+ *   focus leaves it.
  *
- * The page is hidden with `aria-hidden` on everything outside the dialog,
- * except live regions such as the toasts. The scroll lock keeps the space of
- * the scrollbar, so the page doesn't shift, and leaves a lock the page
- * already has alone. Both end as soon as the close starts, so the page takes
- * presses and scrolls during the exit transition.
+ * The popup has `aria-modal="true"` in the first two modes. Live regions, such
+ * as the toasts, are never hidden, and what the page adds while the dialog is
+ * open is hidden too. So is a popover shown above it, except the DevTools
+ * inspector. A dialog opened later with `modal: false` stays usable above a
+ * modal one. The scroll lock keeps the space of the scrollbar, so the page
+ * doesn't shift, and leaves a lock the page already has alone. It also stops
+ * one-finger drags outside the popup, which scroll the page on iOS Safari
+ * otherwise. Give a scrolling popup `overscroll-behavior: contain` so its
+ * scroll doesn't carry on to the page there. Background hiding and scroll
+ * locking end as soon as the close starts, so the page takes presses and
+ * scrolls during the exit transition.
  *
  * A press outside the popup asks the topmost dialog to close: a click with
  * the main mouse button that starts and ends outside, or one finger. A press
@@ -133,19 +146,18 @@
  * viewport, a finger closes the dialog as it touches and the tap's click is
  * dropped, so it doesn't land on the page behind it.
  *
- * The modal is the kit's, not the browser's: find-in-page and a script's
- * `focus()` still reach the page behind it. On Android, in a browser with
- * `CloseWatcher` such as Chrome, the back gesture asks the topmost open
- * dialog to close, with `close-watcher`, and a refused close keeps it open as
- * often as back is used. Firefox on Android has no `CloseWatcher`, so back
- * doesn't reach the dialog there. On desktop and iOS, close requests other
- * than Escape don't reach it.
+ * On Android, in a browser with `CloseWatcher` such as Chrome, the back
+ * gesture asks the topmost open dialog to close, with `close-watcher`, and a
+ * refused close keeps it open as often as back is used. Firefox on Android
+ * has no `CloseWatcher`, so back doesn't reach the dialog there. On desktop
+ * and iOS, close requests other than Escape don't reach it.
  *
  * **In place**
  *
- * With `topLayer: false`, the portal is a `<dialog open>` where the view
- * draws it, like Base UI's portal given a `container`, so an ancestor's
- * `overflow`, `position` and stacking context apply to it. Its box is reset
+ * With `topLayer: false`, the portal is a `<div>` where the view draws it,
+ * `hidden` while the dialog doesn't show, like Base UI's portal given a
+ * `container`, so an ancestor's `overflow`, `position` and stacking context
+ * apply to it. Its box is reset
  * to none of its own, so the backdrop, viewport and popup are positioned
  * against the nearest positioned ancestor:
  * `.card { position: relative; overflow: hidden }` with
@@ -153,8 +165,8 @@
  * card. Popups in the top layer, such as the toasts, stay above it.
  *
  * A dialog in place is never modal, whatever `modal` says: no scroll lock,
- * no `aria-hidden` and no layer over the viewport. It still asks to close
- * on Escape, a press outside and focus leaving it.
+ * nothing hidden or inert and no layer over the viewport. It still asks to
+ * close on Escape, a press outside and focus leaving it.
  *
  * **Nesting**
  *
@@ -212,7 +224,7 @@
  *       view: (dialog) =>
  *         h.div(
  *           dialog.trigger(h.button.class("button")).children("Settings"),
- *           dialog.portal(h.dialog)?.children(
+ *           dialog.portal(h.div)?.children(
  *             dialog.viewport(h.div.class("viewport")).children(
  *               dialog.popup(h.div.class("popup")).children(
  *                 dialog.title(h.h2).children("Settings"),
@@ -253,6 +265,7 @@ import {
   withStyle,
   withTokens
 } from "./internal/attributes.ts"
+import { blockers } from "./internal/blocker.ts"
 import {
   byAttribute,
   focusable,
@@ -261,6 +274,7 @@ import {
   isHTMLElement,
   listenTrees,
   rootOf,
+  showsIn,
   tabbablesIn
 } from "./internal/dom.ts"
 import {
@@ -280,15 +294,17 @@ import {
   topFor
 } from "./internal/layers.ts"
 import {
-  hideOthers,
-  lockScroll,
+  blocked,
+  holdLayer,
   modalOf,
   nextLayerOrder
 } from "./internal/modal.ts"
 import {
+  dialogBox,
+  dialogPortal,
   inKept,
-  inPlaceBox,
-  portalBox,
+  layered,
+  portalStyle,
   raiseAboveShown
 } from "./internal/topLayer.ts"
 import {
@@ -366,10 +382,11 @@ export type DialogInteraction = typeof DialogInteraction.Type
  *   attributes, and its backdrop draws. It is still on top, so only it hears
  *   Escape and outside presses. For a popup that isn't a second dialog to
  *   the user, such as a date picker in a form.
- * - `initialFocus`: `false` leaves focus where it is when the dialog opens.
- *   Clearing it while the dialog is open moves focus in as an open does.
+ * - `initialFocus`: `false` leaves focus where it is when the dialog opens,
+ *   or with `modal: true` focuses the popup. Clearing it while the dialog is
+ *   open moves focus in as an open does.
  * - `finalFocus`: `false` leaves focus where it is when the dialog closes.
- * - `id`: the portal's `id`, generated when left out. Set it to pair the
+ * - `id`: the popup's `id`, generated when left out. Set it to pair the
  *   dialog with a `DialogTrigger` drawn somewhere else, as its `popupId`.
  * - `openMethod`: how the user opened the dialog, for a dialog opened from a
  *   `DialogTrigger`, whose press reports it. It wins over the one the
@@ -523,12 +540,7 @@ const dismiss = (
     DialogEvents.RequestedClose({ reason })
   )
 
-const blocker = new Html.Element<never>("div").attrs({
-  role: "presentation",
-  style: "position:fixed;inset:0;" + noSelect
-})
-const layer = View.toNode(blocker)
-const inertLayer = View.toNode(blocker.attr("inert", ""))
+const blocker = blockers("data-dialog-blocker")
 
 const closestOf = (
   target: Node,
@@ -537,7 +549,7 @@ const closestOf = (
   (isElement(target) ? target : target.parentElement)?.closest(selector)
 
 const inNested = (dialog: Element, element: Element): boolean =>
-  element.parentElement?.closest("dialog") !== dialog
+  element.parentElement?.closest(dialogPortal) !== dialog
 
 const tabbables = (dialog: Element, root: Element): Array<HTMLElement> =>
   tabbablesIn(root).filter((element) => !inNested(dialog, element))
@@ -557,7 +569,6 @@ const TrackDialogArgs = {
   closedByOutsidePress: Schema.Boolean,
   triggerId: Schema.NullOr(Schema.String),
   holdExit: Schema.Boolean,
-  portalId: Schema.String,
   popupId: Schema.String
 }
 
@@ -568,27 +579,29 @@ const orderOf = ({ layers }: Stack, node: Element): number =>
 
 const inDialogAbove = (
   stack: Stack,
-  node: HTMLDialogElement,
+  node: HTMLElement,
   target: Node
 ): boolean => {
-  const other = closestOf(target, "dialog")
+  const other = closestOf(target, dialogPortal)
   if (other == null || other === node || other.contains(node)) return false
   const index = orderOf(stack, other)
   return index === -1 || index > orderOf(stack, node)
 }
 
-// A popover that isn't in the stack of layers, such as a toast. One that is,
-// such as a `Dismissal` layer drawn as a popover, leaves Escape to the stack.
+// A popover outside the stack, such as a toast, or in it for Escape only,
+// such as a tooltip. A full layer, such as a `Dismissal` popover, leaves
+// Escape to the stack.
 const inOtherLayer = (
   stack: Stack,
-  node: HTMLDialogElement,
+  node: HTMLElement,
   target: Node
 ): boolean => {
   const other = closestOf(target, "[popover]")
   return other != null && other !== node && !other.contains(node) &&
     !node.contains(other) &&
     !stack.layers.some((layer) =>
-      layer.node.contains(target) && !layer.node.contains(node)
+      !layer.escapeOnly && layer.node.contains(target) &&
+      !layer.node.contains(node)
     )
 }
 
@@ -596,7 +609,7 @@ const inOtherLayer = (
 const TrackDialog = Mount.makeStream(
   "TrackDialog",
   { args: TrackDialogArgs, beforeCommit: true },
-  (node: HTMLDialogElement, args, changes) =>
+  (node: HTMLElement, args, changes) =>
     Stream.callback<DialogMessage>((queue) => {
       const document = node.ownerDocument
       const frame = frameOf(document.defaultView)
@@ -622,9 +635,9 @@ const TrackDialog = Mount.makeStream(
       }
       const topmost = (claim: Claim, event?: Event) =>
         current.topmost && topFor(stack, claim, event) === entry
-      const controls = `[aria-controls="${CSS.escape(args.portalId)}"]`
+      const controls = `[aria-controls="${CSS.escape(args.popupId)}"]`
       const anyTrigger = `${controls},[data-dialog-trigger="${
-        CSS.escape(args.portalId)
+        CSS.escape(args.popupId)
       }"]`
       const onTrigger = (target: Node): boolean =>
         closestOf(target, anyTrigger) != null ||
@@ -649,6 +662,8 @@ const TrackDialog = Mount.makeStream(
         ? active
         : null
       const visited: Array<HTMLElement> = []
+      let moves = 0
+      let handoff = false
       let added = new WeakSet<Node>()
       const record = (records: ReadonlyArray<MutationRecord>) => {
         for (const { addedNodes } of records) {
@@ -670,8 +685,10 @@ const TrackDialog = Mount.makeStream(
 
       const focusFirst = (from: Element | null) => {
         const root = popup()
-        if (root.contains(from)) return
+        if (from !== root && root.contains(from)) return
         if (!current.initialFocus) {
+          // The page behind a modal is inert, so focus can't stay there.
+          if (current.modal === true) return handOff(root)
           const focused = focusedNow()
           if (focused === null || !node.contains(focused)) return
           if (
@@ -691,16 +708,32 @@ const TrackDialog = Mount.makeStream(
         handOff(marked ?? root, visible)
       }
 
+      // iOS Safari scrolls the page under `overflow: hidden`, so a modal
+      // cancels drags on the kit's layer, the backdrop or the viewport, but
+      // not a pinch zoom.
+      const onTouchMove = (event: TouchEvent) => {
+        if (
+          event.touches.length < 2 && !popup().contains(event.target as Node)
+        ) event.preventDefault()
+      }
       let release: (() => void) | undefined
       const hold = () => {
         release?.()
         release = undefined
-        if (!current.open || current.modal === false) return
-        const shown = hideOthers(node, order)
-        const unlock = current.modal === true ? lockScroll(document) : undefined
+        if (!current.open) return
+        const modal = current.modal === true
+        const held = holdLayer(node, order, {
+          scroll: modal,
+          touch: false,
+          hide: [],
+          mode: modal ? "inert" : current.modal === false ? "keep" : "hide"
+        })
+        if (modal) {
+          node.addEventListener("touchmove", onTouchMove, { passive: false })
+        }
         release = () => {
-          shown()
-          unlock?.()
+          held()
+          node.removeEventListener("touchmove", onTouchMove)
         }
       }
 
@@ -757,7 +790,7 @@ const TrackDialog = Mount.makeStream(
         if (root.contains(target) || onTrigger(target)) return false
         if (current.modal === true) {
           return isElement(target) && target !== node &&
-            target.closest("dialog") === node &&
+            target.closest(dialogPortal) === node &&
             (target.contains(root) ||
               target.getAttribute("role") === "presentation")
         }
@@ -765,7 +798,7 @@ const TrackDialog = Mount.makeStream(
       }
       const hasBackdrop = (): boolean =>
         node.querySelector(
-          `[data-dialog-backdrop="${CSS.escape(args.portalId)}"]`
+          `[data-dialog-backdrop="${CSS.escape(args.popupId)}"]`
         ) !== null
       const touches = new Set<number>()
       let pressed: string | undefined
@@ -831,8 +864,33 @@ const TrackDialog = Mount.makeStream(
         send(DialogMessage.PressedOutside({ pointerType: pointerType ?? "" }))
       }
 
+      // A redirect in a `focus` handler can prevent the original element's
+      // `focusin`, so count moves during `focus` instead.
+      const onFocus = (event: FocusEvent) => {
+        if (!showsIn(node, event.target as Node | null)) return
+        if (handoff) handoff = false
+        else moves++
+      }
+      // Ignore the browser's initial focus handoff, which runs synchronously
+      // as the popover shows. Later focus moves still count.
+      const onBeforeToggle = (event: ToggleEvent) => {
+        if (event.newState !== "open") return
+        handoff = true
+        queueMicrotask(() => (handoff = false))
+      }
+      // Takes focus back from what `inert` misses, and reports whether it did.
+      const reclaim = (target: Node | null): boolean => {
+        if (!current.open || target === null || !blocked(node, target)) {
+          return false
+        }
+        if (lastFocused === null || !takes(lastFocused)) handOff(popup())
+        return true
+      }
+      // Focus moving into an iframe's document sends this one only `blur`.
+      const onBlur = () => queueMicrotask(() => reclaim(focusedNow()))
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
+        if (reclaim(target)) return
         focusInside = target !== null && node.contains(target)
         if (focusInside) lastFocused = target as HTMLElement
         else if (isHTMLElement(target) && visited.push(target) > 20) {
@@ -866,9 +924,10 @@ const TrackDialog = Mount.makeStream(
       }
       const observer = new MutationObserver(recover)
 
-      const opening = (from: Element | null) =>
+      const opening = (from: Element | null, since = moves) =>
         frame(() => {
-          if (current.open && topmost("focus")) focusFirst(from)
+          const moved = moves > since && showsIn(popup(), focusedNow())
+          if (current.open && topmost("focus") && !moved) focusFirst(from)
           const focused = focusedNow()
           focusInside = node.contains(focused)
           if (focusInside) lastFocused = focused as HTMLElement
@@ -888,7 +947,7 @@ const TrackDialog = Mount.makeStream(
           closedByOutsidePress,
           closeMethod,
           finalFocus,
-          portalId
+          popupId
         } = current
         const focused = focusedNow() as HTMLElement | null
         const away = !held && focused !== null && focused !== document.body &&
@@ -898,7 +957,7 @@ const TrackDialog = Mount.makeStream(
         if (
           focused !== null && !node.contains(focused) &&
           stack.layers.some((other) =>
-            other.open() && other.node.contains(focused) &&
+            !other.escapeOnly && other.open() && other.node.contains(focused) &&
             !parents.includes(other)
           )
         ) return
@@ -909,7 +968,7 @@ const TrackDialog = Mount.makeStream(
         const visible = closeMethod === "keyboard"
         const marked = closedByFocusOut || (closedByOutsidePress && away)
           ? null
-          : byAttribute(rootOf(node), "data-final-focus", portalId)
+          : byAttribute(rootOf(node), "data-final-focus", popupId)
         if (marked != null && focusable(marked)) return handOff(marked, visible)
         if (away) return
         const back = [trigger, before, ...[...visited].reverse()].find((
@@ -949,9 +1008,12 @@ const TrackDialog = Mount.makeStream(
         if (next.open && next.triggerId !== previous.triggerId) {
           trigger = findTrigger() ?? trigger
         }
+        // Focus left on the page moves in once the page turns inert.
         if (
-          next.open && previous.open && next.initialFocus &&
-          !previous.initialFocus
+          next.open && previous.open &&
+          (next.initialFocus && !previous.initialFocus ||
+            next.modal === true && previous.modal !== true &&
+              !node.contains(focusedNow()))
         ) opening(focusedNow())
         if (next.open !== previous.open || next.modal !== previous.modal) hold()
         if (next.open !== previous.open) rewatch(stack)
@@ -979,7 +1041,8 @@ const TrackDialog = Mount.makeStream(
         if (showed || signal.aborted) return
         showed = true
         raiseAboveShown(node, signal)
-        opening(active)
+        // Include focus moves made during mounting, before this call.
+        opening(active, 0)
       }
 
       return Effect.acquireRelease(
@@ -991,8 +1054,11 @@ const TrackDialog = Mount.makeStream(
           listenTrees(node, "pointerup", onPointerEnd, captured)
           listenTrees(node, "pointercancel", onPointerEnd, captured)
           listenTrees(node, "click", onClick, captured)
+          listenTrees(node, "focus", onFocus, captured)
           listenTrees(node, "focusin", onFocusIn, captured)
+          node.addEventListener("beforetoggle", onBeforeToggle, { signal })
           node.addEventListener("focusout", onFocusOut, { signal })
+          document.defaultView?.addEventListener("blur", onBlur, { signal })
           if (document.body !== null) {
             page.observe(document.body, { subtree: true, childList: true })
           }
@@ -1175,24 +1241,29 @@ export const DialogTrigger = <Msg, R = never>(
  * it passes in, including the ones a state leaves absent: on the trigger
  * `type`, `aria-haspopup`, `aria-expanded`, `aria-controls`, `data-popup-open`,
  * and `data-dialog-trigger`, which the dialog tells its triggers by; on the
- * portal `id`, `popover`, `open` and `aria-modal` (`open` alone with
- * `topLayer: false`); `role` on the backdrop and the viewport; the data
- * attributes on the backdrop (including `data-dialog-backdrop`), viewport and
- * popup; `id`, `tabindex` and `inert` on the popup; `type` on the close
- * part; `autofocus` on `initialFocus`; and
- * `data-final-focus`, which the dialog finds the element by, on `finalFocus`.
+ * portal `popover` (`hidden` with `topLayer: false`) and
+ * `data-dialog-portal`, which the dialog tells its portal by; `role` on the
+ * backdrop and the viewport; the data attributes on the backdrop (including
+ * `data-dialog-backdrop`), viewport and popup; `id`, `role`, `aria-modal`,
+ * `tabindex` and `inert` on the popup; `type` on the close part;
+ * `autofocus` on `initialFocus`; and `data-final-focus`, which the dialog
+ * finds the element by, on `finalFocus`.
  * The title and description keep an `id` the consumer gives them, and get a
- * generated one otherwise. The portal's `aria-labelledby` and `aria-describedby`
+ * generated one otherwise. The popup's `aria-labelledby` and `aria-describedby`
  * point at the title and description that are drawn, after the consumer's
- * own. The portal's box, the backdrop's `user-select`, the `pointer-events` of
- * the closing backdrop and viewport, and the popup's `--nested-dialogs` are added
- * after the consumer's inline style. A handler the consumer adds to a part
- * runs after the dialog's own.
+ * own. Consumer inline styles override the portal's box defaults. The
+ * backdrop's `user-select`, the closing backdrop's and viewport's
+ * `pointer-events`, and the popup's `--nested-dialogs` are added after
+ * consumer styles. A handler the consumer adds to a part runs after the
+ * dialog's own.
  *
  * On a host that doesn't run mounts, such as `TestHost`, an open dialog
- * shows, so `HtmlPlay` finds it. On the server, an open dialog in place
- * renders `open`, and one in the top layer stays hidden until the client's
- * first commit. On both, the dialog stays at `data-starting-style` and
+ * shows, so `HtmlPlay` finds it. Backdrop clicks request closure with reason
+ * `outside-press` unless `disablePointerDismissal` is set. Escape and other
+ * outside presses are not handled on these hosts. On the server, an open
+ * dialog in place renders without `hidden`, and one in the top layer stays
+ * hidden until the client's first commit. On both, the dialog stays at
+ * `data-starting-style` and
  * closes without waiting for a transition.
  *
  * History restore saves nothing of it: after Back, forward or a reload it
@@ -1296,10 +1367,9 @@ export const Dialog = Html.component({
     const transitionStatus: DialogTransitionStatus = statusOf(model, props)
     const nested = p.reads.parent !== undefined && props.nested !== false
     const nestedDialogs = model.nestedOpen
-    const portalId = props.id ?? p.id("portal")
     const openMethod = open ? props.openMethod ?? model.openMethod : null
     const activeTrigger = props.triggerId ?? model.trigger
-    const popupId = p.id("popup")
+    const popupId = props.id ?? p.id("popup")
     let triggers = 0
     let titleId: string | undefined
     let descriptionId: string | undefined
@@ -1319,7 +1389,7 @@ export const Dialog = Html.component({
         const button = triggerAttrs(
           b.attr("id", key),
           open && (activeTrigger === null || activeTrigger === key),
-          portalId
+          popupId
         )
         // A click can still reach a disabled button from an element inside it.
         return disabled
@@ -1346,33 +1416,19 @@ export const Dialog = Html.component({
       }
     )
 
-    const portalPart = p.part("dialog", (b) => {
-      const identified = b
-        .attr("id", portalId)
-        .attr("aria-modal", modal === false ? "false" : undefined)
-      // In place, set `open` directly: `.open()` calls `dialog.show()`, which ignores `initialFocus: false`.
-      const placed = topLayer
-        ? identified.open(false).popover("manual", shown)
-        : identified.attr("open", flag(shown))
-      const dialog = placed
+    const portalPart = p.part("div", (b) => {
+      const dialog = layered(
+        b.attr("data-dialog-portal", popupId),
+        topLayer,
+        shown
+      )
         .forward((node) =>
-          node
-            .attrs({
-              style: withStyle(
-                node.elementAttrs.style,
-                topLayer ? portalBox : inPlaceBox
-              ),
-              "aria-labelledby": withTokens(
-                node.elementAttrs["aria-labelledby"],
-                titleId
-              ),
-              "aria-describedby": withTokens(
-                node.elementAttrs["aria-describedby"],
-                descriptionId
-              )
-            })
+          node.attr(
+            "style",
+            portalStyle(node.elementAttrs.style, topLayer, dialogBox)
+          )
         )
-        .children(modal === true && (open ? layer : inertLayer))
+        .children(modal === true && (open ? blocker.open : blocker.closed))
       if (!shown) return dialog
       return dialog.onMount(
         TrackDialog({
@@ -1390,14 +1446,13 @@ export const Dialog = Html.component({
           closedByOutsidePress: model.reason === "outside-press",
           triggerId: activeTrigger,
           holdExit: props.holdExit === true,
-          portalId,
           popupId
         })
       )
     })
     const portal = View.wrapPart(
       portalPart,
-      <B extends View.PartTarget<"dialog">>(
+      <B extends View.PartTarget<"div">>(
         element: B
       ): ReturnType<B["attr"]> | undefined => {
         const out = portalPart(element)
@@ -1405,9 +1460,9 @@ export const Dialog = Html.component({
       }
     )
 
-    const backdropPart = p.part("div", (b) =>
-      states(b)
-        .attrs({ role: "presentation", "data-dialog-backdrop": portalId })
+    const backdropPart = p.part("div", (b) => {
+      const part = states(b)
+        .attrs({ role: "presentation", "data-dialog-backdrop": popupId })
         .forward((node) =>
           node.attr(
             "style",
@@ -1416,7 +1471,13 @@ export const Dialog = Html.component({
               open ? noSelect : noSelect + ";" + passThrough
             )
           )
-        ))
+        )
+      // Avoid duplicate close requests: TrackDialog handles outside presses while mounted.
+      return model.mounted ? part : part.on(
+        "click",
+        ({ pointerType }) => DialogMessage.PressedOutside({ pointerType })
+      )
+    })
     const backdrop = View.wrapPart(
       backdropPart,
       <B extends View.PartTarget<"div">>(
@@ -1437,18 +1498,34 @@ export const Dialog = Html.component({
               withStyle(node.elementAttrs.style, passThrough)
             )
         ))
-    const popup = p.part("div", (b) =>
-      nesting(b)
-        .attrs({ id: popupId, tabindex: "-1", inert: flag(!open) })
+    const popup = p.part("div", (b) => {
+      const part = nesting(b)
+        .attrs({
+          id: popupId,
+          role: "dialog",
+          "aria-modal": modal === false ? undefined : "true",
+          tabindex: "-1",
+          inert: flag(!open)
+        })
         .forward((node) =>
-          node.attr(
-            "style",
-            withStyle(
+          node.attrs({
+            style: withStyle(
               node.elementAttrs.style,
               `--nested-dialogs:${nestedDialogs}`
+            ),
+            "aria-labelledby": withTokens(
+              node.elementAttrs["aria-labelledby"],
+              titleId
+            ),
+            "aria-describedby": withTokens(
+              node.elementAttrs["aria-describedby"],
+              descriptionId
             )
-          )
-        ))
+          })
+        )
+      // Keeps a click inside from reaching a backdrop drawn around the popup.
+      return model.mounted ? part : part.on("click", () => undefined)
+    })
 
     const titlePart = p.part(
       ["h1", "h2", "h3", "h4", "h5", "h6"],
@@ -1493,7 +1570,7 @@ export const Dialog = Html.component({
     const initialFocus = p.part((b) =>
       b.attr("autofocus", props.initialFocus === false ? undefined : "")
     )
-    const finalFocus = p.part((b) => b.attr("data-final-focus", portalId))
+    const finalFocus = p.part((b) => b.attr("data-final-focus", popupId))
     return {
       open,
       mounted: shown,

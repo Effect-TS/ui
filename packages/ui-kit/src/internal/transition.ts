@@ -20,6 +20,7 @@ export const whenFinished = (
   const running = elements().flatMap((element) =>
     element?.getAnimations?.() ?? []
   ).filter(finite)
+  if (running.length === 0) return done()
   Promise.all(running.map((animation) => animation.finished)).then(
     () => {
       if (live()) done()

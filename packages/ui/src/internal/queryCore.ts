@@ -184,35 +184,96 @@ interface Subscriber {
   readonly listener: (value: boolean) => void
 }
 
+/** What a signal listens to, such as a document or window. */
+interface Source {
+  addEventListener(name: string, listener: (event?: Event) => void): void
+  removeEventListener(name: string, listener: (event?: Event) => void): void
+}
+
 /**
- * A settable signal, for tests and for host Layers.
+ * A signal that listens to `names` on `source` only while subscribed;
+ * unsubscribed, `get` calls `read()`. Nested changes are delivered in order.
+ * A listener's throw goes to `report`, which by default rethrows it in a
+ * microtask so the other listeners still run.
+ *
+ * @internal
+ */
+export const makeSourceSignal = (
+  source: Source | null,
+  names: ReadonlyArray<string>,
+  read: (event?: Event) => boolean,
+  report: (error: unknown) => void = (error) =>
+    queueMicrotask(() => {
+      throw error
+    })
+): Query.Signal => {
+  const listeners = new Set<Subscriber>()
+  let current = true
+  // Each change with the listeners subscribed when it happened.
+  let queue: Array<readonly [boolean, ReadonlyArray<Subscriber>]> | undefined
+  const on = (event?: Event) => {
+    const value = read(event)
+    if (value === current) return
+    current = value
+    const change = [value, Array.from(listeners)] as const
+    if (queue !== undefined) return void queue.push(change)
+    queue = [change]
+    try {
+      for (const [next, subscribed] of queue) {
+        for (const sub of subscribed) {
+          if (!listeners.has(sub)) continue
+          try {
+            sub.listener(next)
+          } catch (error) {
+            report(error)
+          }
+        }
+      }
+    } finally {
+      queue = undefined
+    }
+  }
+  return {
+    get: () => listeners.size === 0 ? read() : current,
+    subscribe: (listener) => {
+      if (listeners.size === 0) {
+        current = read()
+        for (const name of names) source?.addEventListener(name, on)
+      }
+      const sub = { listener }
+      listeners.add(sub)
+      return () => {
+        if (!listeners.delete(sub) || listeners.size > 0) return
+        for (const name of names) source?.removeEventListener(name, on)
+      }
+    }
+  }
+}
+
+/**
+ * A settable signal, for tests. `set` rethrows a listener's error.
  *
  * @internal
  */
 export const makeSignal = (initial = true): SettableSignal => {
-  let current = initial
-  const listeners = new Set<Subscriber>()
-  // The changes being delivered, each with the listeners subscribed when it
-  // was set. A `set` made by a listener waits here for the ones before it.
-  let queue: Array<readonly [boolean, ReadonlyArray<Subscriber>]> | undefined
+  let value = initial
+  let on: (() => void) | undefined
+  const signal = makeSourceSignal(
+    {
+      addEventListener: (_, listener) => on = listener,
+      removeEventListener: () => on = undefined
+    },
+    ["set"],
+    () => value,
+    (error) => {
+      throw error
+    }
+  )
   return {
-    get: () => current,
-    subscribe: (listener) => addListener(listeners, { listener }),
-    set: (value) => {
-      if (value === current) return
-      current = value
-      const change = [value, Array.from(listeners)] as const
-      if (queue !== undefined) return void queue.push(change)
-      queue = [change]
-      try {
-        for (const [next, subscribed] of queue) {
-          for (const sub of subscribed) {
-            if (listeners.has(sub)) sub.listener(next)
-          }
-        }
-      } finally {
-        queue = undefined
-      }
+    ...signal,
+    set: (next) => {
+      value = next
+      on?.()
     }
   }
 }

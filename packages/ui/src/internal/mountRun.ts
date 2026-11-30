@@ -25,6 +25,12 @@ class Running {
     this.rec = rec
     this.mount = mount
   }
+  get path(): string {
+    return this.rec.inst.path
+  }
+  get node(): unknown {
+    return this.rec.node
+  }
   start(from: <A>(f: () => A) => A): void {
     const inst = this.rec.inst
     const env = inst.env
@@ -72,12 +78,15 @@ class Running {
       return kept.changes(made)
     })
     const scope = this.scope
+    const standIn = tree.host.runsMounts
     this.ctx = ctx
     const fiber = this.fiber = fork(
       tree,
       Context.add(Context.add(ctx, Scope.Scope, scope), Refs, refsOf(inst)),
       Effect.suspend(() =>
-        this.mount.run(this.rec.node as never, args, changes, send)
+        typeof standIn === "function"
+          ? standIn(this, send)
+          : this.mount.run(this.rec.node as never, args, changes, send)
       ),
       true
     )
@@ -135,7 +144,7 @@ const running = new WeakMap<Kernel.Rec, Running>()
 /** @internal */
 export const attach = (mount: Mount.Any, rec: Kernel.Rec): void => {
   const tree = rec.inst.tree
-  if (tree.host.runsMounts !== true) {
+  if (!tree.host.runsMounts) {
     if (tree.host.inert === true) afterCommit(tree, () => still(mount, rec))
     return
   }

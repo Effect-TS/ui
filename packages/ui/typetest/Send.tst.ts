@@ -399,6 +399,11 @@ describe("Component.provide", () => {
     )
     expect(Component.provide(erased, Layer.succeed(Store, { draft: "" }))).type
       .toBe<Component.Any>()
+    const failing = Layer.effect(Store, Effect.fail("no"))
+    // @ts-expect-error No overload matches this call
+    Component.provide<Component.Any, typeof failing, number>(erased, failing, {
+      onFailure: () => 123
+    })
   })
 
   it("takes options without a handler for an erased component", () => {
@@ -475,6 +480,11 @@ describe("Component.provide", () => {
     function onFailure(_failure: unknown): number {
       return 123
     }
+    function throws(failure: AsyncResult.Failure<never, string>): never
+    function throws(failure: string): number
+    function throws(failure: unknown): number {
+      throw failure
+    }
     const erased: Component.Any = Plain
     expect(Component.provide).type.not.toBeCallableWith(
       erased,
@@ -488,6 +498,9 @@ describe("Component.provide", () => {
         onFailure
       }
     )
+    expect(Component.provide(erased, Layer.effect(Store, Effect.fail("no")), {
+      onFailure: throws
+    })).type.toBe<Component.Any>()
   })
 })
 

@@ -105,7 +105,7 @@ const Page = Html.component({
           props.area
             ? drawer.swipeArea({ element: h.div.attr("id", "area") })
             : undefined,
-          drawer.portal(h.dialog)?.children(
+          drawer.portal(h.div)?.children(
             drawer.backdrop(h.div.attr("id", "backdrop")),
             drawer.viewport(h.div.attr("id", "viewport")).children(
               drawer.popup(h.div.attr("id", "popup")).children(
@@ -454,6 +454,7 @@ describe("Drawer in a document", { concurrent: false }, () => {
       pointer(area, "pointerdown", 10, 500)
       pointer(document, "pointermove", 10, 495)
       yield* tick
+      assert.isTrue(area.hasAttribute("data-swiping"))
       assert.deepStrictEqual(root.model()!.events.slice(0, 1), [
         "RequestedOpen:swipe"
       ])
@@ -546,6 +547,26 @@ describe("Drawer in a document", { concurrent: false }, () => {
         indent.style.getPropertyValue("--drawer-swipe-progress"),
         "0"
       )
+    }))
+
+  it.effect("registers the per-frame swipe variables as non-inheriting", () =>
+    Effect.gen(function*() {
+      const app = yield* inIframe
+      const registered: Array<string> = []
+      Object.defineProperty(app.ownerDocument.defaultView!, "CSS", {
+        configurable: true,
+        value: {
+          registerProperty: ({ name, inherits }: PropertyDefinition) => {
+            registered.push(name + (inherits ? " inherits" : ""))
+          }
+        }
+      })
+      yield* mount({ provider: true }, app)
+      assert.deepStrictEqual(registered.sort(), [
+        "--drawer-swipe-movement-x",
+        "--drawer-swipe-movement-y",
+        "--drawer-swipe-progress"
+      ])
     }))
 
   it.effect("writes the keyboard inset on the viewport while a field has the keyboard up", () =>

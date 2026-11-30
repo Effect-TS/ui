@@ -120,9 +120,7 @@ export const PeoplePageNoDeps = PeoplePageDef.make({
             ).children(
               h.a.attr(
                 "href",
-                AppRoute.print(
-                  AppRoute.Person({ params: { personId: person.id } })
-                )
+                AppRoute.Person.href({ params: { personId: person.id } })
               )
                 .class("block p-4")
                 .children(

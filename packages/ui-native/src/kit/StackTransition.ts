@@ -1,28 +1,15 @@
 /**
- * A `Stack` transition that slides a pushed screen in from the trailing
- * edge and a popped one out, on the native driver, as UIKit's navigation
- * stack does.
- *
- * **Details**
- *
- * The screen under the top one moves a third of the way with it. Once a
- * transition ends, the covered screens are transparent, as in a stack
- * without one. A popped screen stays mounted, and covered, until it is
- * off the stack.
- *
- * With `swipeBack`, such as `StackSwipe.swipeBack()`, a swipe from the
- * left edge drags the top screen off. A stack with a transition but no
- * swipe bundles `Animation` and not `Pan`.
+ * Transitions for moving screens on and off a `Stack`.
  *
  * **Example** (A NativeRouter stack that slides, with swipe-back on iOS)
  *
  * ```ts
- * import { Stack, StackSlide, StackSwipe } from "@effect/ui-native/kit"
+ * import { Stack, StackSwipe, StackTransition } from "@effect/ui-native/kit"
  *
  * Stack(h, {
  *   entries: model.stack,
  *   screen: (s, { route }) => Page(s, { key: "page", props: { route } }),
- *   transition: StackSlide.slide({ swipeBack: StackSwipe.swipeBack() })
+ *   transition: StackTransition.slide({ swipeBack: StackSwipe.swipeBack() })
  * })
  * ```
  *
@@ -30,20 +17,31 @@
  * @since 0.1.0
  */
 import * as Mount from "@effect/ui/Mount"
+import type * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import { pipe } from "effect/Function"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import * as Native from "../Native.ts"
 import * as Animation from "./Animation.ts"
-import {
-  DrawSchema,
-  type Entry,
-  EntrySchema,
-  fill,
-  Screen
-} from "./internal/stack.ts"
-import type { StackTransition } from "./Stack.ts"
+import { DrawSchema, EntrySchema, fill, Screen } from "./internal/stack.ts"
+
+/**
+ * Controls how a stack draws and moves its screens. Create one with
+ * `slide()`. `R` lists the required context services.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface StackTransition<R = never> {
+  readonly draw: (
+    h: Native.H<any>,
+    entries: ReadonlyArray<RouterStack.Entry<unknown>>,
+    screen: (s: Native.H<never>, entry: RouterStack.Entry<unknown>) => any
+  ) => Native.ViewElement<any, any, Native.ViewEvents, "view">
+  readonly "~requirements"?: ((_: never) => R) | undefined
+}
 
 /**
  * What a swipe-back is given to drag the top screen.
@@ -110,9 +108,9 @@ const under = -0.3
 
 // The popped screens still shown: in `shown`, and not in `entries`.
 const leavingOf = (
-  entries: ReadonlyArray<Entry>,
-  shown: ReadonlyArray<Entry>
-): ReadonlyArray<Entry> =>
+  entries: ReadonlyArray<RouterStack.Entry<unknown>>,
+  shown: ReadonlyArray<RouterStack.Entry<unknown>>
+): ReadonlyArray<RouterStack.Entry<unknown>> =>
   shown.filter((e) => !entries.some((entry) => entry.id === e.id))
 
 const Slide = Native.component({
@@ -176,9 +174,13 @@ const Slide = Native.component({
     const leaving = width === 0 ? [] : leavingOf(entries, model.shown)
     const fresh = !model.shown.some((e) => e.id === entries[top]?.id)
     const moving = !model.settled || fresh || leaving.length > 0
-    const name = (entry: Entry | undefined) =>
+    const name = (entry: RouterStack.Entry<unknown> | undefined) =>
       h.id(String(model.scope), entry?.id ?? "none")
-    const screen = (entry: Entry, index: number, gone: boolean) => {
+    const screen = (
+      entry: RouterStack.Entry<unknown>,
+      index: number,
+      gone: boolean
+    ) => {
       const x = gone ? width : index === top ? 0 : under * width
       const shown = gone || index === top || (index === top - 1 && moving)
       const element = pipe(
@@ -240,9 +242,16 @@ const Slide = Native.component({
 })
 
 /**
- * Slides screens on and off the top with `transition`, a spring like
- * UIKit's by default. `swipeBack` adds a swipe that drags the top screen
- * off, such as `StackSwipe.swipeBack()`.
+ * Creates a transition that slides pushed screens in from the right and
+ * popped screens out to the right, using the native animation driver.
+ *
+ * The default animation is a spring; set `transition` to override it.
+ * The screen below moves 30% as far as the top screen. Covered screens
+ * become transparent when the transition ends. Popped screens stay
+ * mounted, with input disabled, until their exit animation ends.
+ *
+ * Pass `StackSwipe.swipeBack()` as `swipeBack` to enable iOS swipe-back.
+ * Without it, the slide transition bundles `Animation` but not `Pan`.
  *
  * @stability experimental
  * @category transitions

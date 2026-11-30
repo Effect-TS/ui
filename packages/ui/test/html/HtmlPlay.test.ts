@@ -1,10 +1,19 @@
 // @vitest-environment happy-dom
-import type { Component } from "@effect/ui"
+import { type Component, Mount } from "@effect/ui"
 import { BrowserHost, Html, HtmlSubscription } from "@effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
 import { Case, Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Cause, Clock, Effect, Exit, Schema, type Scope } from "effect"
+import {
+  Cause,
+  Clock,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Schema,
+  type Scope
+} from "effect"
 import { Menu } from "./fixtures/headless.ts"
 import { Panes } from "./fixtures/panes.ts"
 import { Settings } from "./fixtures/settings.ts"
@@ -85,6 +94,25 @@ const Shortcuts = Html.component({
   subscriptions: () => [
     HtmlSubscription.onDocument("keydown", ({ key }) => key)
   ]
+})
+
+const Focus = Mount.make(
+  "Focus",
+  { args: {} },
+  (element: HTMLElement) => Effect.succeed(element.tagName)
+)
+
+// Shows the tag its button's Focus mount sends.
+const Counter = Html.component({
+  name: "Counter",
+  props: Schema.Struct({ label: Schema.String }),
+  model: Schema.String,
+  message: Schema.String
+}).make({
+  init: () => "",
+  update: (_, tag) => tag,
+  view: (h, tag) =>
+    h.p(h.button.onMount(Focus({})).children(h.props.label), `:${tag}`)
 })
 
 describe("HtmlPlay", () => {
@@ -376,6 +404,33 @@ describe("HtmlPlay", () => {
       yield* p.expect(log).toHaveText(/\|submit\|drop\|drop up$/)
     }).pipe(play))
 
+  it.effect("clicking label text clicks its control once", () =>
+    Effect.gen(function*() {
+      const Labels = Html.component({
+        name: "Labels",
+        model: Schema.Array(Schema.String),
+        message: Schema.String
+      }).make({
+        init: (): ReadonlyArray<string> => [],
+        update: ($, message) => [...$.model, message],
+        view: (h, model) =>
+          h.div(
+            h.label(
+              h.button.attr("type", "button").on("click", "a").children("A"),
+              h.span("Wrapped text")
+            ),
+            h.label.attr("for", "b").children("External text"),
+            h.button.attrs({ type: "button", id: "b" }).on("click", "b")
+              .children("B"),
+            h.output(model.join("|"))
+          )
+      })
+      const p = yield* HtmlPlay.make(Labels, {})
+      yield* p.click("Wrapped text")
+      yield* p.click("External text")
+      yield* p.expect(log).toHaveText("a|b")
+    }).pipe(play))
+
   it.effect("a part's preventDefault: true cancels only when the part's own handler sends", () =>
     Effect.gen(function*() {
       const Guard = Html.component({
@@ -431,6 +486,23 @@ describe("HtmlPlay", () => {
       )
     }).pipe(play))
 
+  it.effect("gives each run of one HtmlPlay Effect its own document keys", () =>
+    Effect.gen(function*() {
+      // Both runs start, and wait for their props, before either makes its steps.
+      const props = yield* Deferred.make<{}>()
+      const make = HtmlPlay.make(Shortcuts, Deferred.await(props))
+      const runs = [
+        yield* Effect.forkChild(make),
+        yield* Effect.forkChild(make)
+      ]
+      yield* Effect.yieldNow
+      yield* Deferred.succeed(props, {})
+      const [first, second] = yield* Fiber.joinAll(runs)
+      yield* first!.keydown("document", "a")
+      assert.strictEqual(first!.root.text(), "a")
+      assert.strictEqual(second!.root.text(), "")
+    }).pipe(play))
+
   it.effect("keySequences keeps its prefix across updates, and drops it when the key switches to shortcuts", () =>
     Effect.gen(function*() {
       const App = Html.component({
@@ -484,5 +556,35 @@ describe("HtmlPlay", () => {
       const p = yield* HtmlPlay.fromCase(cases.open)
       yield* p.expect(HtmlLocator.role("button", { name: "Delete Buy milk" }))
         .toExist()
+    }).pipe(play))
+
+  it.effect("mounted answers a child's mount, and a locator picks one of several", () =>
+    Effect.gen(function*() {
+      const Pair = Html.component({
+        name: "Pair",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) =>
+          h.main(
+            Counter(h, { key: "a", props: { label: "a" } }),
+            Counter(h, { key: "b", props: { label: "b" } })
+          )
+      })
+      const p = yield* HtmlPlay.make(Pair, {})
+      const exit = yield* Effect.exit(p.mounted(Focus, "BUTTON"))
+      const failure = Exit.isFailure(exit) ? Cause.pretty(exit.cause) : ""
+      assert.match(failure, /Counter\[a\].*Counter\[b\]/)
+      yield* p.mounted(
+        HtmlLocator.role("button", { name: "b" }),
+        Focus,
+        "BUTTON"
+      )
+      yield* p.expect(Locator.tag("main")).toHaveText("a:b:BUTTON")
+      // b's mount ended with its result, so only a's matches now.
+      yield* p.mounted(Focus, "BUTTON")
+      yield* p.expect(Locator.tag("main")).toHaveText("a:BUTTONb:BUTTON")
     }).pipe(play))
 })

@@ -70,6 +70,7 @@ import * as Command from "./Command.ts"
 import * as child from "./internal/child.ts"
 import * as heads from "./internal/heads.ts"
 import { keeper } from "./internal/keptRun.ts"
+import type * as Kernel from "./internal/kernel.ts"
 import * as layerRun from "./internal/layerRun.ts"
 import * as internalLazy from "./internal/lazy.ts"
 import * as internalNoop from "./internal/noop.ts"
@@ -371,8 +372,8 @@ export declare namespace Shared {
   export type Of<C> = C extends
     Headless<infer _P, infer _E, infer _Parts, infer _R, infer _Rcv, infer Sh>
     ? Sh
-    : C extends SharedKey<infer Name, infer _V, infer _Rcv, infer _Rp>
-      ? Shared<Name>
+    : C extends SharedKey<infer _Name, infer _V, infer _Rcv, infer _Rp, infer R>
+      ? R
     : never
 
   /**
@@ -401,7 +402,8 @@ export declare namespace Shared {
     infer V,
     infer _Rp
   > ? V
-    : C extends SharedKey<infer _Name, infer V, infer _Rcv, infer _Rp> ? V
+    : C extends
+      SharedKey<infer _Name, infer V, infer _Rcv, infer _Rp, infer _R> ? V
     : never
 
   /**
@@ -413,7 +415,8 @@ export declare namespace Shared {
    */
   export type Receives<C> = C extends
     Headless<infer _P, infer _E, infer _Parts, infer _R, infer Rcv> ? Rcv
-    : C extends SharedKey<infer _Name, infer _V, infer Rcv, infer _Rp> ? Rcv
+    : C extends SharedKey<infer _Name, infer _V, infer Rcv, infer _Rp, infer _R>
+      ? Rcv
     : never
 
   /**
@@ -435,7 +438,8 @@ export declare namespace Shared {
     infer _V,
     infer Rp
   > ? Rp
-    : C extends SharedKey<infer _Name, infer _V, infer _Rcv, infer Rp> ? Rp
+    : C extends SharedKey<infer _Name, infer _V, infer _Rcv, infer Rp, infer _R>
+      ? Rp
     : never
 
   /**
@@ -456,6 +460,10 @@ export declare namespace Shared {
  * The owner adopts the key through `shares.key`. Reads and sends targeting
  * either the component or its key resolve to the same owner instance.
  *
+ * `R` is what reading the key requires: `Shared<Name>`, an owner above,
+ * unless the owner is outside the tree, as `UiAtom.share`'s needs only an
+ * `AtomRegistry`.
+ *
  * @stability experimental
  * @category models
  * @since 0.1.0
@@ -464,16 +472,18 @@ export interface SharedKey<
   in out Name extends string,
   in out V,
   in out Rcv = never,
-  in out Rp = never
+  in out Rp = never,
+  in out R = Shared<Name>
 > extends SharedKey.Any {
   readonly "~@effect/ui/Component/SharedKey": {
     readonly _Name: Types.Invariant<Name>
     readonly _V: Types.Invariant<V>
     readonly _Rcv: Types.Invariant<Rcv>
     readonly _Rp: Types.Invariant<Rp>
+    readonly _R: Types.Invariant<R>
   }
   readonly name: Name
-  readonly sharesSchema: Schema.Codec<V, any>
+  readonly sharesSchema: Schema.Codec<V, any> | undefined
   readonly receives: Schema.Codec<Rcv, any>
 }
 
@@ -496,6 +506,26 @@ export declare namespace SharedKey {
     readonly name: string
     readonly sharesSchema: Schema.Codec<any, any> | undefined
     readonly receives: Schema.Codec<any, any>
+    /**
+     * Finds a reader's owner when it isn't in the tree, in place of the nearest one above.
+     *
+     * @internal
+     */
+    readonly "~owner"?:
+      | ((reader: Kernel.Instance) => Kernel.Instance | undefined)
+      | undefined
+  }
+
+  /**
+   * A key with members, such as `UiAtom.family`'s: a `reads` entry for it
+   * needs `select`, returning an `Arg` from the reader's Model and props.
+   *
+   * @stability experimental
+   * @category models
+   * @since 0.1.0
+   */
+  export interface Selecting<in out Arg> {
+    readonly "~@effect/ui/Component/SharedKey/Arg": Types.Invariant<Arg>
   }
 }
 
@@ -597,9 +627,10 @@ export const sharedKey: {
  * `shares` has `collects`. Its third argument is the reader's `id`, the
  * same as `p.id` and `h.id`, so a report can name an element of the
  * reader, such as one the owner points at with `aria-controls`. `onChange`
- * is the reader's message for a new shared value. An owner may be listed
- * under more than one name, but only one of them may have an `onChange`:
- * `define` throws otherwise.
+ * returns a message for a new shared value, or `undefined` to send none.
+ * An owner may be listed under more than one name, but only one of them may
+ * have an `onChange`: `define` throws otherwise. `select` picks the member
+ * of a key such as `UiAtom.family`'s.
  *
  * `owner: "self"` names the component being defined, which can't name
  * itself yet: an instance reads the nearest instance of its own kind above
@@ -608,7 +639,7 @@ export const sharedKey: {
  * component must share state itself. Its `update` sends to that instance
  * with `$.send("self", message)`.
  *
- * `report` and `onChange` are typed by `define`, which knows the reader's
+ * `report`, `onChange` and `select` are typed by `define`, which knows the reader's
  * Model and props and the owner's value. Here they're `unknown`.
  *
  * @stability experimental
@@ -622,6 +653,7 @@ export type SharedRead =
     readonly optional?: boolean | undefined
     readonly report?: unknown
     readonly onChange?: unknown
+    readonly select?: unknown
   }
   | {
     readonly owner: "self"
@@ -2404,14 +2436,18 @@ export type ArgsFor<S, M> = M extends Query.Query.Any ?
 /**
  * A query's `onChange`: a `query` entry's gets its result as `h.queries` opens it,
  * and a `queryMany`'s gets its entries and the keys whose result changed.
+ * Return `undefined` to send no message.
  *
  * @stability experimental
  * @category utility types
  * @since 0.1.0
  */
-export type OnChange<S, M, Msg> = M extends Query.Query.Any
-  ? (results: KeyedResults<M>, changes: ReadonlyArray<KeyedChange<M>>) => Msg
-  : S extends Query.Query.Any ? (result: QueryResultOf<QueryOne<S>>) => Msg
+export type OnChange<S, M, Msg> = M extends Query.Query.Any ? (
+    results: KeyedResults<M>,
+    changes: ReadonlyArray<KeyedChange<M>>
+  ) => Msg | undefined
+  : S extends Query.Query.Any ?
+    (result: QueryResultOf<QueryOne<S>>) => Msg | undefined
   : never
 
 /**
@@ -2556,7 +2592,8 @@ type ReportId = PartsHelper<never, unknown, any>["id"]
 // here. `E` is the owner when the entry is written as one, and this checks it against the owner. An entry for
 // `"self"` reads the component's own `shares`, `SV` and `Rp`, and is optional.
 type SharedEntry<E, O, Model, Props, Msg, SV, Rp> = [E] extends [Shared.Owner] ?
-  O
+  [SelectArg<O>] extends [never] ? O
+  : "This owner picks a member for each reader: read it with { owner, select }"
   : [O] extends ["self"] ? {
       readonly owner: O
       readonly optional: true
@@ -2565,18 +2602,33 @@ type SharedEntry<E, O, Model, Props, Msg, SV, Rp> = [E] extends [Shared.Owner] ?
           "This component collects no reports: its shares has no collects"
           : (model: Model, props: Props, id: ReportId) => Rp)
         | undefined
-      readonly onChange?: ((value: SV) => Msg) | undefined
+      readonly onChange?: ((value: SV) => Msg | undefined) | undefined
     }
-  : {
-    readonly owner: O
-    readonly optional?: boolean | undefined
-    readonly report?:
-      | ([Shared.Report<O>] extends [never] ?
-        "This owner collects no reports: its shares has no collects"
-        : (model: Model, props: Props, id: ReportId) => Shared.Report<O>)
-      | undefined
-    readonly onChange?: ((value: Shared.Value<O>) => Msg) | undefined
-  }
+  :
+    & {
+      readonly owner: O
+      readonly optional?:
+        | ([Shared.Of<O>] extends [Shared.Any] ? boolean
+          : "This owner is never missing: it isn't above the reader")
+        | undefined
+      readonly report?:
+        | ([Shared.Report<O>] extends [never] ?
+          "This owner collects no reports: its shares has no collects"
+          : (model: Model, props: Props, id: ReportId) => Shared.Report<O>)
+        | undefined
+      readonly onChange?:
+        | ((value: Shared.Value<O>) => Msg | undefined)
+        | undefined
+    }
+    & ([SelectArg<O>] extends [never] ? {
+        readonly select?:
+          | "This owner has no members to pick: select is for keys such as UiAtom.family's"
+          | undefined
+      }
+      : { readonly select: (model: Model, props: Props) => SelectArg<O> })
+
+// What `select` returns for a key with members, else `never`.
+type SelectArg<O> = O extends SharedKey.Selecting<infer Arg> ? Arg : never
 
 // What `shares` reads of its own kind: `SV` once a `schema` or an annotated return fixes it. Inferred from
 // `value` alone it would be circular, so the read is an error naming the fix.
@@ -3284,8 +3336,11 @@ export interface DefineOptions<
    * each an owner, or `{ owner, optional, report, onChange }`. With `optional`, the read is
    * `undefined` when no owner is above, and a send to it is dropped. `report` is what this
    * component tells an owner whose `shares` has `collects`, from its Model, props and `id`.
-   * `onChange` is its message when the value changes, delivered once per owner round before the next render, with the latest value.
+   * When the shared value changes, `onChange` runs once per owner round before
+   * the next render, with the latest value.
+   * It returns a message or `undefined` to send none.
    * One `onChange` per owner: `define` throws for an owner listed twice with one each.
+   * `select` picks the member of a key such as `UiAtom.family`'s, from the Model and props.
    * `owner: "self"` reads the nearest instance of this component above, and is `optional: true`;
    * write `shares` before `reads`, so `report` and `onChange` are typed by it.
    */
@@ -3547,10 +3602,11 @@ export interface Define<V extends View.Elements> {
  * waiting. Set `dropPrevious: true` on the entry to show `Initial` instead
  * when old results would mislead.
  *
- * An entry's `onChange` returns a message to send when its result changes, for
- * a component that has to react in `update`. It runs when a result is
- * written, not when the args alone change. A `query` entry's gets its
- * result as `h.queries` opens it, and a `queryMany` query's gets its entries
+ * An entry's `onChange` returns a message for `update`, or `undefined` to
+ * skip dispatch without calling `update` or logging an `Update`. The callback
+ * runs when a result is written, not when the args alone change. A `query`
+ * entry's callback gets its result as `h.queries` opens it; a `queryMany`
+ * entry's callback gets its entries
  * and the keys whose result changed. The result is written first, and the
  * message's `update` sees it in `$.queries`.
  *
@@ -4312,34 +4368,41 @@ export declare namespace ProvideInput {
 
 /**
  * The options argument of `provide`. Optional when the Layer can't fail with a
- * typed error, and otherwise a required argument with `onFailure`.
+ * typed error, and otherwise a required argument with `onFailure`. `F`
+ * captures the handler as given, so `provide` can check it.
  *
  * @stability experimental
  * @category utility types
  * @since 0.1.0
  */
-export type ProvideRest<L, Msg> = [ProvideInput.Error<L>] extends [never] ? [
+export type ProvideRest<L, Msg, F = unknown> = [ProvideInput.Error<L>] extends
+  [never] ? [
     options?: LocalOption & {
-      readonly onFailure?: ProvideOptions<never, Msg>["onFailure"] | undefined
+      readonly onFailure?:
+        | (ProvideOptions<never, Msg>["onFailure"] & F)
+        | undefined
     }
   ]
-  : [options_with_onFailure: ProvideOptions<ProvideInput.Error<L>, Msg>]
+  : [
+    options_with_onFailure:
+      & ProvideOptions<ProvideInput.Error<L>, Msg>
+      & { readonly onFailure: F }
+  ]
 
 /**
- * Passes unless the Layer can fail and no `onFailure` was given; then names
- * the error type in the compiler error.
+ * Passes unless the Layer can fail; then names the error type in the compiler
+ * error.
  *
  * @stability experimental
  * @category utility types
  * @since 0.1.0
  */
-export type RequiresOnFailure<L, O> = [ProvideInput.Error<L>] extends [never] ?
+export type RequiresOnFailure<L> = [ProvideInput.Error<L>] extends [never] ?
   unknown
-  : [O] extends [never] ? {
-      readonly "This Layer can fail. Pass { onFailure } to handle":
-        ProvideInput.Error<L>
-    }
-  : unknown
+  : {
+    readonly "This Layer can fail. Pass { onFailure } to handle":
+      ProvideInput.Error<L>
+  }
 
 /**
  * Passes unless the Layer can fail, because the curried form has no
@@ -4408,9 +4471,8 @@ const toLayer = (
 // the first inference pass, so `C` is still `Any` there, and `Message<Any>`,
 // `never`, would reject the handler before `C` is inferred. While `C` is
 // `Any` the handler is taken as is, and `ErasedMessage` or `ErasedHandler`
-// checks it on the component argument, which that pass skips too: a
-// component that is still `Any` once inferred takes no message, as
-// `Message<Any>` says.
+// checks it on the component argument, which that pass skips too: a component
+// that is still `Any` once inferred takes no message, as `Message<Any>` says.
 type Erased<C> = [Any] extends [C] ? true : false
 
 type ProvideMessage<C, M> = Erased<C> extends true ? M : Message<C>
@@ -4418,25 +4480,20 @@ type ProvideMessage<C, M> = Erased<C> extends true ? M : Message<C>
 type ErasedHint =
   "An erased component takes no message, so onFailure can't return one"
 
-// `M` is what the handler returns, inferred from the call.
 type ErasedMessage<C, M> = Erased<C> extends true ?
   [M] extends [never] ? unknown : { readonly [K in ErasedHint]: M }
   : unknown
 
-// The handler in `O`, if any, checked against the call it gets: one that
-// returns no message. An overloaded handler passes only if the overload for
-// that call does. A Layer that can't fail still calls it on a defect.
-type ErasedHandler<C, O, E> = Erased<C> extends true ?
-  [HandlerOf<O>] extends
+// Check the handler `F` against a failure call: its last overload may return
+// a different type, so the inferred return type `M` alone is insufficient.
+// Fall back to `M` when `F` defaults to `unknown`, including calls with explicit
+// type arguments. `NoInfer<F>` keeps the component from influencing `F`.
+type ErasedHandler<C, M, F, E> = Erased<C> extends true ?
+  unknown extends F ? ErasedMessage<C, M>
+  : [F] extends
     [((failure: AsyncResult.Failure<never, E>) => never) | undefined] ? unknown
-  : { readonly [K in ErasedHint]: HandlerOf<O> }
+  : { readonly [K in ErasedHint]: F }
   : unknown
-
-// The `onFailure` of each member of `O` that has the key, required or
-// optional, and `never` for options without it.
-type HandlerOf<O> = O extends { readonly onFailure?: infer F }
-  ? "onFailure" extends keyof O ? F : never
-  : never
 
 /**
  * Provides services to a component and everything below it, like
@@ -4632,26 +4689,20 @@ export const provide: {
     keyed: ProvideKeyed<Props<C>, Model<C>, K, L>,
     ...options: KeyedRest<AnyError<L>, ProvideMessage<C, M>>
   ): Provided<C, CommonSuccess<L>, AnyServices<L>>
-  // Options checked against the component's message as given. A component
-  // defined inline isn't inferred yet when they are, so it takes the next
-  // overload.
   <
     C extends Any,
     const L extends Layer.Any | ReadonlyArray<Layer.Any>,
-    const O extends ProvideRest<L, Message<C>>[0] = never
+    M = never,
+    F = unknown
   >(
-    component: C,
-    layer: L & RequiresOnFailure<L, O>,
-    options?: O & ProvideRest<L, Message<C>>[0]
+    component: C & ErasedHandler<C, M, NoInfer<F>, ProvideInput.Error<L>>,
+    layer: L,
+    ...options: ProvideRest<L, ProvideMessage<C, M>, F>
   ): Provided<C, ProvideInput.Success<L>, ProvideInput.Services<L>>
-  <
-    C extends Any,
-    const L extends Layer.Any | ReadonlyArray<Layer.Any>,
-    const O extends ProvideRest<L, ProvideMessage<C, any>>[0] = never
-  >(
-    component: C & ErasedHandler<C, O, ProvideInput.Error<L>>,
-    layer: L & RequiresOnFailure<L, O>,
-    options?: O & ProvideRest<L, ProvideMessage<C, any>>[0]
+  // Fallback diagnostic: name the Layer error when required options are missing.
+  <C extends Any, const L extends Layer.Any | ReadonlyArray<Layer.Any>>(
+    component: C,
+    layer: L & RequiresOnFailure<L>
   ): Provided<C, ProvideInput.Success<L>, ProvideInput.Services<L>>
 } = ((...args: Array<any>) => {
   const go = (
@@ -4865,9 +4916,11 @@ export const isLazy: (u: unknown) => u is Lazy.Any = internalLazy.isLazy
  *
  * - `load` must resolve to a component that isn't headless. Any other
  *   value fails the load, as does a `load` that throws.
- * - The server waits for the load and renders the component. The client
- *   doesn't load the module before it hydrates, so it replaces the server's
- *   nodes with the fallback, then with the component once it has loaded.
+ * - The server waits for the load and renders the component. During
+ *   hydration, a child the server rendered keeps its server nodes, with no
+ *   listeners yet, while the module loads, then adopts them without showing
+ *   the fallback. `root.adopted` waits for the load. A child kept with
+ *   `h.keepAlive` shows its fallback instead, then builds new nodes.
  * - A browser may keep a failed chunk request in its module map and fail
  *   every later load of it without a request. Reloading the page recovers:
  *   Vite reports such a failure with the `vite:preloadError` event.

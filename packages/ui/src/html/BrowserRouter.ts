@@ -23,8 +23,12 @@
  *
  * Once a navigation settles (the first flush after the root received it in
  * which no Layer build begun since is still pending), the router scrolls,
- * announces the page in a live region and moves focus. A push goes to the top
- * or to its `#hash` element, and back and forward restore the saved position.
+ * announces the page in a polite live region and moves focus. A push goes to
+ * the top or to its `#hash` element, and back and forward restore the saved
+ * position. Focus goes to the page's `[autofocus]` element, else to the
+ * `#hash` element of a push. Otherwise it is reset to the top of the document
+ * when it is still on the followed link, such as one in a persistent nav, and
+ * stays where the page moved it while rendering.
  * An initial `#hash` element that renders after load is scrolled to and
  * focused once it appears, unless the reader interacts or navigates first.
  * A quiet navigation (see `Router.Settled`), such as `Router.patchSearch`,
@@ -67,7 +71,7 @@
  *   subscriptions: ({ model }) => [Router.subscription(AppRoute, model, (route) => Message.ChangedRoute({ route }))],
  *   view: (h, route) =>
  *     h.div(
- *       h.a.attr("href", AppRoute.print(AppRoute.Person({ params: { id: 1 } }))).children("Ada"),
+ *       h.a.attr("href", AppRoute.Person.href({ params: { id: 1 } })).children("Ada"),
  *       h.h1(route._tag)
  *     )
  * })
@@ -85,7 +89,7 @@
  *   yield* TestHost.settle
  *   root.model()?._tag // => "Person"
  * }).pipe(
- *   Effect.provide(Router.memory({ routes: AppRoute, url: "/people/1" })),
+ *   Effect.provide(Router.memory({ routes: AppRoute, url: AppRoute.Person.href({ params: { id: 1 } }) })),
  *   Effect.scoped,
  *   Effect.provide(TestHost.layer())
  * ))
@@ -269,7 +273,7 @@ const make = (
     let region: HTMLElement | undefined
     if (announce) {
       const live = document.createElement("div")
-      live.setAttribute("aria-live", "assertive")
+      live.setAttribute("aria-live", "polite")
       live.setAttribute("aria-atomic", "true")
       live.setAttribute(
         "style",
@@ -300,10 +304,14 @@ const make = (
       }
       focusOn(element)
     }
-    const resetFocus = () => {
+    let followed: { readonly link: Element; readonly seq: number } | undefined
+    const resetFocus = (link: Element | undefined) => {
       const body = document.body
+      // The document reports a shadow host, not the focused link inside it.
       if (
-        document.activeElement !== null && document.activeElement !== body
+        document.activeElement !== null && document.activeElement !== body &&
+        (link === undefined ||
+          (link.getRootNode() as Document | ShadowRoot).activeElement !== link)
       ) return
       const tabindex = body.getAttribute("tabindex")
       body.setAttribute("tabindex", "-1")
@@ -345,8 +353,13 @@ const make = (
       if (focus) {
         if (autofocus !== null) focusOn(autofocus)
         else if (hashTarget !== null) focusTarget(hashTarget)
-        else resetFocus()
+        else {
+          resetFocus(
+            followed?.seq === settled.location.seq ? followed.link : undefined
+          )
+        }
       }
+      followed = undefined
       if (region !== undefined) {
         const live = region
         const text = (settled.title ?? "").trim() ||
@@ -509,7 +522,11 @@ const make = (
       const anchor = anchorOf(event)
       if (anchor === undefined) return
       flushHistory()
+      const seq = router.location().seq
       follow(event, hrefOf(anchor))
+      const next = router.location().seq
+      // A click that starts no navigation must not replace a pending navigation's link.
+      if (next !== seq) followed = { link: anchor, seq: next }
     }
 
     // --- intent ------------------------------------------------------------
