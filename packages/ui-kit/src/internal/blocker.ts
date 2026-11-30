@@ -4,9 +4,7 @@ import { flag, noSelect, visuallyHidden } from "./attributes.ts"
 import { isElement } from "./dom.ts"
 
 export const blockers = (attribute: string) => {
-  // Keyed, so the popup after it isn't patched into it when the mode changes.
   const blocker = new Html.Element<never>("div")
-    .key(attribute)
     .attrs({
       role: "presentation",
       [attribute]: "",

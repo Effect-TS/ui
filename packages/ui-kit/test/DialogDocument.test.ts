@@ -484,7 +484,8 @@ const tab = (shiftKey = false) => {
   document.dispatchEvent(event)
   return event.defaultPrevented
 }
-const layerOf = (dialog: Element) => dialog.firstElementChild!
+const layerOf = (dialog: Element) =>
+  dialog.querySelector(":scope > [data-dialog-blocker]")!
 // Whether the page would scroll, or zoom with two fingers, under a touch drag.
 const drag = (target: Element, fingers = 1) => {
   const event = new TouchEvent("touchmove", {

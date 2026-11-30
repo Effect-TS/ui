@@ -46,17 +46,15 @@ it.effect("opens as a modal alertdialog and ignores a press on its layer despite
     const root = yield* BrowserHost.mountEffect(Page, {}, app)
     yield* tick
     const dialog = app.querySelector("[data-dialog-portal]")!
+    const layer = dialog.querySelector(":scope > [data-dialog-blocker]")!
     assert.strictEqual(dialog.getAttribute("popover"), "manual")
     assert.strictEqual(
       dialog.querySelector("[aria-modal=true]")?.getAttribute("role"),
       "alertdialog"
     )
-    assert.strictEqual(
-      dialog.firstElementChild?.getAttribute("role"),
-      "presentation"
-    )
+    assert.strictEqual(layer.getAttribute("role"), "presentation")
     assert.strictEqual(document.body.style.overflowY, "hidden")
-    click(dialog.firstElementChild!)
+    click(layer)
     yield* tick
     assert.isTrue(root.model()!.open)
   }))

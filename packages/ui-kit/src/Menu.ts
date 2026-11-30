@@ -3335,11 +3335,13 @@ export const Menu = Html.component({
                 : positionerStyle + ";pointer-events:none"
             )
           )
+            // After the popup, so a change of `modal` keeps its place. The
+            // layer stays inert until the mount has cut the trigger out of it,
+            // as a frame can be painted in between.
+            .children(modal && blocker.closed)
         )
-      // The layer stays inert until the mount has cut the trigger out of it, as a frame can be painted in between.
-      const blocked = modal ? decorated.children(blocker.closed) : decorated
-      if (!shown) return blocked
-      return blocked.onMount(
+      if (!shown) return decorated
+      return decorated.onMount(
         TrackMenu({
           position: tracked,
           open,
