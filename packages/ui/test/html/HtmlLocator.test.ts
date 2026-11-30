@@ -464,6 +464,13 @@ describe("HtmlLocator", () => {
         )
         expect(field.attrs?.value).toBeUndefined()
         expect(HtmlLocator.value(field)).toBe("Read")
+        expect(
+          scene.get(
+            HtmlLocator.label("New todo").pipe(
+              Locator.inside(Locator.tag("form"))
+            )
+          )
+        ).toBe(field)
         const item = yield* Scene.make(TodoItem, {
           todo: { id: "1", title: "Read", done: true }
         })
@@ -479,7 +486,7 @@ describe("HtmlLocator", () => {
         ).toBeDefined()
         expect(
           scene.all(
-            Locator.inside(Locator.tag("form"), HtmlLocator.role("button"))
+            HtmlLocator.role("button").pipe(Locator.inside(Locator.tag("form")))
           )
         ).toHaveLength(1)
       }))
