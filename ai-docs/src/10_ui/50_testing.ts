@@ -350,11 +350,13 @@ it.layer(SaveNote.layer.pipe(Layer.provideMerge(Notes.layerMemory([note]))), {
 // Every step is an Effect: `yield*` each one, `expect` included. A step
 // settles before it acts and again after, so it picks up a
 // `TestClock.adjust` or a navigation on its own. An interaction no handler
-// turned into a message still needs `expectIgnored()`. Nothing else needs
-// acknowledging, since Layers and real components answer it. When the scope
-// closes the Play settles once more, so a crash after the last step fails the
-// test. `TestHost.layer()` provides the host. `TestHost.settle`, `setOnline`
-// and `expectProblem` work beside the Play.
+// turned into a message still needs `expectIgnored()`, and a child that
+// fails with no `onFailure` or `fallback` fails the step until
+// `TestHost.expectFailure(path)` takes it. Nothing else needs acknowledging,
+// since Layers and real components answer it. When the scope closes the Play
+// settles once more, so a crash after the last step fails the test.
+// `TestHost.layer()` provides the host. `TestHost.settle`, `setOnline`,
+// `expectFailure` and `expectProblem` work beside the Play.
 //
 // A Play tracks focus changes from `HtmlCommand.focus`, `focus` and `click`.
 // Use `expect(locator).toBeFocused()` to check focus after keyboard navigation.
