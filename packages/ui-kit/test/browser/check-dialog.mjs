@@ -15,6 +15,26 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     visible
   )
 
+  for (const query of ["", "?shadow"]) {
+    await page.goto(url + "dialog.html" + query)
+    await page.locator("[data-dialog-portal] input").focus()
+    await page.evaluate(() => (document.getElementById("root").tabIndex = -1))
+    await page.mouse.move(400, 300)
+    await page.mouse.down()
+    const held = await page.evaluate(() =>
+      (shadow ?? document).activeElement?.localName ?? null
+    )
+    await page.mouse.up()
+    await page.waitForTimeout(100)
+    const open = await page.locator("[data-dialog-portal]").count()
+    expect(
+      held === "input" && open === 0,
+      "A press outside a modal dialog's popup leaves focus in it, then closes it" +
+        query,
+      { held, open }
+    )
+  }
+
   // An exiting dialog is inert, so its portal leaves the page pressable.
   await page.goto(url + "dialog.html?holdExit")
   await page.locator("[data-dialog-portal] input").waitFor()
@@ -30,31 +50,22 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
   })
   expect(hit, "A press passes through an exiting dialog to the page", hit)
 
-  await page.goto(url + "dialog.html?shadow")
+  // A modal takes focus back from its host, so this needs trap-focus.
+  await page.goto(url + "dialog.html?shadow&trapFocus")
   await page.locator("[data-dialog-portal] input").waitFor()
-  await page.mouse.click(400, 300)
-  await page.waitForTimeout(100)
-  const openAfterPress = await page.locator("[data-dialog-portal]").count()
-  expect(
-    openAfterPress === 0,
-    "A press outside closes a modal dialog in a shadow root",
-    openAfterPress
-  )
-
-  await page.goto(url + "dialog.html?shadow")
-  await page.locator("[data-dialog-portal] input").waitFor()
-  await page.evaluate(() => {
+  const onHost = await page.evaluate(() => {
     const host = document.getElementById("root")
     host.tabIndex = 0
     host.focus()
+    return host.shadowRoot.activeElement === null
   })
   await page.keyboard.press("Escape")
   await page.waitForTimeout(100)
   const openAfterEscape = await page.locator("[data-dialog-portal]").count()
   expect(
-    openAfterEscape === 0,
-    "Escape closes a modal dialog while its shadow host has focus",
-    openAfterEscape
+    onHost && openAfterEscape === 0,
+    "Escape closes a trap-focus dialog while its shadow host has focus",
+    { onHost, openAfterEscape }
   )
 
   // Keys typed after an iframe shown above the modal takes focus stay in the

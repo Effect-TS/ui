@@ -179,15 +179,19 @@ const hide = (
     },
     blocks: (target) => {
       sync(observer.takeRecords())
+      // Keep walking past the first kept ancestor: an enclosing live region
+      // may allow focus throughout its subtree.
+      let at: Node | null = null
       for (
-        let node: Node | null = target, child: Node | null = null;
+        let node: Node | null = target, child = target;
         node !== null;
         child = node, node = flatParent(node)
       ) {
         if (stops.has(node)) return false
-        if (keep.has(node)) return isElement(child) && inertFor(child)
+        if (keep.has(node)) at ??= child
       }
-      return false
+      // Focus on `body` is no focus at all.
+      return at !== body && isElement(at) && inertFor(at)
     }
   }
 }
@@ -249,7 +253,8 @@ export const hideOthers = (
 }
 
 // Whether focus on `target` escapes the inert page behind `inside`: on an
-// element `inert` doesn't apply to, such as an SVG, or one added this task.
+// SVG element, an element added this task, or an ancestor of `inside` that
+// can't be inert without disabling the dialog too.
 export const blocked = (inside: Element, target: Node): boolean => {
   const stack = stackOf(inside.ownerDocument)
   return stack.marked[1]?.inside === inside &&

@@ -97,8 +97,11 @@
  * once the finger lifts, so a tap on a field of the page keeps the field
  * focused. The popup is `inert` while the dialog closes, so during the exit
  * transition Tab skips it and screen readers don't reach it. Tab stays
- * inside a dialog with `modal: true` or `modal: "trap-focus"`. Containment
- * covers this document only: a modal takes back focus moved from the page
+ * inside a dialog with `modal: true` or `modal: "trap-focus"`. With `modal: true`,
+ * the dialog also takes focus back when an outside press or script focuses
+ * an ancestor of its portal. These ancestors can't be `inert` without
+ * disabling the dialog too. Containment covers this document only: a modal
+ * takes back focus moved from the page
  * into an iframe behind it, but not focus moved from one iframe's document
  * straight into another's.
  *
@@ -918,8 +921,11 @@ const TrackDialog = Mount.makeStream(
           ) return
           handOff(popup())
         })
+      // A shadow host taking focus from inside its root sends no `focusin`,
+      // so reclaim focus on `focusout` too.
       const onFocusOut = (event: FocusEvent) => {
         if (event.relatedTarget === null) recover()
+        else reclaim(event.relatedTarget as Node)
       }
       const observer = new MutationObserver(recover)
 

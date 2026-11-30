@@ -456,7 +456,7 @@ const Hinted = Html.component({
 })
 
 const mountPage = Effect.fnUntraced(
-  function*(overrides: Partial<Config>, into?: Element) {
+  function*(overrides: Partial<Config>, into?: HTMLElement) {
     if (into === undefined) yield* popovers
     const app = into ?? (yield* container)
     const root = yield* BrowserHost.mountEffect(Page, config(overrides), app)
@@ -899,6 +899,10 @@ describe("Dialog in a document", { concurrent: false }, () => {
         return region
       }
       const late = added()
+      const button = late.lastElementChild!.appendChild(
+        document.createElement("button")
+      )
+      button.append(document.createElement("output"))
       const host = document.createElement("div")
       yield* Effect.acquireRelease(
         Effect.sync(() => document.body.append(svg, popover, host)),
@@ -909,10 +913,13 @@ describe("Dialog in a document", { concurrent: false }, () => {
             )
           )
       )
-      yield* mountPage({})
+      const { app } = yield* mountPage({})
       // inert doesn't apply to SVG, so it is hidden and its focus taken back.
       assert.strictEqual(svg.getAttribute("aria-hidden"), "true")
       svg.focus()
+      assert.strictEqual(document.activeElement?.id, "first")
+      app.tabIndex = -1
+      app.focus()
       assert.strictEqual(document.activeElement?.id, "first")
       // A popover is inert like the rest of the page, but the DevTools
       // inspector, raised above the modal, stays usable.
@@ -925,6 +932,8 @@ describe("Dialog in a document", { concurrent: false }, () => {
         ),
         [null, "", null, null]
       )
+      button.focus()
+      assert.strictEqual(document.activeElement, button)
       // A live region added to an inert host, and a marked element moved into
       // the popup, leave the inert page.
       assert.strictEqual(host.getAttribute("inert"), "")
