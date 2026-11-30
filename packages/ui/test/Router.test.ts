@@ -961,7 +961,6 @@ describe("Router", { concurrent: false }, () => {
       message: FormMessage
     }).make({
       init: ($) => ({ draft: $.props.route.search.q ?? "" }),
-      // From the message: a child can hear a navigation before its parent.
       update: (_, { q }) => ({ draft: q }),
       subscriptions: ({ props }) => [
         Router.subscription(
@@ -1004,7 +1003,7 @@ describe("Router", { concurrent: false }, () => {
         const router = yield* Router.Router
         const root = yield* TestHost.mount(App, Router.props(Routes))
         yield* TestHost.settle
-        // Mounted by a navigation, the form listens after the root, so the root hears each one first.
+        // Mount the form later so the root hears subsequent navigation first.
         yield* router.navigate("/search?q=a")
         yield* TestHost.settle
         const input = root.get(Locator.tag("input"))
@@ -1012,7 +1011,7 @@ describe("Router", { concurrent: false }, () => {
         yield* TestHost.settle
         history.go(-1)
         yield* TestHost.settle
-        // One view per route: no message at mount, and no view of the new route with the old draft.
+        // No mount message or view with a stale draft.
         assert.deepStrictEqual(views, ["a:a", "b:b", "a:a"])
         assert.strictEqual(root.get(Locator.tag("input")), input)
       })

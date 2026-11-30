@@ -797,9 +797,8 @@ export const props = <U extends Routes>(
   Effect.map(currentRoute(routes), (route) => ({ route }))
 
 /**
- * The Subscription that feeds route changes into an `update`: the root's,
- * which holds the route, or that of a component below it whose Model follows
- * the route.
+ * Feeds route changes into the `update` of a root or a component whose Model
+ * follows the route.
  *
  * **Details**
  *
@@ -826,13 +825,11 @@ export const props = <U extends Routes>(
  * is. A navigation issued from `init` while the root mounts runs after it has
  * mounted.
  *
- * A component below the root lists it with the route from its props as the
- * held route, to keep a Model value in step with the URL, such as a draft that
- * resets on Back. The first location is suppressed as it is for a root, so
- * nothing is delivered at mount while its props hold the Router's route. When
- * the root and that component are the only subscribers, a navigation reaches
- * the component's `update` before its first view of the new route, so no view
- * shows the new route with the old value.
+ * To reset a draft on navigation, a component below the root supplies the
+ * route from its props as the held route. Nothing is delivered at mount while
+ * those props hold the Router's route. When the root and that component are
+ * the only subscribers, navigation reaches the component's `update` before
+ * its first view of the new route.
  *
  * Use this helper rather than `Router.changes` directly: the browser Router
  * times scroll, announcements and focus from the flush in which the root
@@ -845,14 +842,12 @@ export const props = <U extends Routes>(
  * component that mounted with the root hears it before the root does, while
  * its props still hold the previous route.
  *
- * Only the subscriber being delivered to waits for its `update` before it
- * renders. With more subscribers below the root, delivering to one renders
- * every ancestor that already heard the navigation, and the others with it.
- * Two forms mounted by an earlier navigation hear the next one after the
- * root, whether they are siblings or each sits in its own wrapper: the view of
- * the second runs once with the new route and its old Model. It renders again
- * after its own `update`, before the flush commits, so the stale view isn't
- * shown.
+ * Only the subscriber receiving a navigation waits for its `update` before
+ * rendering. Delivery can render other subscribers through ancestors that
+ * already heard the navigation. For example: two forms mounted by an earlier
+ * navigation hear the next one after the root. The second form can run its
+ * view with the new route and its old Model, even in a separate wrapper.
+ * Its own `update` resets the draft before the flush commits.
  *
  * **Example** (A draft that follows the URL)
  *
@@ -870,7 +865,6 @@ export const props = <U extends Routes>(
  *   Typed: { text: Schema.String }
  * })
  *
- * // A child of the root: the route arrives as a prop and seeds the draft.
  * const SearchForm = Html.component({
  *   name: "SearchForm",
  *   props: Schema.Struct({ route: SearchRoute }),
@@ -880,7 +874,6 @@ export const props = <U extends Routes>(
  *   init: ($) => ({ draft: $.props.route.search.q ?? "" }),
  *   update: (_, message) =>
  *     Message.match(message, {
- *       // Back, forward and links all arrive here, with the route in the message.
  *       Navigated: ({ q }) => ({ draft: q }),
  *       Typed: ({ text }) => ({ draft: text })
  *     }),

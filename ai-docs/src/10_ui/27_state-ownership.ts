@@ -312,10 +312,9 @@ const FilteredListMessage = UiSchema.TaggedEnum({
   ClickedSaved: { filter: Schema.String }
 })
 
-// The list owns the applied filter, so it owns the draft too. A draft kept in
-// a child's Model would need a message when `filter` changes, and a prop
-// change dispatches none. A child field would take the draft as a controlled
-// prop, as ConfirmDialog takes `open`.
+// Keep the draft here so one update can reset it when the filter changes.
+// An extracted field would receive the draft as a controlled prop, as
+// ConfirmDialog receives `open`; prop changes dispatch no messages.
 export const FilteredList = Html.component({
   name: "FilteredList",
   model: Schema.Struct({ filter: Schema.String, draft: Schema.String }),
@@ -325,10 +324,8 @@ export const FilteredList = Html.component({
   update: ($, message) =>
     FilteredListMessage.match(message, {
       UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
-      // Typing changes only the draft. The filter changes on submit.
       SubmittedDraft: () => $.evolve({ filter: $.model.draft }),
-      // Guaranteed: one `update` sets both, so no view shows the new filter
-      // with the old draft. The input keeps its node, and with it the focus.
+      // Both values change before the next view; the input keeps its node and focus.
       ClickedSaved: ({ filter }) => ({ filter, draft: filter })
     }),
   view: (h, model) =>
