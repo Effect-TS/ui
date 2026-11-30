@@ -34,9 +34,10 @@ export const listenTrees = <K extends keyof DocumentEventMap>(
   }
   const capture = options.capture === true
   // Bubbling runs inside out, so the first tree to handle an event marks it
-  // for the trees above to skip. Document capture starts each dispatch and
-  // clears only that event's mark: a redispatch is handled again, while a
-  // nested dispatch keeps the outer event's mark.
+  // for the trees above, and a closed host's fallback, to skip. Document
+  // capture starts each dispatch and clears only that event's mark: a
+  // redispatch is handled again, while a nested dispatch keeps the outer
+  // event's mark.
   const handled = new WeakSet<Event>()
   roots[roots.length - 1]!.addEventListener(type, (event) => {
     handled.delete(event)
