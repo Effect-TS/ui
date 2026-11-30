@@ -82,6 +82,9 @@ export default defineConfig({
       ...project("scripts", "scripts", true, {
         test: { include: ["codemods/jsdoc.test.ts"] }
       }),
+      ...project("ai-docs", "ai-docs", true, {
+        test: { include: ["src/10_ui/50_testing.ts"] }
+      }),
       // Node reuses workers across test files, which skips re-importing the effect module graph for every file.
       ...project("@effect/ui", "packages/ui", true, {
         test: { isolate: !isNode }

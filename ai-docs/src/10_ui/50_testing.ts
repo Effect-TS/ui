@@ -529,10 +529,8 @@ it.layer(AppTest, { buildPerTest: true })("App as a Play", (it) => {
 
       // NoteEditor's textarea, three components down.
       yield* play.type(body, edited.body)
-      // NotePage's button, in Collapsible's summary slot. It sends
-      // NoteEditor a save, NoteEditor runs SaveNote through the fake API and
-      // emits Saved, and NotePage shows the notice.
-      yield* play.click("Save now")
+      // NoteEditor emits Saved after the fake API succeeds; NotePage shows the notice.
+      yield* play.click("Save")
       yield* play.expect(HtmlLocator.role("status")).toHaveText("Saved")
 
       // Collapsible's own button.
