@@ -501,21 +501,26 @@ const TrackVirtualList = Mount.makeStream(
             document.documentElement
           return element.scrollHeight - element.clientHeight
         }
+        const hidden = () => {
+          const rect = list.getBoundingClientRect()
+          return rect.width === 0 && rect.height === 0
+        }
+        // A hidden viewport reads as 0, which is no position to compare with.
         const look = () => {
+          if (hidden()) return
           seen = scrollTop()
           range = extent()
         }
         // A position that a shrinking range clamped to its end hasn't moved.
         // The range is in whole pixels and the position isn't, so the end is
-        // up to 1px from it.
+        // up to 1px from it. A clamp is seen once, so a scroll after it moves.
         const moved = () => {
           const top = scrollTop()
           const max = extent()
-          if (Virtualizer.same(top, seen)) {
-            range = max
-            return false
-          }
-          return max >= range || top > seen || top < max - 1.5
+          const user = !Virtualizer.same(top, seen) &&
+            (max >= range || top > seen || top < max - 1.5)
+          if (!user) look()
+          return user
         }
         const movedByUser = () => {
           const user = moved()
@@ -528,10 +533,6 @@ const TrackVirtualList = Mount.makeStream(
           }
           const { height, top } = box()
           return list.getBoundingClientRect().bottom - top - height
-        }
-        const hidden = () => {
-          const rect = list.getBoundingClientRect()
-          return rect.width === 0 && rect.height === 0
         }
 
         const placement = (top: number) =>

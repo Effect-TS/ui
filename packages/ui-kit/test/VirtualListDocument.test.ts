@@ -39,6 +39,8 @@ const layout = (
       const windowScrollTo = window.scrollTo
       const height = page ? window.innerHeight : viewportHeight
       let stored = 0
+      // As with `display: none`, every box and the scroll position read as 0.
+      let hidden = false
       const scroller = () =>
         page
           ? document.documentElement
@@ -49,11 +51,13 @@ const layout = (
         padding(list(), "start") +
         list().querySelectorAll(".item").length * itemSize +
         padding(list(), "end")
-      const top = () => (stored = Math.max(
-        0,
-        Math.min(stored, listTop + listHeight() - height)
-      ))
+      const top = () =>
+        hidden ? 0 : (stored = Math.max(
+          0,
+          Math.min(stored, listTop + listHeight() - height)
+        ))
       Element.prototype.getBoundingClientRect = function(this: Element) {
+        if (hidden) return rect(0, 0, 0)
         if (this.classList.contains("viewport")) return rect(0, height)
         if (this.classList.contains("list")) {
           return rect(listTop - top(), listHeight())
@@ -74,16 +78,18 @@ const layout = (
         // height is never below the client height.
         Object.defineProperty(element, "clientHeight", {
           configurable: true,
-          value: Math.round(height)
+          get: () => hidden ? 0 : Math.round(height)
         })
         Object.defineProperty(element, "scrollHeight", {
           configurable: true,
-          get: () => Math.round(Math.max(height, listTop + listHeight()))
+          get: () =>
+            hidden ? 0 : Math.round(Math.max(height, listTop + listHeight()))
         })
         Object.defineProperty(element, "scrollTop", {
           configurable: true,
           get: top,
           set: (value: number) => {
+            if (hidden) return
             stored = value
             top()
           }
@@ -101,6 +107,7 @@ const layout = (
         install,
         scrollTo,
         relayout,
+        hide: (value: boolean) => void (hidden = value),
         scrollTop: top,
         original,
         windowScrollTo
@@ -635,6 +642,35 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), end(1006))
     }))
 
+  it.effect("applies a request made while the viewport is hidden, and holds it through another hide", () =>
+    Effect.gen(function*() {
+      const scrollTo = { target: VirtualListScrollTarget.End() }
+      const { hide, next, scrollTo: scroll, scrollTop } = yield* Steps([
+        {},
+        { scrollTo },
+        { scrollTo, count: 1002 }
+      ])
+      const end = (count: number) => count * itemSize - 100
+      const sync = Effect.gen(function*() {
+        document.querySelector(".list")!.append(document.createComment(""))
+        yield* tick
+      })
+      scroll(4000)
+      yield* tick
+
+      hide(true)
+      yield* next
+      hide(false)
+      yield* sync
+      assert.strictEqual(scrollTop(), end(1000))
+
+      hide(true)
+      yield* sync
+      hide(false)
+      yield* next
+      assert.strictEqual(scrollTop(), end(1002))
+    }))
+
   it.effect("holds a request at a fractional end up to 1px from the whole-pixel scroll range, until a scroll of 0.5px", () =>
     Effect.gen(function*() {
       const scrollTo = { target: VirtualListScrollTarget.End() }
@@ -652,7 +688,8 @@ describe("VirtualList in a document", { concurrent: false }, () => {
             { scrollTo, count: 1002 },
             { scrollTo, count: 990 },
             { scrollTo, count: 995 },
-            { scrollTo, count: 1000 }
+            { scrollTo, count: 990 },
+            { scrollTo, count: 995 }
           ], geometry)
           const list = document.querySelector(".list")!
           const end = (count: number) =>
@@ -671,6 +708,8 @@ describe("VirtualList in a document", { concurrent: false }, () => {
           yield* next
           assert.isAbove(scrollTop(), end(995) - 1)
 
+          // A scroll after a layout sync saw the clamp, before either event.
+          yield* next
           const scrolled = scrollTop() - 0.5
           document.querySelector<HTMLElement>(".viewport")!.scrollTo({
             top: scrolled
