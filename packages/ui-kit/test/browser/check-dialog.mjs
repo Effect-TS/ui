@@ -15,9 +15,6 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     visible
   )
 
-  // A press outside the popup would focus a focusable element the dialog is
-  // in, which inert can't cover. A shadow host that takes focus from inside
-  // its root sends no focusin.
   for (const query of ["", "?shadow"]) {
     await page.goto(url + "dialog.html" + query)
     await page.locator("[data-dialog-portal] input").focus()

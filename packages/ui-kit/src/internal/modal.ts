@@ -179,9 +179,8 @@ const hide = (
     },
     blocks: (target) => {
       sync(observer.takeRecords())
-      // The target, when it is kept itself, or else its ancestor just below
-      // the first kept one. A stop above, such as a live region around a
-      // nested one, leaves the target usable.
+      // Keep walking past the first kept ancestor: an enclosing live region
+      // may allow focus throughout its subtree.
       let at: Node | null = null
       for (
         let node: Node | null = target, child = target;
@@ -254,8 +253,8 @@ export const hideOthers = (
 }
 
 // Whether focus on `target` escapes the inert page behind `inside`: on an
-// element `inert` doesn't apply to, such as an SVG, one added this task, or
-// one `inside` is in, which a press outside the popup focuses.
+// SVG element, an element added this task, or an ancestor of `inside` that
+// can't be inert without disabling the dialog too.
 export const blocked = (inside: Element, target: Node): boolean => {
   const stack = stackOf(inside.ownerDocument)
   return stack.marked[1]?.inside === inside &&

@@ -917,8 +917,6 @@ describe("Dialog in a document", { concurrent: false }, () => {
       assert.strictEqual(svg.getAttribute("aria-hidden"), "true")
       svg.focus()
       assert.strictEqual(document.activeElement?.id, "first")
-      // Nor can it apply to what the dialog is in, which a press outside the
-      // popup focuses.
       app.tabIndex = -1
       app.focus()
       assert.strictEqual(document.activeElement?.id, "first")
@@ -933,7 +931,6 @@ describe("Dialog in a document", { concurrent: false }, () => {
         ),
         [null, "", null, null]
       )
-      // A control in a live region takes focus, also around a nested region.
       button.focus()
       assert.strictEqual(document.activeElement, button)
       // A live region added to an inert host, and a marked element moved into
