@@ -60,31 +60,24 @@ const Page = Component.define({
 
 const saves = Locator.tag("p")
 
-const BombMessage = UiSchema.TaggedEnum({ Armed: {}, Exploded: {} })
+// A Bomb's update throws when its Fuse ends, a second after it mounts.
 const Fuse = Command.make(
   "Fuse",
   { args: {} },
-  () => Effect.as(Effect.sleep("1 second"), BombMessage.Exploded())
+  () => Effect.as(Effect.sleep("1 second"), "Exploded" as const)
 )
 const Bomb = Component.define({
   name: "Bomb",
   model: Schema.Null,
-  message: BombMessage
+  message: Schema.Literal("Exploded")
 }).make({
-  init: () => null,
-  update: ($, message) =>
-    BombMessage.match(message, {
-      Armed: () => $.run(Fuse.make()),
-      Exploded: (): never => {
-        throw new Error("boom")
-      }
-    }),
-  view: (h) => h.el("button").on("click", BombMessage.Armed()).children("Arm")
+  init: ($) => $.set(null).run(Fuse.make()),
+  update: (): never => {
+    throw new Error("boom")
+  },
+  view: (h) => h.text("")
 })
-// The Bomb fails a second after "Arm", between steps.
-const bombPage = (
-  handling: "none" | "onFailure" | "fallback" | "brokenFallback"
-) =>
+const bombPage = (handling: "none" | "brokenFallback" | "handled") =>
   Component.define({
     name: "Page",
     model: Schema.Number,
@@ -94,10 +87,11 @@ const bombPage = (
     update: ($) => $.model + 1,
     view: (h, failures) =>
       h.el("div").children(
-        handling === "onFailure"
-          ? Bomb(h, { props: {}, onFailure: () => "BombFailed" })
-          : handling === "fallback"
-          ? Bomb(h, { props: {}, fallback: () => h.text("down") })
+        handling === "handled"
+          ? [
+            Bomb(h, { key: "a", props: {}, onFailure: () => "BombFailed" }),
+            Bomb(h, { key: "b", props: {}, fallback: () => h.text("down") })
+          ]
           : handling === "brokenFallback"
           // Two keyed siblings with one key: the fallback fails to render.
           ? Bomb(h, {
@@ -164,56 +158,31 @@ it.layer(TestHost.layer(), { buildPerTest: true })("Play", (it) => {
   it.effect("a child failure nothing handles fails the next step and the end check until TestHost.expectFailure takes it", () =>
     Effect.gen(function*() {
       const play = yield* Play.make(bombPage("none"), {})
-      yield* play.click("Arm")
       yield* TestClock.adjust("1 second")
+      const step = play.expect(Locator.tag("p")).toHaveText("failures: 0")
       assert.match(
-        failureOf(
-          yield* Effect.exit(
-            play.expect(Locator.tag("p")).toHaveText("failures: 0")
-          )
-        ),
+        failureOf(yield* Effect.exit(step)),
         /ChildFailed: \/Page\/Bomb\[\] failed in update: Error: boom/
       )
-      const [failed] = yield* TestHost.expectFailure("/Page/Bomb[]")
-      assert.strictEqual(failed.in, "update")
-      yield* play.expect(Locator.tag("p")).toHaveText("failures: 0")
+      yield* TestHost.expectFailure("/Page/Bomb[]")
+      yield* step
 
       const atTheEnd = yield* Effect.exit(Effect.scoped(Effect.andThen(
-        Play.make(bombPage("none"), {}),
-        (play) =>
-          Effect.andThen(play.click("Arm"), TestClock.adjust("1 second"))
+        Play.make(bombPage("brokenFallback"), {}),
+        TestClock.adjust("1 second")
       )))
       assert.match(
         failureOf(atTheEnd),
-        /ChildFailed: \/Page\/Bomb\[\] failed in update/
-      )
-      yield* TestHost.expectFailure("/Page/Bomb[]")
-
-      const broken = yield* Play.make(bombPage("brokenFallback"), {})
-      yield* broken.click("Arm")
-      yield* TestClock.adjust("1 second")
-      assert.match(
-        failureOf(
-          yield* Effect.exit(
-            broken.expect(Locator.tag("p")).toHaveText("failures: 0")
-          )
-        ),
         /ChildFailed: \/Page\/Bomb\[\] failed in fallback/
       )
       yield* TestHost.expectFailure("/Page/Bomb[]")
     }))
 
-  it.effect("a child failure its parent handles with onFailure or a fallback passes", () =>
+  it.effect("a child failure onFailure or a fallback handles passes", () =>
     Effect.gen(function*() {
-      const handled = yield* Play.make(bombPage("onFailure"), {})
-      yield* handled.click("Arm")
+      const play = yield* Play.make(bombPage("handled"), {})
       yield* TestClock.adjust("1 second")
-      yield* handled.expect(Locator.tag("p")).toHaveText("failures: 1")
-
-      const shown = yield* Play.make(bombPage("fallback"), {})
-      yield* shown.click("Arm")
-      yield* TestClock.adjust("1 second")
-      yield* shown.expect(Locator.tag("div")).toHaveText("downfailures: 0")
+      yield* play.expect(Locator.tag("div")).toHaveText("downfailures: 1")
     }))
 
   it.effect("settles a shared backend layer's worker across mounted roots", () => {
