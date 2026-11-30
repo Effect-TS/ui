@@ -701,6 +701,11 @@ describe("Combobox", () => {
         edited("", "input-clear"),
         dismissed("item-press")
       )
+      scene.props({ ...base, multiple: true, value: [] })
+      // Keep a consumer's aria-label valid when no chips are selected.
+      assert.deepInclude(scene.get(Locator.attr("class", "chips")).attrs, {
+        role: "toolbar"
+      })
       scene.props({ ...base, multiple: true, value: ["apple", "grape"] })
       assert.deepInclude(scene.get(item("chip-apple")).attrs, {
         tabindex: "-1",

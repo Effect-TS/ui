@@ -430,9 +430,10 @@ export type AutocompleteMode = typeof AutocompleteMode.Type
  * - `dir`: the writing direction, for the horizontal arrow keys. When
  *   left out, the nearest `DirectionProvider`'s or, without one, the CSS
  *   `direction` of the popup or an inline list.
- * - `modal`: while open, the page doesn't scroll and a press outside only
- *   closes the popup. With `inputInPopup`, the popup is also a modal
- *   dialog that Tab doesn't leave. False when left out.
+ * - `modal`: while open, the page doesn't scroll, a press outside only
+ *   closes the popup, and the rest of the page is hidden from assistive
+ *   technology. With `inputInPopup`, the popup is also a modal dialog that
+ *   Tab doesn't leave. False when left out.
  * - `dismissLabel`: the name of the visually hidden dismiss button in the
  *   popup. `"Dismiss"` when left out.
  * - `holdExit`: keeps the closing popup shown, for an exit animation the
