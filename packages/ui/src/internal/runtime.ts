@@ -204,8 +204,11 @@ const reportTo = (
   ctx: Context.Context<never>,
   failures?: Array<Renderer.ServerFailure>
 ): Kernel.Tree["report"] =>
-(path, where, cause) => {
+(path, where, cause, unhandled) => {
   failures?.push({ path, in: where, cause })
+  if (unhandled) {
+    Context.getOrUndefined(ctx, services.Unhandled)?.(path, where, cause)
+  }
   Effect.runForkWith(ctx)(
     Effect.logError(`${path} failed in ${where}`, cause)
   )

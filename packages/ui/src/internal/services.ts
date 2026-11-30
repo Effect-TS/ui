@@ -70,6 +70,17 @@ export interface RootHandle {
 }
 
 /**
+ * Hears each child failure no `onFailure` or `fallback` handles.
+ * `TestHost` sets it; without it the runtime only logs the failure.
+ *
+ * @internal
+ */
+export const Unhandled = Context.Service<
+  Kernel.Tree["report"],
+  Kernel.Tree["report"]
+>("@effect/ui/internal/Unhandled")
+
+/**
  * What the runtime tells the router after each flush.
  *
  * @internal

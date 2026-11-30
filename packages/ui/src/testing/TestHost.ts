@@ -69,6 +69,7 @@ import * as controlled from "../internal/controlled.ts"
 import * as Executor from "../internal/executor.ts"
 import * as hostEvents from "../internal/hostEvents.ts"
 import * as runtime from "../internal/runtime.ts"
+import * as services from "../internal/services.ts"
 import { keyOf } from "../internal/shared.ts"
 import * as testCommits from "../internal/testCommits.ts"
 import * as MessageLog from "../MessageLog.ts"
@@ -420,6 +421,10 @@ export interface TestHost {
   readonly report: (problem: Query.Problem.Any) => void
   /** Takes every problem with this tag. Throws when there is none. */
   readonly expectProblem: (tag: string) => ReadonlyArray<Query.Problem.Any>
+  /** The child failures nothing handled and nothing took yet. */
+  readonly failures: () => ReadonlyArray<ChildFailure>
+  /** Takes every child failure at this path. Throws when there is none. */
+  readonly expectFailure: (path: string) => ReadonlyArray<ChildFailure>
   /** Wraps a `Clock` so that a woken sleeper drains the test scheduler. */
   readonly drainingClock: (
     clock: Clock.Clock,
@@ -585,6 +590,8 @@ const flushFrom = (value: string): Flush | undefined => {
  *
  * A problem fails the test: `settle` fails with a `ProblemsError`, and the
  * Layer's Scope closes with one as a defect, unless `expectProblem` took it.
+ * So does a child failure no `onFailure` or `fallback` handles, with a
+ * `ChildFailed`, unless `expectFailure` took it.
  *
  * Provide the host beneath the app's Layers, as in
  * `Backend.layer.pipe(Layer.provideMerge(TestHost.layer()))`. A Layer merged
@@ -616,6 +623,7 @@ export const layer = (options?: {
     const trees = new Set<Tree>()
     const budget = options?.budget ?? 100_000
     let problems: Array<Query.Problem.Any> = []
+    let failures: Array<ChildFailure> = []
     let draining = false
     // Re-entrant calls return at once: the outer drain runs what they would.
     const drain = (n: number): boolean => {
@@ -693,17 +701,37 @@ export const layer = (options?: {
         problems = problems.filter((problem) => problem._tag !== tag)
         return matched
       },
+      failures: () => failures.slice(),
+      expectFailure: (path) => {
+        const matched = failures.filter((failure) => failure.path === path)
+        if (matched.length === 0) {
+          throw new Error(
+            "[TestHost] expected " + path + " to fail, and " +
+              (failures.length === 0
+                ? "no child failed"
+                : failures.map((failure) => failure.path).join(", ") +
+                  " failed")
+          )
+        }
+        failures = failures.filter((failure) => failure.path !== path)
+        return matched
+      },
       drainingClock,
       trees: () => trees
     }
     yield* Effect.addFinalizer(() =>
       Effect.suspend(() =>
-        problems.length === 0
-          ? Effect.void
-          : Effect.die(new TestQuery.ProblemsError({ problems }))
+        failures.length > 0
+          ? Effect.die(new ChildFailed({ failures }))
+          : problems.length > 0
+          ? Effect.die(new TestQuery.ProblemsError({ problems }))
+          : Effect.void
       )
     )
     return Context.make(TestHost, service).pipe(
+      Context.add(services.Unhandled, (path, where, cause) => {
+        failures.push({ path, in: where, cause })
+      }),
       Context.add(Renderer.Renderer, { host }),
       Context.add(Executor.CurrentExecutor, executor),
       Context.add(MessageLog.MessageLog, log),
@@ -963,6 +991,38 @@ export class RootCrashed extends Data.TaggedError("RootCrashed")<{
 }
 
 /**
+ * A child that failed in `in`, under a parent that gave it neither
+ * `onFailure` nor `fallback`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ChildFailure {
+  readonly path: string
+  readonly in: MessageLog.FailedIn
+  readonly cause: Cause.Cause<unknown>
+}
+
+/**
+ * Children failed and nothing handled them or took them with
+ * `expectFailure`. `settle` fails with it.
+ *
+ * @stability experimental
+ * @category errors
+ * @since 0.1.0
+ */
+export class ChildFailed extends Data.TaggedError("ChildFailed")<{
+  readonly failures: ReadonlyArray<ChildFailure>
+}> {
+  override get message(): string {
+    return this.failures.map((failure) =>
+      `${failure.path} failed in ${failure.in}: ${Cause.pretty(failure.cause)}`
+    ).join("\n")
+  }
+}
+
+/**
  * `settle` ran out of budget: something keeps scheduling work.
  *
  * @stability experimental
@@ -1033,7 +1093,9 @@ export const nextMacrotask = Effect.callback<void>((resume) => {
  *
  * When the budget runs out, `settle` fails with a `SettleError` holding the
  * log's tail and what is pending. A crashed root fails it with `RootCrashed`,
- * and a problem nothing took with `expectProblem` with a `ProblemsError`.
+ * a child failure nothing handled or took with `expectFailure` with a
+ * `ChildFailed`, and a problem nothing took with `expectProblem` with a
+ * `ProblemsError`.
  *
  * @stability experimental
  * @category combinators
@@ -1041,7 +1103,7 @@ export const nextMacrotask = Effect.callback<void>((resume) => {
  */
 export const settle: Effect.Effect<
   void,
-  SettleError | RootCrashed | TestQuery.ProblemsError,
+  SettleError | RootCrashed | ChildFailed | TestQuery.ProblemsError,
   TestHost
 > = Effect
   .gen(function*() {
@@ -1055,6 +1117,8 @@ export const settle: Effect.Effect<
         return yield* new RootCrashed({ path: tree.path, cause })
       }
     }
+    const failures = testHost.failures()
+    if (failures.length > 0) return yield* new ChildFailed({ failures })
     const problems = testHost.problems()
     if (problems.length > 0) {
       return yield* new TestQuery.ProblemsError({ problems })
@@ -1177,6 +1241,30 @@ export const expectProblem = <Tag extends string>(tag: Tag): Effect.Effect<
   never,
   TestHost
 > => TestHost.useSync((testHost) => testHost.expectProblem(tag) as any)
+
+/**
+ * Takes every child failure at `path` that nothing handled, so it no longer
+ * fails `settle` or the test, and returns them.
+ *
+ * **Details**
+ *
+ * A child counts as handled when its parent gives it `onFailure` or
+ * `fallback`. A root's crash is `RootCrashed`, and a failed
+ * `Component.lazy` load only shows the fallback, so neither is a child
+ * failure.
+ *
+ * **Gotchas**
+ *
+ * Dies when no child failed at `path`.
+ *
+ * @stability experimental
+ * @category testing
+ * @since 0.1.0
+ */
+export const expectFailure = (
+  path: string
+): Effect.Effect<ReadonlyArray<ChildFailure>, never, TestHost> =>
+  TestHost.useSync((testHost) => testHost.expectFailure(path))
 
 const summary = (value: unknown): string => {
   if (typeof value === "object" && value !== null && "_tag" in value) {

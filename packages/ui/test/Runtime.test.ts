@@ -148,11 +148,11 @@ describe("Runtime", () => {
           view: (h) =>
             Other(h, { key: "other", view: () => Reader(h, { key: "reader" }) })
         })
-      const root = yield* TestHost.mount(App, {})
-      yield* TestHost.settle
-      const failed = root.log().find((entry) =>
-        entry._tag === "Failed"
-      ) as MessageLog.Failed
+      yield* TestHost.mount(App, {})
+      yield* Effect.exit(TestHost.settle)
+      const [failed] = yield* TestHost.expectFailure(
+        "/App/Provider[other]/Reader[reader]"
+      )
       assert.include(
         Cause.pretty(failed.cause),
         "a different component with the same name is above it"
@@ -1071,6 +1071,8 @@ describe("Runtime", () => {
         })
         // The Command dies as it starts, before mount returns.
         const root = yield* TestHost.mount(Parent, {})
+        yield* Effect.exit(TestHost.settle)
+        yield* TestHost.expectFailure("/Parent/Child[c]")
         assert.strictEqual(root.text(), "parent")
         const failed = root.log().find((entry) =>
           entry._tag === "Failed"

@@ -15,8 +15,10 @@
  * `TestHost.setOnline` the test made since the last one, and settles again
  * after, so the work it caused has run before the test moves on. `expect`
  * settles, then checks. A failed check is a defect, with the stack of the
- * step's call site, and a crashed root or an unhandled query problem fails
- * the step with `settle`'s typed error.
+ * step's call site, and a crashed root, a child failure no `onFailure` or
+ * `fallback` handles, or an unhandled query problem fails the step with
+ * `settle`'s typed error. Take an expected one with
+ * `TestHost.expectFailure` or `TestHost.expectProblem`.
  *
  * Of the Scene's acknowledgement rule only one part carries over: an
  * interaction no handler turned into a message must be followed by
@@ -90,6 +92,7 @@ import type * as TestQuery from "./TestQuery.ts"
 export type StepError =
   | TestHost.SettleError
   | TestHost.RootCrashed
+  | TestHost.ChildFailed
   | TestQuery.ProblemsError
 
 /**
@@ -187,7 +190,8 @@ export interface Play<Model, Msg, Events, Props = never> {
  * test's environment, `TestHost.layer()` included.
  *
  * When the scope closes with a success, the end check settles once more, so
- * a crash or a query problem after the last step still fails the test, and
+ * a crash, an unhandled child failure or a query problem after the last step
+ * still fails the test, and
  * fails on an ignored interaction nothing acknowledged. Work still asleep on
  * the clock or waiting outside the app doesn't fail it: read
  * `play.root.pending()` to assert on that. When the scope closes with a

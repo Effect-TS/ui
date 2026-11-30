@@ -226,7 +226,9 @@ export interface Tree {
   readonly report: (
     path: string,
     where: FailedIn,
-    cause: Cause.Cause<unknown>
+    cause: Cause.Cause<unknown>,
+    /** A child whose parent gave it neither `onFailure` nor `fallback`. */
+    unhandled?: boolean
   ) => void
   readonly init: (inst: Instance) => Next
   readonly onEmit?: ((event: unknown) => unknown) | undefined
@@ -570,16 +572,20 @@ export const fail = (
       if (dev) tree.schedule(() => recheck(inst.parent!))
     }
   }
-  const onFailure = at === undefined
-    ? undefined
-    : (at.v as View.Child<any, any>).onFailure
+  const view = at?.v as View.Child<any, any> | undefined
+  const onFailure = view?.onFailure
   if (onFailure !== undefined) {
     const parent = upOf(inst)
     tree.schedule(() =>
       parent.fire(onFailure, AsyncResult.failure(cause), inst, "onFailure")
     )
   }
-  tree.report(path, where, cause)
+  tree.report(
+    path,
+    where,
+    cause,
+    view !== undefined && onFailure === undefined && view.fallback === undefined
+  )
 }
 
 const upOf = (inst: Instance): Instance =>
