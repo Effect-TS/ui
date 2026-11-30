@@ -2,4 +2,4 @@
 "@effect/ui-kit": patch
 ---
 
-A non-modal `Combobox` or `Autocomplete` popup no longer hides the rest of the page from assistive technology, and `Combobox` chips keep `role="toolbar"` when nothing is selected.
+Non-modal `Combobox` and `Autocomplete` popups no longer hide the rest of the page from assistive technology. `Combobox` chips keep `role="toolbar"` when nothing is selected, allowing an `aria-label` on empty chips.

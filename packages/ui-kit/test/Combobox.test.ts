@@ -702,7 +702,7 @@ describe("Combobox", () => {
         dismissed("item-press")
       )
       scene.props({ ...base, multiple: true, value: [] })
-      // Empty, it stays a toolbar, so a consumer's aria-label stays valid.
+      // Keep a consumer's aria-label valid when no chips are selected.
       assert.deepInclude(scene.get(Locator.attr("class", "chips")).attrs, {
         role: "toolbar"
       })
