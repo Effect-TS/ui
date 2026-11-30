@@ -436,10 +436,10 @@ export interface Prerendered<out Model, out H = unknown> {
 }
 
 /**
- * An instance that failed during a server render. It rendered its
- * `fallback` and is listed in `~deferred`, so the client builds it fresh,
- * just like an instance deferred on purpose. Only this entry tells them
- * apart, and its cause never reaches the state.
+ * A failure reported during a server render. The failed instance renders
+ * its `fallback` and the client builds it fresh, as it does an instance
+ * deferred on purpose, so only this entry tells them apart. The cause never
+ * reaches the state.
  *
  * @stability experimental
  * @category models
