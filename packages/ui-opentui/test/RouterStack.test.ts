@@ -159,15 +159,18 @@ describe("RouterStack on OpenTUI", () => {
       yield* Effect.promise(() => app.setup.mockInput.pasteBracketedText("hi"))
       yield* app.resize(32, 10)
       expect(log).toEqual(["issue 2 key x", "list resize"])
+      // Nor does the covered list's focused select.
+      yield* app.pressArrow("down")
+      yield* app.pressEnter
+      expect(app.root.model()).toHaveLength(2)
 
       yield* app.pressKey("b")
       expect(app.root.model()).toEqual([{ id: 0, route: AppRoute.Issues() }])
       expect(app.captureFrame()).toContain("line 3")
       expect(app.captureFrame()).not.toContain("line 1")
       // The select kept its focus and its row.
-      yield* app.pressArrow("down")
       yield* app.pressEnter
-      expect(app.captureFrame()).toContain("issue 3")
+      expect(app.captureFrame()).toContain("issue 2")
     }).pipe(
       // A URL the routes don't parse starts at the root.
       Effect.provide(RouterStack.layer({ routes: AppRoute, url: "/nope" }))

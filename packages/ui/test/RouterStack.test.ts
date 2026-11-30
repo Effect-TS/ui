@@ -1,5 +1,5 @@
-import { Route, RouterStack } from "@effect/ui"
-import { Schema } from "effect"
+import { Route, Router, RouterStack } from "@effect/ui"
+import { Effect, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 
 const AppRoute = Route.union({
@@ -35,5 +35,19 @@ describe("RouterStack.follow", () => {
       route: person(2)
     })
     assert.deepStrictEqual(ids(stack), [0, 2, 3])
+  })
+})
+
+describe("RouterStack.layer", () => {
+  it("gives each build its own history", async () => {
+    const layer = RouterStack.layer({ routes: AppRoute })
+    const visit = Effect.gen(function*() {
+      const router = yield* Router.Router
+      const start = router.location().route
+      yield* router.push(AppRoute.Person({ params: { id: 1 } }))
+      return start
+    }).pipe(Effect.provide(layer), Effect.scoped)
+    assert.deepStrictEqual(await Effect.runPromise(visit), AppRoute.Home())
+    assert.deepStrictEqual(await Effect.runPromise(visit), AppRoute.Home())
   })
 })

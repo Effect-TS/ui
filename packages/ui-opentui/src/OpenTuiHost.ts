@@ -275,6 +275,20 @@ const detach = (child: OT.BaseRenderable): void => {
   else parent?.remove(child)
 }
 
+const isWithin = (
+  node: OT.BaseRenderable,
+  ancestor: OT.BaseRenderable
+): boolean => {
+  for (
+    let at: OT.BaseRenderable | undefined = node;
+    at !== undefined;
+    at = realParent(at)
+  ) {
+    if (at === ancestor) return true
+  }
+  return false
+}
+
 const childrenOf = (
   node: OT.BaseRenderable
 ): ReadonlyArray<OT.BaseRenderable> =>
@@ -462,6 +476,10 @@ export const makeHost = (
 
   const detached = new Set<HostNode>()
   const pendingFocus = new Map<OT.Renderable, boolean>()
+  // OpenTUI keeps a removed renderable's focus, and its key and paste
+  // handlers, so a parked node blurs what it holds and focuses it again
+  // when it's back.
+  const parkedFocus = new WeakMap<HostNode, OT.Renderable>()
   const pendingRevert = new Set<Controlled>()
   let revertScheduled = false
 
@@ -754,8 +772,19 @@ export const makeHost = (
     insertBefore(parent, node, ref) {
       detached.delete(node)
       detachFromContainer(node)
+      const refocus = parkedFocus.get(node)
+      if (refocus !== undefined) {
+        parkedFocus.delete(node)
+        pendingFocus.set(refocus, true)
+      }
       if (parent instanceof Container) {
-        detach(real(node))
+        const child = real(node)
+        const focused = renderer.currentFocusedRenderable
+        if (focused !== null && isWithin(focused, child)) {
+          parkedFocus.set(node, focused)
+          focused.blur()
+        }
+        detach(child)
         if (node instanceof Slot) node.parent = parent
         containerParent.set(node, parent)
         const index = ref === undefined ? -1 : parent.children.indexOf(ref)

@@ -70,8 +70,9 @@
  * @stability experimental
  * @since 0.1.0
  */
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
-import type * as Layer from "effect/Layer"
+import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import * as Component from "./Component.ts"
 import type * as Route from "./Route.ts"
@@ -93,13 +94,14 @@ export interface Entry<A> {
 }
 
 /**
- * The entries up to the current one, the current one last.
+ * The entries up to the current one, the current one last. There's always
+ * a current one.
  *
  * @stability experimental
  * @category models
  * @since 0.1.0
  */
-export type Stack<A> = ReadonlyArray<Entry<A>>
+export type Stack<A> = readonly [Entry<A>, ...Array<Entry<A>>]
 
 /**
  * The Schema of a `Stack` of the routes, for a root's props and Model.
@@ -109,7 +111,7 @@ export type Stack<A> = ReadonlyArray<Entry<A>>
  * @since 0.1.0
  */
 export const Stack = <U extends Router.Routes & Schema.Top>(routes: U) =>
-  Schema.Array(Schema.Struct({ id: Schema.Number, route: routes }))
+  Schema.NonEmptyArray(Schema.Struct({ id: Schema.Number, route: routes }))
 
 /**
  * A navigation `subscription` reports: the route it went to, the index of
@@ -173,23 +175,25 @@ export interface Options {
  * @category layers
  * @since 0.1.0
  */
-export const layer = (options: Options): Layer.Layer<Router.Services> => {
-  const { routes, url } = options
-  const base = routes.base()
-  const history = Router.memoryHistory(
-    url !== undefined && routes.resolve(url)._tag === "Some"
-      ? url
-      : base === "#"
-      ? "#/"
-      : base || "/"
-  )
-  return Router.make({
-    routes,
-    history: { ...history, load: options.load ?? (() => {}) },
-    restore: false,
-    onSettled: options.onSettled
-  })
-}
+export const layer = (options: Options): Layer.Layer<Router.Services> =>
+  // Each build gets its own history.
+  Layer.unwrap(Effect.sync(() => {
+    const { routes, url } = options
+    const base = routes.base()
+    const history = Router.memoryHistory(
+      url !== undefined && routes.resolve(url)._tag === "Some"
+        ? url
+        : base === "#"
+        ? "#/"
+        : base || "/"
+    )
+    return Router.make({
+      routes,
+      history: { ...history, load: options.load ?? (() => {}) },
+      restore: false,
+      onSettled: options.onSettled
+    })
+  }))
 
 /**
  * The props of a root whose only prop is the stack: `{ stack }`, with the
@@ -252,12 +256,10 @@ export const follow = <U extends Router.Routes>(
   const at = stack[index]
   const same = at !== undefined && at.route._tag === route._tag &&
     routes.printPath(at.route) === routes.printPath(route)
-  const kept = stack.slice(0, index)
   const id = same
     ? at.id
     : Math.max(navigation.id, ...stack.map((entry) => entry.id + 1))
-  kept.push({ id, route })
-  return kept
+  return Arr.append(stack.slice(0, index), { id, route })
 }
 
 type Draw = (
