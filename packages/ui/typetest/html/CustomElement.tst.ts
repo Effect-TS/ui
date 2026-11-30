@@ -84,6 +84,8 @@ describe("Html.customElement", () => {
           expect(picker.props).type.toBeCallableWith({ color, content: "tip" })
           expect(picker.props).type.not.toBeCallableWith({ color: 1 })
           expect(picker.props).type.not.toBeCallableWith({ nope: "x" })
+          const extra = { color: "red", typo: 1 }
+          expect(picker.props).type.not.toBeCallableWith(extra)
           expect(picker.on).type.not.toBeCallableWith("nope", Message.Cleared())
           expect(picker).type.not.toHaveProperty("nope")
           expect(picker.content).type.toBe<
@@ -173,6 +175,10 @@ describe("Html.customElement", () => {
 
     expect(Html.customElement({ tag: "test-unregistered" })(h).prop).type.not
       .toBeCallableWith("value", "x")
+    expect(Html.customElement({ tag: "test-unregistered" })(h).props).type.not
+      .toBeCallableWith({ typo: 1 })
+    expect(qr.props).type.toBeCallableWith({ errorCorrection: "H", data: null })
+    expect(qr.props).type.not.toBeCallableWith({ version: 1 })
 
     const tag = "test-qr-code" as "test-qr-code" | "test-badge"
     expect(Html.customElement({ tag })(h).prop).type.not.toBeCallableWith(

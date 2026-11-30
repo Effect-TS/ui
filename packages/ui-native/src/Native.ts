@@ -1522,7 +1522,9 @@ export interface Element<
    *
    * @since 0.1.0
    */
-  props(properties: Partial<Props> & Readonly<Record<string, unknown>>): this
+  props<A extends object>(
+    properties: A & { readonly [K in keyof A & keyof Props]?: Props[K] }
+  ): this
 }
 
 /**

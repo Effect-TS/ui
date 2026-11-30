@@ -2355,7 +2355,9 @@ export interface CustomElementBuilder<
    *
    * @since 0.1.0
    */
-  props(properties: Partial<Properties<P, Node>>): this
+  props<A extends Partial<Properties<P, Node>>>(
+    properties: A & Record<Exclude<keyof A, keyof Properties<P, Node>>, never>
+  ): this
   disabled(
     this: Undeclared<P, "disabled">,
     disabled: boolean

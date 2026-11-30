@@ -28,6 +28,8 @@ describe("Native.Element", () => {
       keyboardShouldPersistTaps: "handled"
     })
     expect(h.view.props).type.not.toBeCallableWith({ role: "pushbutton" })
+    expect(h.view.props).type.toBeCallableWith({} as Native.ViewProps)
+    expect(h.view.props).type.toBeCallableWith({ custom: 1 })
   })
 
   it("takes only processed colours inside style values", () => {
