@@ -209,8 +209,8 @@ export const emptyEditable = Effect.acquireRelease(
 
 /**
  * happy-dom has no popover API. Showing one sends `beforetoggle`, and focuses
- * an `autofocus` element in it, or in a `<dialog>` the first field, as a
- * browser does before the dialog's own mount starts.
+ * an `autofocus` element in it, as a browser does before the dialog's own
+ * mount starts.
  */
 export const popovers = Effect.acquireRelease(
   Effect.sync(() => {
@@ -223,10 +223,7 @@ export const popovers = Effect.acquireRelease(
         Object.assign(new Event("beforetoggle"), { newState: "open" })
       )
       showing.add(this)
-      const field = this.localName === "dialog"
-        ? ",input,button,select,textarea,a[href],[tabindex]:not([tabindex^='-'])"
-        : ""
-      this.querySelector<HTMLElement>("[autofocus]" + field)?.focus()
+      this.querySelector<HTMLElement>("[autofocus]")?.focus()
     }
     proto.hidePopover = function(this: HTMLElement) {
       showing.delete(this)
