@@ -190,7 +190,7 @@ const parentOf = (
   return {
     checked: all.length > 0 && ticked === all.length,
     indeterminate: ticked > 0 && ticked < all.length,
-    // Reports come in no promised order: the ids of one value are sorted.
+    // Keep aria-controls stable when reports arrive in a different order.
     controls: all.flatMap((item) =>
       collected.flatMap((other) =>
         other !== null && other.value === item ? [other.id] : []

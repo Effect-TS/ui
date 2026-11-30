@@ -107,11 +107,7 @@ export const noReports: ReadonlyArray<never> = []
 
 const reportSchemas = new WeakMap<object, Schema.Codec<any, any>>()
 
-/**
- * The Schema of an owner's reports, all of them: an array of its `collects.schema`.
- *
- * @internal
- */
+/** @internal */
 export const reportsSchemaOf = (
   definition: Component.Definition.Any
 ): Schema.Codec<ReadonlyArray<unknown>, any> => {

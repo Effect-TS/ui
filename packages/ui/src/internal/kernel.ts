@@ -305,7 +305,7 @@ export class Rec {
 export interface Owned {
   /** The reports of the mounted readers as the last render pass settled them. */
   collected: ReadonlyArray<unknown>
-  /** Not collected until hydration ends. */
+  /** Preserve saved reports until hydration or pending reader restores settle. */
   held: boolean
 }
 

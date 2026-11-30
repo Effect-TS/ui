@@ -28,7 +28,6 @@ interface Held {
   readonly owner: Kernel.Instance
   readonly rec: Kernel.Rec
   readonly path: string
-  // The slot it's placed in, as `Instance.under`.
   readonly under: string | undefined
   readonly saved: Saved
   readonly notes: Saved | undefined
@@ -264,7 +263,7 @@ export const make = (options: Options): StateRestore => {
   const waitingFor = new Map<Kernel.Rec, Held>()
   // Restored owners keep their saved reports while a child that may read them still decodes its state.
   let owners: Array<Kernel.Instance> = []
-  // Whether the child `held` waits for is where `sharedRun` looks for an owner: below it, by path or slot.
+  // Match sharedRun's owner lookup: kept readers can be placed outside their saved path.
   const below = (owner: Kernel.Instance, held: Held) => {
     const prefix = owner.path + "/"
     const within = (slot: string | undefined) =>

@@ -711,10 +711,9 @@ export type SharedHelpers<SR> = [keyof SR] extends [never] ? {}
   : { readonly reads: SharedValues<SR> }
 
 /**
- * What `$` in `update`, `p` in `parts` and the input of `shares`'s
- * `value` gain for an owner whose `shares` has `collects`: `collected`,
- * the reports of the readers below as the last render pass settled them,
- * one per reader, in no promised order.
+ * Adds `collected` to `update`, `parts` and `shares.value` for owners with
+ * `collects`: the last settled reports, one per mounted reader, in no
+ * promised order.
  *
  * @stability experimental
  * @category utility types
@@ -1007,10 +1006,10 @@ export interface Step<
  * reader answers the owner within the same round, `$.reads` is already
  * newer than the `onChange` message being handled.
  *
- * `$.collected` doesn't: it holds the reports as the last render pass
- * settled them, so a reader's change in the same step isn't in it yet. An
- * owner that needs that fact gets it in the message the reader sends, or
- * reacts in `collects.onChange`, whose `update` sees the new reports.
+ * `$.collected` holds the reports from the last settled render pass. A
+ * reader's change earlier in the same step is not available yet. An owner
+ * that needs that change can receive it in the reader's message or react
+ * through `collects.onChange`, whose `update` sees the new reports.
  *
  * @stability experimental
  * @category models

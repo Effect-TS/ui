@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-`Story.fromLog` takes a headless component, such as an owner of shared state. Its replay types the props and events, and the Model and messages as `unknown`.
+Allow `Story.fromLog` to replay headless components, such as shared-state owners, with typed props and events; the Model and messages have type `unknown`.

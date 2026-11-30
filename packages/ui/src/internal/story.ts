@@ -179,7 +179,6 @@ export type Fields<Props, Model, Msg, Events> =
       | ((name: string, groupKey: string | undefined) => boolean)
       | undefined
     readonly shared?: ReadonlyMap<Component.SharedKey.Any, unknown> | undefined
-    /** The reports `collected` gave an owner. */
     readonly collected?: ReadonlyArray<unknown> | undefined
     /** Listener state keyed by Subscription key, preserved across scene updates. */
     readonly held?: ReadonlyMap<string, unknown> | undefined
@@ -460,14 +459,9 @@ export const sharedMessages = (
   return messages
 }
 
-// The reports `collected` gave the story's component.
 const collectedGiven = new WeakMap<object, ReadonlyArray<unknown>>()
 
-/**
- * The reports `collected` gave the story's component, if any.
- *
- * @internal
- */
+/** @internal */
 export const collectedOf = (
   story: object
 ): ReadonlyArray<unknown> | undefined => collectedGiven.get(story)
@@ -881,8 +875,7 @@ export const expandedView = (
   )
 
 /**
- * The story's component's own view, before its headless children are expanded. `collected` is what a
- * headless one's parts read, which `withView` takes after `lazy`.
+ * The story's component's own view, before its headless children are expanded.
  *
  * @internal
  */
