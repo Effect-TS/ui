@@ -1585,6 +1585,121 @@ describe("Runtime", () => {
         assert.strictEqual(server.requests, 2)
       })))
 
+    it.effect("a row whose optimistic delete removes it warns in development, and the same delete from the list deletes quietly", () =>
+      Effect.gen(function*() {
+        const Todo = Schema.Struct({ id: Schema.String })
+        const db = { todos: [{ id: "a" }, { id: "b" }] }
+        class GetTodos extends Query.Service<GetTodos>()("todos/GetTodos", {
+          success: Schema.Array(Todo),
+          staleTime: "1 minute"
+        }) {
+          static readonly layer = this.toLayer(() =>
+            Effect.sync(() => db.todos)
+          )
+        }
+        class DeleteTodo extends Command.Service<DeleteTodo>()(
+          "todos/DeleteTodo",
+          {
+            args: { id: Schema.String },
+            optimistic: ({ id }) => [
+              GetTodos.patch({}, (todos) => todos.filter((t) => t.id !== id))
+            ]
+          }
+        ) {
+          static readonly layer = this.toLayer(({ id }) =>
+            Effect.sleep("50 millis").pipe(Effect.andThen(Effect.sync(() => {
+              db.todos = db.todos.filter((t) => t.id !== id)
+            })))
+          )
+        }
+        const ListMessage = UiSchema.TaggedEnum({
+          Delete: { id: Schema.String }
+        })
+        const list = (owner: "row" | "list") => {
+          const Row = Component.define({
+            name: "Row",
+            props: Todo,
+            model: Schema.Null,
+            message: Schema.Null,
+            events: Schema.Null
+          }).make({
+            init: () => null,
+            update: ($) =>
+              owner === "row"
+                ? $.run(DeleteTodo.make({ id: $.props.id }))
+                : $.emit(null),
+            view: (h) => h.el("li").on("click", null).children(h.props.id)
+          })
+          return Component.define({
+            name: "List",
+            model: Schema.Null,
+            message: ListMessage,
+            queries: { todos: { query: GetTodos, args: () => ({}) } }
+          }).make({
+            init: () => null,
+            update: ($, { id }) => $.run(DeleteTodo.make({ id })),
+            view: (h) =>
+              h.el(
+                "ul",
+                AsyncResult.getOrElse(h.queries.todos, () => []).map((todo) =>
+                  Row(h, {
+                    key: todo.id,
+                    props: todo,
+                    onEmit: () => ListMessage.Delete({ id: todo.id })
+                  })
+                )
+              )
+          })
+        }
+        const run = (owner: "row" | "list") => {
+          const warnings: Array<string> = []
+          const logger = Logger.make<unknown, void>((options) => {
+            if (options.logLevel === "Warn") {
+              warnings.push(
+                String((options.message as ReadonlyArray<unknown>)[0])
+              )
+            }
+          })
+          db.todos = [{ id: "a" }, { id: "b" }]
+          return Effect.gen(function*() {
+            const root = yield* TestHost.mount(list(owner), {})
+            yield* TestHost.settle
+            click(root, "a")
+            yield* TestHost.settle
+            yield* TestClock.adjust("1 second")
+            yield* TestHost.settle
+            return { root, warnings, ids: db.todos.map((t) => t.id) }
+          }).pipe(
+            Effect.provide(
+              DeleteTodo.layer.pipe(Layer.provideMerge(GetTodos.layer))
+            ),
+            Effect.provide(Logger.layer([logger])),
+            provideHost
+          )
+        }
+
+        // The patch removes the row that owns the run, so it ends before it starts.
+        const row = yield* run("row")
+        assert.deepStrictEqual(row.ids, ["a", "b"])
+        assert.strictEqual(row.warnings.length, 1)
+        assert.include(row.warnings[0], "todos/DeleteTodo")
+        assert.include(row.warnings[0], "/List/Row[a]")
+        const log = row.root.log()
+        const issued = log.find((entry) =>
+          entry._tag === "Update" && entry.path === "/List/Row[a]"
+        )!
+        const interrupted = log.find((entry) =>
+          entry._tag === "CommandInterrupted"
+        ) as MessageLog.CommandInterrupted
+        assert.deepStrictEqual(
+          [interrupted.reason, interrupted.causedBy],
+          ["unmount", issued.seq]
+        )
+
+        const fromList = yield* run("list")
+        assert.deepStrictEqual([fromList.ids, fromList.warnings], [["b"], []])
+      }))
+
     it.effect("a removed branch doesn't start a queued Stream Command while a sibling's cleanup holds its close", () =>
       provideHost(Effect.gen(function*() {
         const finish = yield* Deferred.make<void>()
