@@ -56,9 +56,16 @@
  * items of one lane share a left edge. A row is as tall as its tallest item,
  * and the space between two rows is the same everywhere. A block, a flex
  * column and a CSS grid with equal columns are such lists, and a grid needs no
- * column count: the lanes follow its breakpoints. Items that span cells,
- * masonry and horizontal lists are not supported. Use `gap` for the space
- * between items, since a margin can collapse with the one the list writes.
+ * column count: the lanes follow its breakpoints. Items that span cells and
+ * masonry are not supported. Use `gap` for the space between items, since a
+ * margin can collapse with the one the list writes.
+ *
+ * With `horizontal: true` the list scrolls along the inline axis, from the
+ * inline start, which is the right edge in a right-to-left `direction`.
+ * Sizes are widths, and lanes are rows, such as a CSS grid that flows by
+ * column. Make the list as wide as its items, such as a flex row with
+ * `inline-size: max-content`: in a narrower list the items shrink to fit.
+ * For rows and columns that both scroll, use `VirtualGrid`.
  *
  * With `layout: "absolute"` the items are taken out of the flow and each is
  * placed with a `transform` in a single lane, the full width of the list, so
@@ -70,11 +77,13 @@
  *
  * **Sizes**
  *
- * An item is `itemSize` tall, or `sizes[index]` when `sizes` is given, until
+ * An item is `itemSize` tall, or wide in a horizontal list, or `sizes[index]`
+ * when `sizes` is given, until
  * it's measured. An item that hasn't been measured takes the average of the
  * ones that have, when no `sizes` entry covers it. With `measure: false`
  * those numbers are exact, items aren't measured, and each item writes its
- * `block-size` with `box-sizing: border-box`, so its padding, border and
+ * `block-size`, or `inline-size` when horizontal, with
+ * `box-sizing: border-box`, so its padding, border and
  * content can't make it taller. A CSS `min-height` above the size still
  * wins. Sizes are kept by index, or by key when `keys` is given, and dropped
  * when the list's width or its number of lanes changes, or when `dataset`
@@ -128,7 +137,9 @@
  * left out, so pad an element around the list instead. A `<tbody>` list
  * writes neither and adds spacer rows instead, and with `layout: "absolute"`
  * the list writes `position: relative` and each item `position`, `inset-inline`,
- * `top` and `transform`. A `viewport` needs a bounded height and an
+ * `top` and `transform`. A horizontal list writes `padding-inline-start`,
+ * `padding-inline-end` and `margin-inline-start` in place of the block ones.
+ * A `viewport` needs a bounded height, or width when horizontal, and an
  * `overflow` that scrolls.
  *
  * **Limits**
@@ -139,7 +150,8 @@
  * - Without `keys`, items are known by index, so items added before the
  *   visible ones push them down.
  * - A `<tbody>` list is a single lane and can't use `layout: "absolute"`, and
- *   `layout: "absolute"` is a single lane whatever the CSS.
+ *   `layout: "absolute"` is a single lane whatever the CSS. Neither can be
+ *   horizontal.
  * - Content before the list is watched for size and for the `class`, `style`,
  *   `hidden` and `open` attributes, and the elements around it for children.
  *   A change elsewhere that moves the list, such as a stylesheet loading, shows
@@ -197,7 +209,7 @@ import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { attrSelector, defaults, ownStyle } from "./internal/attributes.ts"
-import { activeOf } from "./internal/dom.ts"
+import { activeOf, focusableSelector } from "./internal/dom.ts"
 
 const viewportAttr = "data-virtual-list-viewport"
 const itemAttr = "data-virtual-list-item"
@@ -206,8 +218,6 @@ const scrollEndDelay = 100
 // Milliseconds for a glide to cover all but 1/e of the way left.
 const glideTime = 100
 const layoutAttributes = ["class", "style", "hidden", "open"]
-const focusableSelector =
-  "a[href],button,input,select,textarea,summary,iframe,[tabindex],[contenteditable]:not([contenteditable=\"false\"])"
 
 /**
  * Where `scrollTo` goes: an item by index or by key, a distance in pixels
@@ -269,7 +279,8 @@ export type VirtualListScrollTo = Virtualizer.ScrollTo
 
 /**
  * The element that scrolls the list when no `viewport` part is applied:
- * `"nearest"`, the closest ancestor whose `overflow-y` scrolls, or the closest
+ * `"nearest"`, the closest ancestor whose `overflow-y` scrolls, or `overflow-x`
+ * for a horizontal list, or the closest
  * ancestor that `selector` matches. The list looks for it again each time it
  * renders, the window resizes, or the `class`, `style`, `hidden` or `open`
  * of an ancestor changes, so a shell that starts or stops scrolling takes or
@@ -392,6 +403,7 @@ const TrackVirtualListArgs = {
   scrollContainer: Schema.NullOr(VirtualListScrollContainer),
   track: Schema.Boolean,
   absolute: Schema.Boolean,
+  horizontal: Schema.Boolean,
   // The first rendered index with a smooth `followEnd`, otherwise `null`.
   head: Schema.NullOr(Schema.Number)
 }
@@ -460,46 +472,77 @@ const TrackVirtualList = Mount.makeStream(
           key: item.getAttribute("data-key")
         })
 
+        // Positions run along the scroll axis: down, or along the inline
+        // axis from its start, which is the right edge in RTL.
+        let flip = 1
+        const startOf = (rect: DOMRectReadOnly) =>
+          args.horizontal ? flip > 0 ? rect.left : -rect.right : rect.top
+        const sizeOf = (rect: DOMRectReadOnly) =>
+          args.horizontal ? rect.width : rect.height
+        const endOf = (rect: DOMRectReadOnly) => startOf(rect) + sizeOf(rect)
+        const clientSize = (element: Element) =>
+          args.horizontal ? element.clientWidth : element.clientHeight
+        const scrollRoom = (element: Element) =>
+          (args.horizontal ? element.scrollWidth : element.scrollHeight) -
+          clientSize(element)
+        // Where the content box of `element` starts.
+        const innerStart = (element: Element) => {
+          const rect = element.getBoundingClientRect()
+          return !args.horizontal
+            ? rect.top + element.clientTop
+            : flip > 0
+            ? rect.left + element.clientLeft
+            : -(rect.left + element.clientLeft + element.clientWidth)
+        }
+
         const listTop = () =>
-          list.getBoundingClientRect().top + list.clientTop -
-          (list === viewport ? list.scrollTop : 0)
+          innerStart(list) - (list === viewport ? scrollTop() : 0)
         const placedAt = (item: HTMLElement) => {
           const rect = item.getBoundingClientRect()
           const shift = args.absolute
             ? /translateY\((-?[\d.]+)px\)/.exec(item.style.transform)
             : null
-          if (shift === null) return rect
-          const top = listTop() + Number(shift[1])
+          const top = shift === null
+            ? startOf(rect)
+            : listTop() + Number(shift[1])
+          const height = sizeOf(rect)
           return {
             top,
-            bottom: top + rect.height,
-            left: rect.left,
-            height: rect.height
+            bottom: top + height,
+            left: args.horizontal ? rect.top : rect.left,
+            height
           }
         }
 
-        const box = () => {
-          if (viewport === null) return { top: 0, height: window.innerHeight }
-          return {
-            top: viewport.getBoundingClientRect().top + viewport.clientTop,
-            height: viewport.clientHeight
-          }
-        }
+        const box = () =>
+          viewport === null
+            ? args.horizontal
+              ? {
+                top: flip > 0 ? 0 : -window.innerWidth,
+                height: window.innerWidth
+              }
+              : { top: 0, height: window.innerHeight }
+            : { top: innerStart(viewport), height: clientSize(viewport) }
         const scrollTop = () =>
-          viewport === null ? window.scrollY : viewport.scrollTop
+          args.horizontal
+            ? flip * (viewport === null ? window.scrollX : viewport.scrollLeft)
+            : viewport === null
+            ? window.scrollY
+            : viewport.scrollTop
         const origin = () => listTop() + args.inset
         const scrollBy = (delta: number) => {
           if (Math.abs(delta) < 0.5) return
-          const top = scrollTop() + delta
-          if (viewport === null) window.scrollTo({ top, behavior: "instant" })
-          else viewport.scrollTo({ top, behavior: "instant" })
+          const to = scrollTop() + delta
+          ;(viewport ?? window).scrollTo(
+            args.horizontal
+              ? { left: flip * to, behavior: "instant" }
+              : { top: to, behavior: "instant" }
+          )
           look()
         }
-        const extent = () => {
-          const element = viewport ?? document.scrollingElement ??
-            document.documentElement
-          return element.scrollHeight - element.clientHeight
-        }
+        const scroller = () =>
+          viewport ?? document.scrollingElement ?? document.documentElement
+        const extent = () => scrollRoom(scroller())
         const hidden = () => {
           const rect = list.getBoundingClientRect()
           return rect.width === 0 && rect.height === 0
@@ -526,11 +569,9 @@ const TrackVirtualList = Mount.makeStream(
           return user
         }
         const toEnd = () => {
-          if (list === viewport) {
-            return list.scrollHeight - list.clientHeight - list.scrollTop
-          }
+          if (list === viewport) return scrollRoom(list) - scrollTop()
           const { height, top } = box()
-          return list.getBoundingClientRect().bottom - top - height
+          return endOf(list.getBoundingClientRect()) - top - height
         }
 
         const placement = (top: number) =>
@@ -581,8 +622,8 @@ const TrackVirtualList = Mount.makeStream(
             offset: top - zero,
             height,
             length: list === viewport
-              ? list.scrollHeight - args.inset
-              : list.getBoundingClientRect().bottom - zero
+              ? scrollRoom(list) + clientSize(list) - args.inset
+              : endOf(list.getBoundingClientRect()) - zero
           }
         }
 
@@ -659,9 +700,11 @@ const TrackVirtualList = Mount.makeStream(
         const measure = () => {
           if (hidden()) return
           const rect = list.getBoundingClientRect()
+          const width = args.horizontal ? rect.height : rect.width
+          const left = args.horizontal ? rect.top : rect.left
           const zero = origin()
           const items: Array<Virtualizer.MeasuredItem> = []
-          let shape = args.epoch + ":" + Math.round(rect.width)
+          let shape = args.epoch + ":" + Math.round(width)
           let firstTop: number | undefined
           for (const item of itemsOf()) {
             const box = placedAt(item)
@@ -669,11 +712,11 @@ const TrackVirtualList = Mount.makeStream(
             firstTop ??= top
             shape += "|" + identity(item) + ":" + Math.round(box.height) + ":" +
               Math.round(top - firstTop) + ":" +
-              Math.round(box.left - rect.left)
+              Math.round(box.left - left)
             items.push({
               ...refOf(item),
               top,
-              left: box.left - rect.left,
+              left: box.left - left,
               size: box.height
             })
           }
@@ -682,7 +725,7 @@ const TrackVirtualList = Mount.makeStream(
           send(
             Virtualizer.Message.MeasuredItems({
               epoch: args.epoch,
-              width: rect.width,
+              width,
               items
             })
           )
@@ -777,7 +820,9 @@ const TrackVirtualList = Mount.makeStream(
           ) {
             if (
               /^(auto|scroll|overlay)$/.test(
-                window.getComputedStyle(element).overflowY
+                window.getComputedStyle(element)[
+                  args.horizontal ? "overflowX" : "overflowY"
+                ]
               )
             ) return element
           }
@@ -856,6 +901,10 @@ const TrackVirtualList = Mount.makeStream(
         }
 
         const bind = () => {
+          flip = args.horizontal &&
+              window.getComputedStyle(list).direction === "rtl"
+            ? -1
+            : 1
           const next = resolveViewport()
           if (listening === undefined || next !== viewport) {
             listening?.abort()
@@ -1137,6 +1186,8 @@ export const VirtualList = Html.component({
       : 0
     const inset = reserve + fill
     const absolute = props.layout === "absolute"
+    // The logical axis the list scrolls along.
+    const axis = props.horizontal === true ? "inline" : "block"
     const first = props.firstPosition ?? 1
     const setSize = String(props.setSize ?? count)
 
@@ -1145,7 +1196,7 @@ export const VirtualList = Html.component({
       const gap = gaps.get(index - index % lanes)
       const style = [
         props.measure === false
-          ? `box-sizing:border-box;block-size:${
+          ? `box-sizing:border-box;${axis}-size:${
             props.sizes?.[index] ?? props.itemSize
           }px`
           : "",
@@ -1155,7 +1206,7 @@ export const VirtualList = Html.component({
           }px)`
           : "",
         !absolute && !tr && gap !== undefined
-          ? `margin-block-start:${gap}px`
+          ? `margin-${axis}-start:${gap}px`
           : ""
       ].filter((declarations) => declarations !== "").join(";")
       return (b as Div)
@@ -1235,6 +1286,11 @@ export const VirtualList = Html.component({
             "VirtualList: a <tbody> list can't use layout: \"absolute\""
           )
         }
+        if (axis === "inline" && (table || absolute)) {
+          throw new Error(
+            "VirtualList: a horizontal list can't be a <tbody> or use layout: \"absolute\""
+          )
+        }
         return (b as Div)
           .onMount(TrackVirtualList({
             id,
@@ -1250,6 +1306,7 @@ export const VirtualList = Html.component({
             scrollContainer: props.scrollContainer ?? null,
             track: props.trackScroll === true,
             absolute,
+            horizontal: axis === "inline",
             head: typeof props.followEnd === "object" &&
                 props.followEnd.behavior === "smooth"
               ? plan.window[0]
@@ -1267,9 +1324,9 @@ export const VirtualList = Html.component({
               ? `position:relative;padding-block-start:0px;padding-block-end:${
                 inset + total
               }px`
-              : `padding-block-start:${
+              : `padding-${axis}-start:${
                 before + inset
-              }px;padding-block-end:${after}px`
+              }px;padding-${axis}-end:${after}px`
             return ownStyle(style + ";overflow-anchor:none")(
               defaults(node, { role: "list" })
             )

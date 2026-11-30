@@ -176,6 +176,12 @@ export const Props = Schema.Struct({
    */
   layout: Schema.optional(Schema.Literals(["flow", "absolute"])),
   /**
+   * Whether the list scrolls along the inline axis, such as a row of cards,
+   * rather than the block axis. Sizes are then widths, and lanes are rows.
+   * `false` when omitted.
+   */
+  horizontal: Schema.optional(Schema.Boolean),
+  /**
    * Emits `Scrolled` each time the scroll offset, the viewport's size or the
    * list's length changes, and not only when the visible items, an edge or
    * `scrolling` does. `false` when omitted.

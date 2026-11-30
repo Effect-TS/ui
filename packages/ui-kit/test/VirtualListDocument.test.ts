@@ -170,6 +170,11 @@ const sideways = (rtl: boolean) =>
         define("clientHeight", { value: itemSize })
         define("scrollHeight", { value: itemSize })
         define("scrollWidth", { get: listWidth })
+        // The list's content box ends where it does, in RTL its start.
+        Object.defineProperty(list(), "clientWidth", {
+          configurable: true,
+          get: listWidth
+        })
         define("scrollLeft", {
           get: () => rtl ? -start() : start(),
           set: (value: number) => {
