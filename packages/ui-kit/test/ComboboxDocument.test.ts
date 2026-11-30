@@ -90,6 +90,7 @@ const Config = Schema.Struct({
   dialog: Schema.Boolean,
   rtlPopup: Schema.Boolean,
   grid: Schema.Boolean,
+  inline: Schema.Boolean,
   modal: Schema.Boolean
 })
 type Config = typeof Config.Type
@@ -160,6 +161,7 @@ const Page = Html.component({
             name: "fruit",
             required: h.props.required,
             grid: h.props.grid,
+            inline: h.props.inline,
             ...(h.props.modal ? { modal: true } : {})
           },
           onEmit: {
@@ -288,6 +290,7 @@ const mountPage = Effect.fnUntraced(function*(
     dialog: false,
     rtlPopup: false,
     grid: false,
+    inline: false,
     modal: false,
     ...config
   }
@@ -620,6 +623,15 @@ describe("Combobox in a document", { concurrent: false }, () => {
         )
         assert.isNull(byId("trigger").getAttribute("aria-hidden"))
       }
+    }).pipe(Effect.scoped))
+
+  it.effect("an inline list in a modal positioner blocks outside presses but leaves the page exposed", () =>
+    Effect.gen(function*() {
+      yield* mountPage({ inline: true, modal: true })
+      assert.isNotNull(
+        byId("positioner").querySelector("[data-combobox-blocker]")
+      )
+      assert.isNull(byId("after").getAttribute("aria-hidden"))
     }).pipe(Effect.scoped))
 
   it.effect("with the input in the popup and modal, the popup is a modal dialog that Tab doesn't leave", () =>
