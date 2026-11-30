@@ -898,6 +898,10 @@ describe("Dialog in a document", { concurrent: false }, () => {
         return region
       }
       const late = added()
+      const button = late.lastElementChild!.appendChild(
+        document.createElement("button")
+      )
+      button.append(document.createElement("output"))
       const host = document.createElement("div")
       yield* Effect.acquireRelease(
         Effect.sync(() => document.body.append(svg, popover, host)),
@@ -929,6 +933,9 @@ describe("Dialog in a document", { concurrent: false }, () => {
         ),
         [null, "", null, null]
       )
+      // A control in a live region takes focus, also around a nested region.
+      button.focus()
+      assert.strictEqual(document.activeElement, button)
       // A live region added to an inert host, and a marked element moved into
       // the popup, leave the inert page.
       assert.strictEqual(host.getAttribute("inert"), "")

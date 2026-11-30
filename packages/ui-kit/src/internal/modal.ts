@@ -179,19 +179,20 @@ const hide = (
     },
     blocks: (target) => {
       sync(observer.takeRecords())
-      // `child` starts as the target, as a kept element can take focus
-      // itself. Focus on `body` is no focus at all.
+      // The target, when it is kept itself, or else its ancestor just below
+      // the first kept one. A stop above, such as a live region around a
+      // nested one, leaves the target usable.
+      let at: Node | null = null
       for (
         let node: Node | null = target, child = target;
         node !== null;
         child = node, node = flatParent(node)
       ) {
         if (stops.has(node)) return false
-        if (keep.has(node)) {
-          return child !== body && isElement(child) && inertFor(child)
-        }
+        if (at === null && keep.has(node)) at = child
       }
-      return false
+      // Focus on `body` is no focus at all.
+      return at !== body && isElement(at) && inertFor(at)
     }
   }
 }
