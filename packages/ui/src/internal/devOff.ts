@@ -18,13 +18,13 @@ export const checkFallback: typeof On.checkFallback = () => {}
 
 export const checkDeclarer: typeof On.checkDeclarer = () => {}
 
-export const issuing: typeof On.issuing = () => []
+export const issuing: typeof On.issuing = () => {}
 
 export const issued: typeof On.issued = () => {}
 
 export const dirtied: typeof On.dirtied = () => {}
 
-export const drawStart: typeof On.drawStart = () => undefined
+export const drawStart: typeof On.drawStart = () => {}
 
 export const drawEnd: typeof On.drawEnd = () => {}
 

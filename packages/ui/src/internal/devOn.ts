@@ -158,72 +158,48 @@ export const checkDeclarer = (inst: Instance, view: View.Outlet): void => {
   }
 }
 
-interface Issuer {
-  readonly inst: Instance
-  readonly message: string | undefined
+// The instances whose updates are issuing Commands, innermost last.
+const issuers: Array<Instance> = []
+const dirtiedBy = new WeakMap<Instance, ReadonlyArray<Instance>>()
+// The renders in progress that consume what made them dirty, innermost last.
+const drawing: Array<
+  { readonly inst: Instance; readonly by: ReadonlyArray<Instance> }
+> = []
+
+export const issuing = (inst: Instance): void => {
+  issuers.push(inst)
 }
 
-// The updates issuing Commands, innermost last, and what each made dirty.
-let issuers: ReadonlyArray<Issuer> = []
-const dirtiedBy = new WeakMap<Instance, ReadonlyArray<Issuer>>()
-
-interface Drawing {
-  readonly inst: Instance
-  readonly by: ReadonlyArray<Issuer>
-  readonly outer: Drawing | undefined
-}
-
-// The renders in progress that consume what made them dirty, innermost first.
-let drawing: Drawing | undefined
-
-export const issuing = (
-  inst: Instance,
-  message: string | undefined
-): ReadonlyArray<Issuer> => {
-  const outer = issuers
-  issuers = [...outer, { inst, message }]
-  return outer
-}
-
-export const issued = (outer: ReadonlyArray<Issuer>): void => {
-  issuers = outer
+export const issued = (): void => {
+  issuers.pop()
 }
 
 /** Called before `inst` is marked dirty: an update owns its next render only if it made every mark. */
 export const dirtied = (inst: Instance): void => {
   const by = inst.dirty
-    ? dirtiedBy.get(inst)?.filter((issuer) => issuers.includes(issuer)) ?? []
-    : issuers
-  if (by.length > 0) dirtiedBy.set(inst, by)
+    ? dirtiedBy.get(inst)?.filter((at) => issuers.includes(at))
+    : issuers.slice()
+  if (by !== undefined && by.length > 0) dirtiedBy.set(inst, by)
   else dirtiedBy.delete(inst)
 }
 
 /** Starts the render of `inst`, which ends what made it dirty. */
-export const drawStart = (inst: Instance): typeof drawing => {
-  const outer = drawing
+export const drawStart = (inst: Instance): void => {
   const by = dirtiedBy.get(inst)
-  if (by === undefined) return outer
+  if (by === undefined) return
   dirtiedBy.delete(inst)
-  drawing = { inst, by, outer }
-  return outer
+  drawing.push({ inst, by })
 }
 
-export const drawEnd = (outer: typeof drawing): void => {
-  drawing = outer
+export const drawEnd = (inst: Instance): void => {
+  if (drawing.at(-1)?.inst === inst) drawing.pop()
 }
 
 /** The render that closes `inst`, when an update of `inst` that issued Commands made it dirty. */
-export const closedBy = (
-  inst: Instance
-):
-  | { readonly path: string; readonly message: string | undefined }
-  | undefined =>
-{
-  for (let at = drawing; at !== undefined; at = at.outer) {
-    const issuer = at.by.find((by) => by.inst === inst)
-    if (issuer !== undefined) {
-      return { path: at.inst.path, message: issuer.message }
-    }
+export const closedBy = (inst: Instance): Instance | undefined => {
+  for (let index = drawing.length - 1; index >= 0; index--) {
+    const at = drawing[index]!
+    if (at.by.includes(inst)) return at.inst
   }
   return undefined
 }

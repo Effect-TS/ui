@@ -659,18 +659,26 @@ export const send = (
   if (next.viewTransition !== undefined) {
     transitions?.request(next.viewTransition)
   }
-  if (next.commands.length === 0) return applied(inst, next, seq)
-  const tag = messageTag(message)
-  if (!dev) {
-    issueAll(inst, next, seq, tag)
-    return applied(inst, next, seq)
+  if (dev && next.commands.length > 0) {
+    return issuingAll(inst, next, seq, message)
   }
-  const outer = issuing(inst, tag)
+  if (next.commands.length > 0) issueAll(inst, next, seq, messageTag(message))
+  applied(inst, next, seq)
+}
+
+// In development, the update stays in scope while its Commands and events apply.
+const issuingAll = (
+  inst: Instance,
+  next: Next,
+  seq: number | undefined | void,
+  message: unknown
+): void => {
+  issuing(inst)
   try {
-    issueAll(inst, next, seq, tag)
+    issueAll(inst, next, seq, messageTag(message))
     applied(inst, next, seq)
   } finally {
-    issued(outer)
+    issued()
   }
 }
 
@@ -942,7 +950,7 @@ const start = (inst: Instance): Rec | undefined => {
 
 const render = (inst: Instance): void => {
   inst.dirty = false
-  const drew = dev ? drawStart(inst) : undefined
+  if (dev) drawStart(inst)
   const outer = slot
   const from = born.length
   const fallbacks = shown
@@ -964,7 +972,7 @@ const render = (inst: Instance): void => {
     by.writing--
     born.length = from
     slot = outer
-    if (dev) drawEnd(drew)
+    if (dev) drawEnd(inst)
   }
 }
 

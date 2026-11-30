@@ -59,6 +59,27 @@ type CleanupFailed = (
   cause: Cause.Cause<unknown>
 ) => unknown
 
+// Its own update made the render that removes it, which ends its unfinished runs.
+const warnClosed = (
+  inst: Kernel.Instance,
+  runs: ReadonlyArray<Run>
+): void => {
+  const by = closedBy(inst)
+  if (by === undefined) return
+  const path = inst.path
+  for (const run of runs) {
+    const from = run.message === undefined ? "" : ` (from ${run.message})`
+    const ended = run.span === undefined ? "never started" : "was interrupted"
+    fork(
+      inst.tree,
+      inst.env.ctx ?? (Context.empty() as Context.Context<any>),
+      Effect.logWarning(
+        `${path}: Command ${run.command.name}${from} ${ended}. ${path}'s update re-rendered ${by.path}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${by.path}.`
+      )
+    )
+  }
+}
+
 class Runs implements Kernel.Runs {
   readonly inst: Kernel.Instance
   readonly cleanupFailed: CleanupFailed
@@ -72,7 +93,7 @@ class Runs implements Kernel.Runs {
   }
   close(): void {
     const inst = this.inst
-    if (dev) this.warnDoomed()
+    if (dev) warnClosed(inst, this.list)
     queryCore.loaded?.run.closing(inst)
     this.left = follow(inst.tree)
     const waits = heldBy(inst)
@@ -90,25 +111,6 @@ class Runs implements Kernel.Runs {
       if (run.fiber !== undefined && going(run.fiber)) waits.push(run.fiber)
     }
     hold(inst, waits)
-  }
-  // Its own update made the render that removes it, which ends its unfinished runs.
-  warnDoomed(): void {
-    const inst = this.inst
-    const by = closedBy(inst)
-    if (by === undefined) return
-    const path = inst.path
-    const update = by.message === undefined ? "update" : `update ${by.message}`
-    for (const run of this.list) {
-      fork(
-        inst.tree,
-        inst.env.ctx ?? (Context.empty() as Context.Context<any>),
-        Effect.logWarning(
-          `${path}: Command ${run.command.name} ${
-            run.span === undefined ? "never started" : "was interrupted"
-          }. ${path}'s ${update} re-rendered ${by.path}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${by.path}.`
-        )
-      )
-    }
   }
   swap(waits: Array<Fiber.Fiber<unknown, unknown>>): void {
     const stopped = this.list.filter((run) => !run.gated)
