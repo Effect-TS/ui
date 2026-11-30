@@ -70,6 +70,7 @@ import * as Executor from "../internal/executor.ts"
 import * as hostEvents from "../internal/hostEvents.ts"
 import * as runtime from "../internal/runtime.ts"
 import { keyOf } from "../internal/shared.ts"
+import * as testCommits from "../internal/testCommits.ts"
 import * as MessageLog from "../MessageLog.ts"
 import * as Query from "../Query.ts"
 import * as Renderer from "../Renderer.ts"
@@ -851,6 +852,7 @@ export const mount = <
         frames.push(next)
       }
     }
+    testCommits.onCommit.set(container, testHost.host.onCommit)
     const offCommit = testHost.host.onCommit(frame)
     yield* Effect.addFinalizer(() => Effect.sync(offCommit))
     const emitted: Array<unknown> = []

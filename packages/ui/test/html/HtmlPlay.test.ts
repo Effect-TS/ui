@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { type Component, Mount } from "@effect/ui"
-import { BrowserHost, Html, HtmlSubscription } from "@effect/ui/html"
+import {
+  BrowserHost,
+  Html,
+  HtmlCommand,
+  HtmlSubscription
+} from "@effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
 import { Case, Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
@@ -115,7 +120,207 @@ const Counter = Html.component({
     h.p(h.button.onMount(Focus({})).children(h.props.label), `:${tag}`)
 })
 
+const Tab = Html.ref("Tab", "button")
+
+const Roving = Html.component({
+  name: "Roving",
+  model: Schema.Struct({
+    stop: Schema.Number,
+    log: Schema.Array(Schema.String)
+  }),
+  message: Schema.String
+}).make({
+  init: () => ({ stop: 0, log: [] }),
+  update: ($, entry) => {
+    const log = [...$.model.log, entry]
+    if (entry !== "next") return { ...$.model, log }
+    const stop = ($.model.stop + 1) % 3
+    return $.set({ stop, log }).run(
+      HtmlCommand.focus(Tab.at(stop), ({ found }) => `found:${found}`)
+    )
+  },
+  view: (h, model) =>
+    h.div(
+      h.div.attr("role", "tablist").on(
+        "keydown",
+        ({ key }) => key === "ArrowRight" ? "next" : undefined
+      ).children(
+        ...[0, 1, 2].map((i) =>
+          h.button.key(String(i)).ref(Tab.at(i)).attr("role", "tab")
+            .attr("tabindex", i === model.stop ? "0" : "-1")
+            .on("focus", `focus:${i}`).children(`Tab ${i}`)
+        )
+      ),
+      h.output(model.log.join("|"))
+    ),
+  subscriptions: () => [
+    // Only ArrowRight: the other tests' keys reach the shared document too.
+    HtmlSubscription.onDocument(
+      "keydown",
+      ({ key }) => key === "ArrowRight" ? `doc:${key}` : undefined
+    )
+  ]
+})
+
+const tab = (name: string) => HtmlLocator.role("tab", { name })
+
+const Fields = Html.component({
+  name: "Fields",
+  model: Schema.Struct({
+    off: Schema.Boolean,
+    log: Schema.Array(Schema.String)
+  }),
+  message: Schema.String
+}).make({
+  init: () => ({ off: false, log: [] }),
+  update: ($, entry) =>
+    entry === "off" || entry === "on"
+      ? { ...$.model, off: entry === "off" }
+      : { ...$.model, log: [...$.model.log, entry] },
+  view: (h, model) =>
+    h.div(
+      h.button.disabled(model.off).on(
+        "focus",
+        ({ focusVisible }) => `button:${focusVisible}`
+      ).children("Go"),
+      h.input.attr("aria-label", "Name").on(
+        "focus",
+        ({ focusVisible }) => `name:${focusVisible}`
+      ),
+      h.input.attr("type", "hidden").attr("tabindex", "0"),
+      h.button.on("focus", () => undefined).children("Quiet"),
+      h.details(h.summary("More"), h.button.children("Inside")),
+      h.dialog.attr("open", "").attr("id", "note").children("Note")
+    )
+})
+
+const Keys = Html.component({
+  name: "Keys",
+  model: Schema.Struct({
+    modal: Schema.Boolean,
+    log: Schema.Array(Schema.String)
+  }),
+  message: Schema.String
+}).make({
+  init: () => ({ modal: false, log: [] }),
+  update: ($, entry) =>
+    entry === "open"
+      ? { ...$.model, modal: true }
+      : { ...$.model, log: [...$.model.log, entry] },
+  view: (h, model) =>
+    h.div(
+      h.button.on(
+        "keydown",
+        ({ key }) => key === "Enter" ? "open" : `el:${key}`
+      ).children("Key"),
+      h.dialog.attr("aria-label", "Box").modal(model.modal).children(
+        h.button.children("Inside")
+      )
+    ),
+  subscriptions: () => [
+    HtmlSubscription.onDocument("keydown", ({ key }) => `cap:${key}`, {
+      capture: true
+    }),
+    HtmlSubscription.onDocument(
+      "keydown",
+      ({ key, modal, timeStamp }) => `doc:${key}:${timeStamp}:${modal}`
+    )
+  ]
+})
+
 describe("HtmlPlay", () => {
+  it.effect("focus follows a roving tab stop on TestHost alone, and toBeFocused names the element that has focus", () =>
+    Effect.gen(function*() {
+      // Tests share the document and run concurrently, so another can take
+      // focus: the key goes to Tab 0 itself, and `focus:1` in the log shows
+      // where focus went.
+      const browser = yield* inBrowser(Roving, async (app) => {
+        const first = HtmlLocator.getByRole(app, "tab", { name: "Tab 0" })
+        first.focus()
+        await frame()
+        first.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+        )
+      })
+      yield* play(Effect.gen(function*() {
+        const p = yield* HtmlPlay.make(Roving, {})
+        yield* p.focus(tab("Tab 0"))
+        yield* p.press("ArrowRight")
+        yield* p.expect(tab("Tab 1")).toBeFocused()
+        yield* p.expect(log).toHaveText(browser!)
+        yield* p.click("Tab 2")
+        const stale = yield* Effect.exit(p.expect(tab("Tab 1")).toBeFocused())
+        assert.match(
+          Exit.isFailure(stale) ? Cause.pretty(stale.cause) : "",
+          /Tab 2/
+        )
+        const unfocusable = yield* Effect.exit(p.focus(log))
+        assert.match(
+          Exit.isFailure(unfocusable) ? Cause.pretty(unfocusable.cause) : "",
+          /focusable/
+        )
+      }))
+      assert.strictEqual(
+        browser,
+        "focus:0|next|doc:ArrowRight|focus:1|found:true"
+      )
+    }))
+
+  it.effect("click shows a focus ring on a field only, and a commit that disables the focused element drops focus for good", () =>
+    Effect.gen(function*() {
+      const p = yield* HtmlPlay.make(Fields, {})
+      const go = HtmlLocator.role("button", { name: "Go" })
+      yield* p.click("Go")
+      yield* p.click(HtmlLocator.role("textbox", { name: "Name" }))
+      assert.deepStrictEqual(p.root.model()?.log, ["button:false", "name:true"])
+      yield* p.click("Quiet")
+      yield* p.expectIgnored()
+      for (
+        const locator of [
+          Locator.attr("type", "hidden"),
+          HtmlLocator.role("button", { name: "Inside", hidden: true })
+        ]
+      ) {
+        const exit = yield* Effect.exit(p.focus(locator))
+        assert.match(
+          Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "",
+          /focusable/
+        )
+      }
+      yield* p.focus(Locator.text("More"))
+      yield* p.focus(Locator.attr("id", "note"))
+      yield* p.focus(go)
+      // Two renders with no read of focus between them.
+      p.root.send("off")
+      yield* TestHost.settle
+      p.root.send("on")
+      yield* TestHost.settle
+      const lost = yield* Effect.exit(p.expect(go).toBeFocused())
+      assert.match(
+        Exit.isFailure(lost) ? Cause.pretty(lost.cause) : "",
+        /nothing has focus/
+      )
+    }).pipe(play))
+
+  it.effect("press reaches document capture listeners, then the focused element, then the document, with the timeStamp given and modal while a modal is open", () =>
+    Effect.gen(function*() {
+      const p = yield* HtmlPlay.make(Keys, {})
+      yield* p.focus(HtmlLocator.role("button", { name: "Key" }))
+      yield* p.press("a", { timeStamp: 400 })
+      yield* p.press("Enter")
+      yield* p.focus(HtmlLocator.role("button", { name: "Inside" }))
+      yield* p.press("b")
+      assert.deepStrictEqual(p.root.model()?.log, [
+        "cap:a",
+        "el:a",
+        "doc:a:400:false",
+        "cap:Enter",
+        "doc:Enter:0:false",
+        "cap:b",
+        "doc:b:0:true"
+      ])
+    }).pipe(play))
+
   it.effect("click and type refuse inert targets even when found with hidden: true, and fire still delivers", () =>
     Effect.gen(function*() {
       const Guarded = Html.component({
@@ -232,13 +437,8 @@ describe("HtmlPlay", () => {
         yield* checkout.type(HtmlLocator.label("Zip"), "rejected")
         yield* checkout.expectIgnored()
         yield* checkout.expect(HtmlLocator.label("Zip")).toHaveValue("old")
-        const focus = yield* Effect.exit(
-          checkout.focus(HtmlLocator.label("Note"))
-        )
-        assert.match(
-          Exit.isFailure(focus) ? Cause.pretty(focus.cause) : "",
-          /nothing handles "focus"/
-        )
+        yield* checkout.focus(HtmlLocator.label("Note"))
+        yield* checkout.expect(HtmlLocator.label("Note")).toBeFocused()
         yield* checkout.type(HtmlLocator.label("Note"), "hi")
         yield* checkout.click(HtmlLocator.role("radio", { name: "M" }))
         yield* checkout.click("Stop")
@@ -471,18 +671,18 @@ describe("HtmlPlay", () => {
       yield* p.expect(log).toHaveText("ck|submit")
     }).pipe(play))
 
-  it.effect("keydown on the document settles without advancing TestClock, and fails when nothing listens", () =>
+  it.effect("press with nothing focused reaches the document, settles without advancing TestClock, and fails when nothing listens", () =>
     Effect.gen(function*() {
       const start = yield* Clock.currentTimeMillis
       const p = yield* HtmlPlay.make(Shortcuts, {})
-      yield* p.keydown("document", "ArrowUp")
+      yield* p.press("ArrowUp")
       assert.strictEqual(p.root.text(), "ArrowUp")
       assert.strictEqual(yield* Clock.currentTimeMillis, start)
       const quiet = yield* HtmlPlay.make(Checkout, {})
-      const missing = yield* Effect.exit(quiet.keydown("document", "a"))
+      const missing = yield* Effect.exit(quiet.press("a"))
       assert.match(
         Exit.isFailure(missing) ? Cause.pretty(missing.cause) : "",
-        /nothing listens for "keydown" on the document/
+        /nothing listens for "keydown"/
       )
     }).pipe(play))
 
@@ -498,7 +698,7 @@ describe("HtmlPlay", () => {
       yield* Effect.yieldNow
       yield* Deferred.succeed(props, {})
       const [first, second] = yield* Fiber.joinAll(runs)
-      yield* first!.keydown("document", "a")
+      yield* first!.press("a")
       assert.strictEqual(first!.root.text(), "a")
       assert.strictEqual(second!.root.text(), "")
     }).pipe(play))
@@ -537,14 +737,14 @@ describe("HtmlPlay", () => {
       const p = yield* HtmlPlay.make(App, {})
       // The keydown listener was attached for `shortcuts`.
       yield* p.click("Switch")
-      yield* p.keydown("document", "g")
+      yield* p.press("g")
       yield* p.click("Ping")
-      yield* p.keydown("document", "l")
+      yield* p.press("l")
       yield* p.expect(log).toHaveText("ping,list")
-      yield* p.keydown("document", "g")
+      yield* p.press("g")
       yield* p.click("Switch")
       yield* p.click("Switch")
-      yield* p.keydown("document", "l")
+      yield* p.press("l")
       yield* p.expectIgnored()
     }).pipe(play))
 

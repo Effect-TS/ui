@@ -28,7 +28,12 @@ const flag = (node: Locator.Node, name: string): boolean =>
   node.props?.[name] === true ||
   (node.props?.[name] === undefined && node.attrs?.[name] !== undefined)
 
-const isEditable = (path: ReadonlyArray<Locator.Node>): boolean => {
+/**
+ * Whether the first element in `path` is a text field, select or editable content.
+ *
+ * @internal
+ */
+export const isEditable = (path: ReadonlyArray<Locator.Node>): boolean => {
   const tag = path[0]?.tag
   if (tag === "textarea" || tag === "select") return true
   if (tag === "input") return !nonTextInputTypes.has(inputType(path[0]!))
@@ -84,6 +89,43 @@ export const isDisabled = (
     previous = ancestor
   }
   return false
+}
+
+const natives: ReadonlySet<string> = new Set([
+  "button",
+  "dialog",
+  "iframe",
+  "input",
+  "select",
+  "textarea"
+])
+
+/**
+ * Checks focusability from element attributes and ancestor state.
+ * `path` starts with the target, followed by its ancestors.
+ *
+ * @internal
+ */
+export const isFocusable = (path: ReadonlyArray<Locator.Node>): boolean => {
+  const node = path[0]
+  if (node === undefined) return false
+  const tag = node.tag ?? ""
+  // A tabindex cannot make a hidden input focusable.
+  if (tag === "input" && inputType(node) === "hidden") return false
+  const tabIndex = node.attrs?.tabindex
+  const editable = lower(
+    reflected(node, "contenteditable", "contentEditable")
+  )
+  const focusable =
+    (tabIndex !== undefined && !Number.isNaN(Number.parseInt(tabIndex, 10))) ||
+    natives.has(tag) ||
+    ((tag === "a" || tag === "area") && node.attrs?.href !== undefined) ||
+    ((tag === "audio" || tag === "video") && flag(node, "controls")) ||
+    (tag === "summary" && path[1]?.tag === "details" &&
+      path[1].children?.find((child) => child.tag === "summary") === node) ||
+    editable === "" || editable === "true" || editable === "plaintext-only"
+  return focusable && !isDisabled(node, path) && HtmlLocator.isRendered(path) &&
+    !HtmlLocator.isInert(path)
 }
 
 /** The button or input that submits its form when clicked, among `node` and its ancestors. */

@@ -996,6 +996,26 @@ export const popoverState = (node: unknown): "closed" | "open" =>
   popoverOpen(readerOf(node), node) ? "open" : "closed"
 
 /**
+ * Whether the element first in `path` and its ancestors are drawn: none is
+ * `hidden`, a `template`, a closed dialog, a popover that isn't showing,
+ * or in a closed `details` outside its first `summary`.
+ *
+ * @internal
+ */
+export const isRendered = <N>(path: ReadonlyArray<N>): boolean => {
+  if (path.length === 0) return true
+  const reader = readerOf(path[0]) as Reader<N>
+  return path.every((at, i) =>
+    !reader.flag(at, "hidden") && reader.tag(at) !== "template" &&
+    !notShown(reader, at) &&
+    (i === 0 || reader.tag(at) !== "details" || reader.flag(at, "open") ||
+      reader.children(at).find((child) =>
+          reader.isElement(child) && reader.tag(child) === "summary"
+        ) === path[i - 1])
+  )
+}
+
+/**
  * Whether the element is inert or outside the topmost modal under `root`.
  * `path` lists the element and its ancestors, innermost first. The modal
  * escapes ancestor inertness, but not its own.

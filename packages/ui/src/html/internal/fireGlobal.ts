@@ -63,6 +63,18 @@ export const fire = (
   return cancelled
 }
 
+/**
+ * Maps each `TestGlobalEvents` source to its phased dispatcher.
+ * `atTarget` runs between capture and bubble listeners and returns whether
+ * the target cancelled the default.
+ *
+ * @internal
+ */
+export const documents = new WeakMap<
+  object,
+  (event: string, payload: object, atTarget: () => boolean) => boolean
+>()
+
 export const custom = (
   given: { readonly detail?: unknown } | undefined
 ): object => ({
