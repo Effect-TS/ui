@@ -20,9 +20,13 @@
  * @since 0.1.0
  */
 import * as Fs from "node:fs"
+import * as Module from "node:module"
 import * as Path from "node:path"
 import { fileURLToPath } from "node:url"
 import { prebundle } from "./internal/prebundle.ts"
+import { installTextDecoder } from "./internal/textDecoder.ts"
+import type { Settings } from "./internal/transformer.ts"
+import { variable } from "./internal/transformer.ts"
 
 /**
  * The parts of a Metro config {@link withEffectUi} reads and changes.
@@ -45,6 +49,15 @@ export interface MetroConfig {
     readonly getModulesRunBeforeMainModule?:
       | ((entryFilePath: string) => ReadonlyArray<string>)
       | undefined
+    readonly getPolyfills?:
+      | ((
+        options: { readonly platform: string | null }
+      ) => ReadonlyArray<string>)
+      | undefined
+    readonly [key: string]: unknown
+  } | undefined
+  readonly transformer?: {
+    readonly babelTransformerPath?: string | undefined
     readonly [key: string]: unknown
   } | undefined
   readonly [key: string]: unknown
@@ -65,7 +78,7 @@ export interface Options {
    * `false`, Metro bundles the sources.
    */
   readonly prebundle?: boolean | undefined
-  /** The platforms a release build is pre-bundled for. `["android", "ios"]` by default. */
+  /** The platforms a release build is pre-bundled for. `["android", "ios"]` by default; a react-native-macos app adds `"macos"`. */
   readonly platforms?: ReadonlyArray<string> | undefined
   /**
    * Modules the pre-bundle leaves to Metro, besides `react-native`, `expo`
@@ -102,33 +115,63 @@ const own = (file: string) => {
   )
 }
 
-// React Native 0.83 has no `asset-registry` entry point. An out-of-tree
-// platform's resolver has renamed the package by the time this one runs.
+// `react-native bundle` sets NODE_ENV only once it has loaded this config,
+// so a bundle it makes with `--dev false` is a release too.
+const isRelease = (argv: ReadonlyArray<string>) =>
+  process.env.NODE_ENV === "production" ||
+  argv.some((arg, i) =>
+    arg === "--dev=false" || arg === "--dev" && argv[i + 1] === "false"
+  )
+
+const reactNativeMinor = (root: string): number | undefined => {
+  try {
+    const require = Module.createRequire(Path.join(root, "package.json"))
+    const { version } = require("react-native/package.json")
+    const [major, minor] = String(version).split(".").map(Number)
+    return major === 0 ? minor : Infinity
+  } catch {
+    return undefined
+  }
+}
+
 const assetRegistry = /^(react-native(?:-[^/]+)?)\/asset-registry$/
 
-const withAssetRegistry = <Config extends MetroConfig>(
+// React Native before 0.88 lacks the `asset-registry` entry point, which the
+// kit imports, and Hermes's TextDecoder, which `effect`'s encoding modules
+// construct as they load.
+const withOlderReactNative = <Config extends MetroConfig>(
   config: Config
 ): Config => {
+  const minor = reactNativeMinor(config.projectRoot)
+  if (minor === undefined || minor >= 88) return config
+  const dir = Path.join(
+    config.projectRoot,
+    "node_modules/.cache/@effect/ui-native"
+  )
+  const file = Path.join(dir, "text-decoder.js")
+  const code = `(${installTextDecoder})(globalThis);\n`
+  Fs.mkdirSync(dir, { recursive: true })
+  // An unchanged file keeps Metro's cache of it.
+  if (!Fs.existsSync(file) || Fs.readFileSync(file, "utf8") !== code) {
+    Fs.writeFileSync(file, code)
+  }
   const upstream = config.resolver?.resolveRequest
+  const before = config.serializer?.getPolyfills
   return {
     ...config,
     resolver: {
       ...config.resolver,
-      resolveRequest: (context, moduleName, platform) => {
-        const resolve = upstream ?? context.resolveRequest
-        try {
-          return resolve(context, moduleName, platform)
-        } catch (error) {
-          const match = assetRegistry.exec(moduleName)
-          if (match === null) throw error
-          return resolve(
-            context,
-            `${match[1]}/Libraries/Image/AssetRegistry`,
-            platform
-          )
-        }
-      }
-    } satisfies MetroConfig["resolver"]
+      resolveRequest: (context, moduleName, platform) =>
+        (upstream ?? context.resolveRequest)(
+          context,
+          moduleName.replace(assetRegistry, "$1/Libraries/Image/AssetRegistry"),
+          platform
+        )
+    } satisfies MetroConfig["resolver"],
+    serializer: {
+      ...config.serializer,
+      getPolyfills: (options) => [...(before?.(options) ?? []), file]
+    } satisfies MetroConfig["serializer"]
   }
 }
 
@@ -151,11 +194,12 @@ const mainOf = (root: string): string => {
  * **Details**
  *
  * A release build is one with `NODE_ENV=production`, as `expo export`,
- * `expo run:android --variant release`, Gradle's and Xcode's release builds
- * and EAS Build all set. For one, Vite bundles the entry with the
- * `production` condition, leaving out React Native, Expo and static asset
- * imports (`resolver.assetExts`), and Metro bundles the result in place of
- * the entry. Other packages with native code go in `external`. Use static
+ * `expo run:android --variant release` and EAS Build set, or one that
+ * `react-native bundle` makes with `--dev false`, as Gradle's and Xcode's
+ * release builds do. For one, Vite bundles the entry with the `production`
+ * condition, leaving out React Native, Expo and static asset imports
+ * (`resolver.assetExts`), and Metro bundles the result in place of the
+ * entry. Other packages with native code go in `external`. Use static
  * `import` for assets rather than `require`: pre-bundling rejects `require`
  * of an asset.
  *
@@ -173,6 +217,13 @@ const mainOf = (root: string): string => {
  * refresh runtime is run before them, so that an edit to a module whose
  * exports are all components swaps them in place without losing state.
  *
+ * React Native 0.83 to 0.87 work too: `react-native/asset-registry` resolves
+ * to the file those versions have, and a UTF-8 `TextDecoder` runs
+ * before the bundle where Hermes lacks one. With React Native's own Babel
+ * preset rather than Expo's, add
+ * `@babel/plugin-transform-export-namespace-from` to the app's Babel
+ * config: `effect` and `@effect/ui` use `export * as`.
+ *
  * @stability experimental
  * @category constructors
  * @since 0.1.0
@@ -180,67 +231,89 @@ const mainOf = (root: string): string => {
 export const withEffectUi = async <Config extends MetroConfig>(
   config: Config | Promise<Config>,
   options?: Options | undefined
-): Promise<Config> => withAssetRegistry(await configure(config, options))
-
-const configure = async <Config extends MetroConfig>(
-  config: Config | Promise<Config>,
-  options: Options | undefined
 ): Promise<Config> => {
   const resolved = await config
+  return withOlderReactNative(
+    isRelease(process.argv)
+      ? await release(resolved, options)
+      : development(resolved)
+  )
+}
+
+const release = async <Config extends MetroConfig>(
+  resolved: Config,
+  options: Options | undefined
+): Promise<Config> => {
   const root = resolved.projectRoot
-  if (process.env.NODE_ENV === "production") {
-    const conditions = resolved.resolver?.unstable_conditionNames ?? []
-    const resolver = {
-      ...resolved.resolver,
-      unstable_conditionNames: conditions.includes("production")
-        ? conditions
-        : [...conditions, "production"]
-    }
-    if (options?.prebundle === false) return { ...resolved, resolver }
-    const entry = Path.resolve(root, options?.entry ?? mainOf(root))
-    // Metro reads its files when it starts, so every platform is built now.
-    const bundles = Object.fromEntries(
-      await Promise.all(
-        (options?.platforms ?? ["android", "ios"]).map(async (platform) => [
+  const conditions = resolved.resolver?.unstable_conditionNames ?? []
+  const resolver = {
+    ...resolved.resolver,
+    unstable_conditionNames: conditions.includes("production")
+      ? conditions
+      : [...conditions, "production"]
+  }
+  if (options?.prebundle === false) return { ...resolved, resolver }
+  const entry = Path.resolve(root, options?.entry ?? mainOf(root))
+  // Metro reads its files when it starts, so every platform is built now.
+  const bundles = Object.fromEntries(
+    await Promise.all(
+      (options?.platforms ?? ["android", "ios"]).map(async (platform) =>
+        [
           platform,
           await prebundle(resolved, platform, entry, options?.external ?? [])
-        ])
+        ] as const
       )
     )
-    const upstream = resolved.resolver?.resolveRequest
-    return {
-      ...resolved,
-      resolver: {
-        ...resolver,
-        // Swap the entry for its pre-bundle and restore importers for deferred assets.
-        resolveRequest: (context, moduleName, platform) => {
-          const bundle = platform === null ? undefined : bundles[platform]
-          if (!context.dev && bundle !== undefined) {
-            const asset = bundle.assets.get(moduleName)
-            if (asset !== undefined) {
-              const resolve = asset.runUpstream && upstream != null
-                ? upstream
-                : context.resolveRequest
-              return resolve(
-                { ...context, originModulePath: asset.origin },
-                asset.moduleName,
-                platform
-              )
-            }
-          }
-          const found = (upstream ?? context.resolveRequest)(
+  )
+  process.env[variable] = JSON.stringify(
+    {
+      upstream: Module.createRequire(Path.join(root, "package.json")).resolve(
+        resolved.transformer?.babelTransformerPath ?? "metro-babel-transformer"
+      ),
+      bundles: Object.fromEntries(
+        Object.entries(bundles).map(([platform, { entry, file }]) => [
+          platform,
+          { entry, file }
+        ])
+      )
+    } satisfies Settings
+  )
+  const upstream = resolved.resolver?.resolveRequest
+  return {
+    ...resolved,
+    resolver: {
+      ...resolver,
+      // Restore importers for deferred assets.
+      resolveRequest: (context, moduleName, platform) => {
+        const asset = context.dev || platform === null
+          ? undefined
+          : bundles[platform]?.assets.get(moduleName)
+        if (asset === undefined) {
+          return (upstream ?? context.resolveRequest)(
             context,
             moduleName,
             platform
           )
-          return !context.dev && bundle !== undefined &&
-              found.filePath === bundle.entry
-            ? { type: "sourceFile", filePath: bundle.file }
-            : found
         }
-      } satisfies MetroConfig["resolver"]
+        const resolve = asset.runUpstream && upstream != null
+          ? upstream
+          : context.resolveRequest
+        return resolve(
+          { ...context, originModulePath: asset.origin },
+          asset.moduleName,
+          platform
+        )
+      }
+    } satisfies MetroConfig["resolver"],
+    // Swaps the entry for its pre-bundle, however the CLI hands it to Metro.
+    transformer: {
+      ...resolved.transformer,
+      babelTransformerPath: own("./internal/transformer")
     }
   }
+}
+
+const development = <Config extends MetroConfig>(resolved: Config): Config => {
   const before = resolved.serializer?.getModulesRunBeforeMainModule
   const refresh = own("../internal/devOn")
   return {

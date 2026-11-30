@@ -1,6 +1,6 @@
 # Native example for macOS
 
-The screens of `examples/native`, run as a macOS app on [react-native-macos](https://github.com/microsoft/react-native-macos) 0.83. The Release build runs the pre-bundled example on macOS. Debug currently opens a blank window because Hermes lacks the `TextDecoder` global used during startup.
+The screens of `examples/native`, run as a macOS app on [react-native-macos](https://github.com/microsoft/react-native-macos) 0.83.
 
 This example is separate from the Expo app because Expo has no macOS run target and the fork tracks React Native 0.83.
 
@@ -25,7 +25,7 @@ Or open `macos/EffectUi.xcworkspace` in Xcode and run the `EffectUi-macOS` schem
 A Release build bundles the JavaScript itself. Build the scheme in the Release configuration, or check the bundle alone:
 
 ```sh
-NODE_ENV=production pnpm bundle    # dist/main.jsbundle, 54 modules
+pnpm bundle    # dist/main.jsbundle
 ```
 
 ## What to check

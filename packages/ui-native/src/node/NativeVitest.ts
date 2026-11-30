@@ -37,7 +37,7 @@ export interface Options {
    * `Css.color("red")`. Defaults to `"ios"`. Does not change the OS
    * that kit components read from `Native.Device`.
    */
-  readonly platform?: "android" | "ios" | undefined
+  readonly platform?: "android" | "ios" | "macos" | undefined
 }
 
 /**
@@ -49,6 +49,18 @@ export interface Options {
  */
 export interface Plugin {
   readonly name: string
+  readonly resolveId: (
+    this: {
+      readonly resolve: (
+        source: string,
+        importer: string | undefined,
+        options: { readonly skipSelf: boolean }
+      ) => Promise<{ readonly id: string } | null>
+    },
+    source: string,
+    importer: string | undefined,
+    options: object
+  ) => Promise<{ readonly id: string } | null>
   readonly config: (config: { readonly root?: string | undefined }) => {
     readonly test: {
       readonly execArgv: Array<string>
@@ -81,6 +93,16 @@ export interface Plugin {
  */
 export const plugin = (options?: Options | undefined): Plugin => ({
   name: "@effect/ui-native/vitest",
+  // React Native 0.83 has no `asset-registry` entry point, only the file.
+  async resolveId(source, importer, options) {
+    if (source !== "react-native/asset-registry") return null
+    const resolve = (name: string) =>
+      this.resolve(name, importer, { ...options, skipSelf: true }).catch(() =>
+        null
+      )
+    return await resolve(source) ??
+      await resolve("react-native/Libraries/Image/AssetRegistry")
+  },
   config: (config) => ({
     test: {
       execArgv: [
