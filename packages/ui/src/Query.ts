@@ -5050,11 +5050,6 @@ const buildCache = (
   let disposed = false
 
   const now = (): number => clock.currentTimeMillisUnsafe()
-  // Every fiber the cache forks reads the cache, so a fetch can follow another entry.
-  const runFork = Effect.runForkWith(Context.add(context, Cache, {
-    [CacheTypeId]: CacheTypeId,
-    [queryCore.CacheCellTypeId]: () => self
-  } as queryCore.CacheCell))
   // A server cache lives for one request: a fetch nothing else parents stays under the request's span.
   const requestSpan = settleOnce
     ? Context.getOrUndefined(context, Tracer.ParentSpan)
@@ -7134,6 +7129,9 @@ const buildCache = (
       }
     }
   }
+
+  // Every fiber the cache forks reads the cache, so a fetch can follow another entry.
+  const runFork = Effect.runForkWith(Context.add(context, Cache, self))
 
   const dispose = Effect.suspend(() => {
     disposed = true
