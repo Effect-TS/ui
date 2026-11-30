@@ -835,8 +835,10 @@ prop as a mount argument and observe argument changes in the mount.
 
 A Model value that has to follow a later change, such as a draft that resets
 when the user navigates, takes its message from whatever made the change. A
-keyed Subscription is the wrong tool: it emits at mount, and its message can
-arrive after a view has shown the new prop with the old Model.
+keyed Subscription is the wrong tool: its Stream starts at mount as well as
+on each change, so one that sends the current value sends it at mount too,
+and its message can arrive after a view has shown the new prop with the old
+Model.
 
 - If the URL owns the value, list `Router.subscription` in the component that
   holds the draft, with the route from its props, and build the message from
