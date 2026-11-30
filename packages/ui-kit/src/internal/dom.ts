@@ -33,19 +33,28 @@ export const listenTrees = <K extends keyof DocumentEventMap>(
     if (root.nodeType === 9) break
   }
   const capture = options.capture === true
-  // Bubbling runs inside out, so the first tree to handle an event marks it
-  // for the trees above to skip. Document capture starts each dispatch and
-  // clears only that event's mark: a redispatch is handled again, while a
-  // nested dispatch keeps the outer event's mark.
+  // The mark prevents duplicate handling by outer trees and closed-host
+  // fallbacks. Reset it at document capture so redispatch works in either
+  // phase. A nested dispatch preserves the outer event's mark.
   const handled = new WeakSet<Event>()
-  if (!capture) {
-    roots[roots.length - 1]!.addEventListener(type, (event) => {
-      handled.delete(event)
-    }, { ...options, capture: true })
+  roots[roots.length - 1]!.addEventListener(type, (event) => {
+    handled.delete(event)
+  }, { ...options, capture: true })
+  const handle = (event: Event) => {
+    if (event.composed) handled.add(event)
+    handler(event as DocumentEventMap[K])
   }
   roots.forEach((root, i) => {
     const below = roots[i - 1] as ShadowRoot | undefined
     const above = new Set<Node>(roots.slice(i + 1))
+    // Outside a closed root, both host and interior targets appear as the host.
+    // Let the inner tree handle interior events first; the mark makes this
+    // fallback skip them. Events aimed at the host never enter the inner tree.
+    if (capture && below?.mode === "closed") {
+      below.host.addEventListener(type, (event) => {
+        if (event.target === below.host && !handled.has(event)) handle(event)
+      }, { ...options, capture: false })
+    }
     root.addEventListener(type, (event) => {
       const target = event.target as Node
       const targetRoot = target.getRootNode()
@@ -61,8 +70,7 @@ export const listenTrees = <K extends keyof DocumentEventMap>(
             : targetRoot !== root && event.composedPath().includes(below))
           : handled.has(event)
       ) return
-      if (event.composed) handled.add(event)
-      handler(event as DocumentEventMap[K])
+      handle(event)
     }, options)
   })
 }

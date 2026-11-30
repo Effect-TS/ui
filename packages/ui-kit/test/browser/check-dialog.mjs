@@ -231,4 +231,22 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     "Escape sent again from a closed root's host closes the dialog",
     true
   )
+
+  await page.goto(url + "dialog.html?shadow=closed&trapFocus")
+  await page.waitForFunction(() =>
+    shadow.querySelector("[data-dialog-portal] input") !== null
+  )
+  const onHostBox = await page.evaluate(() => {
+    const host = document.getElementById("root")
+    host.style.cssText = "display:block;padding-top:300px;min-height:500px"
+    return shadow.elementFromPoint(400, 400) === host
+  })
+  await page.mouse.click(400, 400)
+  await page.waitForTimeout(100)
+  const pressedOpen = await open()
+  expect(
+    onHostBox && !pressedOpen,
+    "A press on a closed root's host closes a trap-focus dialog",
+    { onHostBox, pressedOpen }
+  )
 }, { root: import.meta.dirname })
