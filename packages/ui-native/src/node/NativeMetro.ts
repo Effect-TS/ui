@@ -102,6 +102,36 @@ const own = (file: string) => {
   )
 }
 
+// React Native 0.83 has no `asset-registry` entry point. An out-of-tree
+// platform's resolver has renamed the package by the time this one runs.
+const assetRegistry = /^(react-native(?:-[^/]+)?)\/asset-registry$/
+
+const withAssetRegistry = <Config extends MetroConfig>(
+  config: Config
+): Config => {
+  const upstream = config.resolver?.resolveRequest
+  return {
+    ...config,
+    resolver: {
+      ...config.resolver,
+      resolveRequest: (context, moduleName, platform) => {
+        const resolve = upstream ?? context.resolveRequest
+        try {
+          return resolve(context, moduleName, platform)
+        } catch (error) {
+          const match = assetRegistry.exec(moduleName)
+          if (match === null) throw error
+          return resolve(
+            context,
+            `${match[1]}/Libraries/Image/AssetRegistry`,
+            platform
+          )
+        }
+      }
+    } satisfies MetroConfig["resolver"]
+  }
+}
+
 const mainOf = (root: string): string => {
   const pkg = JSON.parse(
     Fs.readFileSync(Path.join(root, "package.json"), "utf8")
@@ -150,6 +180,11 @@ const mainOf = (root: string): string => {
 export const withEffectUi = async <Config extends MetroConfig>(
   config: Config | Promise<Config>,
   options?: Options | undefined
+): Promise<Config> => withAssetRegistry(await configure(config, options))
+
+const configure = async <Config extends MetroConfig>(
+  config: Config | Promise<Config>,
+  options: Options | undefined
 ): Promise<Config> => {
   const resolved = await config
   const root = resolved.projectRoot

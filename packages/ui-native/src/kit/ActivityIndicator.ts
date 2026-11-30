@@ -106,14 +106,14 @@ const indicatorBase = Native.defineView(
     >("activityIndicator"),
   {
     viewName: (_, host) =>
-      host.os === "ios" ? "ActivityIndicatorView" : "AndroidProgressBar",
-    defaults: (host) => host.os === "ios" ? iosDefaults : androidDefaults,
+      host.os !== "android" ? "ActivityIndicatorView" : "AndroidProgressBar",
+    defaults: (host) => host.os !== "android" ? iosDefaults : androidDefaults,
     props: {
       size(n, value, host) {
-        if (host.os === "ios") host.set(n, "size", value)
+        if (host.os !== "android") host.set(n, "size", value)
       },
       hidesWhenStopped(n, value, host) {
-        if (host.os === "ios") host.set(n, "hidesWhenStopped", value)
+        if (host.os !== "android") host.set(n, "hidesWhenStopped", value)
       }
     }
   }
