@@ -374,21 +374,16 @@ export const isClickDisabled = (
 const delivered: ReadonlySet<string> = new Set(["fire", "fireElement", "blur"])
 
 /**
- * Rejects simulated user actions on inert targets. `path` lists the target
- * and its ancestors, innermost first.
+ * Why a simulated user action can't reach its target: `"is inert"`, or
+ * `undefined`. `path` lists the target and its ancestors, innermost first.
  *
  * @internal
  */
-export const refuseInert = (
+export const refusal = (
   step: string,
-  name: string,
-  description: string,
   path: ReadonlyArray<Locator.Node>
-): void => {
-  if (!delivered.has(step) && HtmlLocator.isInert(path)) {
-    throw new Error(`${name}: ${description} is inert`)
-  }
-}
+): string | undefined =>
+  !delivered.has(step) && HtmlLocator.isInert(path) ? "is inert" : undefined
 
 /** @internal */
 export const planClickDefaults = (

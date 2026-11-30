@@ -399,12 +399,10 @@ class StepsImpl extends internal.SceneCursor {
     step: string
   ): Locator.Node {
     const node = super.findOne(state, locator, step)
-    defaults.refuseInert(
-      step,
-      this.name(step),
-      locator.description,
-      ancestry(state, node)
-    )
+    const reason = defaults.refusal(step, ancestry(state, node))
+    if (reason !== undefined) {
+      throw new Error(`${this.name(step)}: ${locator.description} ${reason}`)
+    }
     return node
   }
   override click(target: string | Locator.Locator): this {
