@@ -6,17 +6,13 @@ import { NotesIndex } from "./pages/NotesIndex.ts"
 import { SearchPage } from "./pages/search/SearchPage.ts"
 import { AppRoute } from "./routes.ts"
 
-// The union has a constructor per route, keyed by its tag. A route without
-// fields that need a value takes no argument. The constructor's `href` takes
-// the same argument and prints the route under the Router's base, so call it
-// in the view. It fills in the search defaults, and printing leaves them out,
-// so `AppRoute.Search.href()` is `/search`.
+// The union has a constructor per route, keyed by its tag. Its `href` prints
+// the route under the Router's base, so call it in the view. Search defaults
+// are left out, so `AppRoute.Search.href()` is `/search`.
 //
-// `routes.ts` exports the bare union, so a page that only prints links
-// doesn't load the Router's Commands. The root navigates, so it wraps the
-// union with `Router.navigable`, whose constructors also have `push` and
-// `replace`. An app where many modules navigate wraps it once, in a
-// navigation module of its own.
+// `routes.ts` exports the bare union, so pages that only link don't load the
+// Router's Commands. The root navigates, so it wraps the union with
+// `Router.navigable` for `push` and `replace`.
 const AppNavigation = Router.navigable(AppRoute)
 
 export const AppMessage = UiSchema.TaggedEnum({

@@ -338,8 +338,7 @@ export class Replace extends Command.Service<Replace>()(
  * `Router.blocked` Subscription holds a block. Map the outcome to a message
  * with `Command.map`, or end it with no message with `Command.asNoop`, which
  * also hides a `"blocked"` outcome. The component requires `Push`. For a
- * route whose tag is known, a union wrapped with `navigable` is shorter:
- * `AppNavigation.Person.push({ params: { id: 1 } })`.
+ * route whose tag is known, `navigable` is shorter.
  *
  * @stability experimental
  * @category commands
@@ -359,8 +358,8 @@ export const push = <U extends Routes>(
  * replace that stays on the page, with the same tag and pathname, settles
  * quietly: it isn't announced and leaves focus and scroll alone. A search
  * that a page writes as the user types is better written with `patchSearch`.
- * The component requires `Replace`. For a route whose tag is known, a union wrapped
- * with `navigable` is shorter.
+ * The component requires `Replace`. For a route whose tag is known,
+ * `navigable` is shorter.
  *
  * @stability experimental
  * @category commands
@@ -411,17 +410,13 @@ type NavigableConstructor<C extends (...args: any) => any> = C & {
  * **When to use**
  *
  * Use when code navigates to a route whose tag is known. Export the bare
- * union from a shared routes module and wrap it in a separate navigation
- * module. Code that only prints links imports the routes module, and its
- * bundle doesn't carry the Command runner that `push` and `replace` need.
+ * union from a routes module and wrap it in a navigation module, so code that
+ * only prints links doesn't bundle the Command runner.
  *
  * **Details**
  *
- * The result is otherwise `routes`: it parses, prints and decodes the same
- * values, shares the base path, and its `subset` returns wrapped subsets.
- * `routes` itself is left unchanged. A Command can be built before any
- * Router Layer is provided. Running it requires `Push` or `Replace`, as
- * `push` and `replace` do.
+ * The wrapper otherwise behaves as `routes`, shares its base path, and wraps
+ * its subsets. `routes` is left unchanged.
  *
  * **Example** (A routes module and a navigation module)
  *
