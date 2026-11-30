@@ -38,14 +38,25 @@ export const listenTrees = <K extends keyof DocumentEventMap>(
   // clears only that event's mark: a redispatch is handled again, while a
   // nested dispatch keeps the outer event's mark.
   const handled = new WeakSet<Event>()
-  if (!capture) {
-    roots[roots.length - 1]!.addEventListener(type, (event) => {
-      handled.delete(event)
-    }, { ...options, capture: true })
+  roots[roots.length - 1]!.addEventListener(type, (event) => {
+    handled.delete(event)
+  }, { ...options, capture: true })
+  const handle = (event: Event) => {
+    if (event.composed) handled.add(event)
+    handler(event as DocumentEventMap[K])
   }
   roots.forEach((root, i) => {
     const below = roots[i - 1] as ShadowRoot | undefined
     const above = new Set<Node>(roots.slice(i + 1))
+    // Capture outside a closed root can't tell its host as the target from a
+    // target inside it, so leaves both to the tree below. An event aimed at
+    // the host never enters that tree, so the host's own listener, which runs
+    // after the tree's capture listeners, handles it if none did.
+    if (capture && below?.mode === "closed") {
+      below.host.addEventListener(type, (event) => {
+        if (event.target === below.host && !handled.has(event)) handle(event)
+      }, { ...options, capture: false })
+    }
     root.addEventListener(type, (event) => {
       const target = event.target as Node
       const targetRoot = target.getRootNode()
@@ -61,8 +72,7 @@ export const listenTrees = <K extends keyof DocumentEventMap>(
             : targetRoot !== root && event.composedPath().includes(below))
           : handled.has(event)
       ) return
-      if (event.composed) handled.add(event)
-      handler(event as DocumentEventMap[K])
+      handle(event)
     }, options)
   })
 }
