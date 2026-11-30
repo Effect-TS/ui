@@ -1656,6 +1656,13 @@ describe("Runtime", () => {
         provideHost
       )
     }
+    const started = (
+      log: ReadonlyArray<MessageLog.Entry>,
+      name: string
+    ) =>
+      log.some((entry) =>
+        entry._tag === "CommandStarted" && entry.name === name
+      )
     const clickAll =
       (...texts: ReadonlyArray<string>) =>
       (root: TestHost.TestRoot<any, any, any>) =>
@@ -1703,19 +1710,21 @@ describe("Runtime", () => {
           })
         }
 
-        // The patch removes the row that owns the run, so it ends before it starts.
+        // The patch removes the row that owns the run, so it ends and the row comes back.
         const row = yield* todos(list("row"), clickAll("a"))
-        assert.deepStrictEqual(row.ids, ["a", "b"])
+        assert.deepStrictEqual([row.ids, row.root.text()], [["a", "b"], "ab"])
         const log = row.root.log()
-        // Where the render falls among the scheduler's tasks decides whether the delete starts first.
-        const started = log.some((entry) => entry._tag === "CommandStarted")
-        assert.strictEqual(row.warnings.length, 1)
-        assert.include(
-          row.warnings[0],
-          `/List/Row[a]: Command todos/DeleteTodo ${
-            started ? "was interrupted" : "never started"
-          }`
-        )
+        // Where the render falls among the scheduler's tasks decides whether the
+        // delete starts first, and only a run that never started warns.
+        if (started(log, "todos/DeleteTodo")) {
+          assert.deepStrictEqual(row.warnings, [])
+        } else {
+          assert.strictEqual(row.warnings.length, 1)
+          assert.include(
+            row.warnings[0],
+            "/List/Row[a]: Command todos/DeleteTodo never started"
+          )
+        }
         const issued = log.find((entry) =>
           entry._tag === "Update" && entry.path === "/List/Row[a]"
         )!
@@ -1901,16 +1910,19 @@ describe("Runtime", () => {
               click(root, "delete a")
             })
         )
-        // The started save and the queued one end with the row, but only the delete removed it.
-        assert.strictEqual(
-          warnings.length,
-          1,
-          TestHost.formatTimeline(root.log())
+        // The started save and the queued one end with the row, but only the
+        // delete removed it, and it warns unless the flush order let it start.
+        assert.deepStrictEqual(
+          warnings.map((warning) =>
+            warning.includes(
+              "Command todos/DeleteTodo (from Delete) never started"
+            )
+          ),
+          started(root.log(), "todos/DeleteTodo") ? [] : [true]
         )
-        assert.include(warnings[0], "Command todos/DeleteTodo (from Delete)")
       }))
 
-    it.effect("a sibling's rename that shares a render with a close leaves the row's teardown on the close", () =>
+    it.effect("a row's teardown names a close that shares its render, and nothing when two query changes share it", () =>
       Effect.gen(function*() {
         const Row = Component.define({
           name: "Row",
@@ -1920,16 +1932,30 @@ describe("Runtime", () => {
         }).make({
           init: () => null,
           update: ($) => $.run(SaveTodo.make({ id: $.props.id })),
-          view: (h) => h.el("button").on("click", null).children("save")
+          view: (h) =>
+            h.el("button").on("click", null).children("save " + h.props.id)
         })
+        const ToolbarMessage = UiSchema.TaggedEnum({ Rename: {}, Delete: {} })
         const Toolbar = Component.define({
           name: "Toolbar",
           model: Schema.Null,
-          message: Schema.Null
+          message: ToolbarMessage
         }).make({
           init: () => null,
-          update: ($) => $.run(RenameTodo.make({ id: "b", title: "z" })),
-          view: (h) => h.el("button").on("click", null).children("rename")
+          update: ($, message) =>
+            ToolbarMessage.match(message, {
+              Rename: () => $.run(RenameTodo.make({ id: "b", title: "z" })),
+              Delete: () => $.run(DeleteTodo.make({ id: "a" }))
+            }),
+          view: (h) =>
+            h.el("div", [
+              h.el("button").on("click", ToolbarMessage.Rename()).children(
+                "rename b"
+              ),
+              h.el("button").on("click", ToolbarMessage.Delete()).children(
+                "delete a"
+              )
+            ])
         })
         const List = Component.define({
           name: "List",
@@ -1942,14 +1968,14 @@ describe("Runtime", () => {
           view: (h, open) =>
             h.el("div", [
               h.el("button").on("click", "Close").children("close"),
-              h.text(
-                AsyncResult.getOrElse(h.queries.todos, () => []).map((t) =>
-                  t.title
-                ).join()
-              ),
-              open ? Row(h, { props: { id: "a", title: "x" } }) : null
+              ...(open
+                ? AsyncResult.getOrElse(h.queries.todos, () => []).map((todo) =>
+                  Row(h, { key: todo.id, props: todo })
+                )
+                : [])
             ])
         })
+        // A sibling, so its updates don't render the list before the flush.
         const App = Component.define({
           name: "App",
           model: Schema.Null,
@@ -1960,30 +1986,43 @@ describe("Runtime", () => {
           view: (h) =>
             h.el("main", [Toolbar(h, { props: {} }), List(h, { props: {} })])
         })
-        for (const order of [["close", "rename"], ["rename", "close"]]) {
-          const { root, warnings } = yield* todos(
-            App,
-            (root) =>
-              Effect.gen(function*() {
-                click(root, "save")
-                yield* TestHost.settle
-                yield* clickAll(...order)(root)
-              })
-          )
-          assert.deepStrictEqual(warnings, [])
-          const log = root.log()
-          const close = log.find((entry) =>
-            entry._tag === "Update" && entry.path === "/App/List[]"
-          )!
-          const teardown = log.filter((entry) =>
-            entry._tag === "Unmounted" || entry._tag === "CommandInterrupted"
-          )
-          assert.deepStrictEqual(
-            teardown.map((entry) => [entry._tag, entry.causedBy]),
-            [["Unmounted", close.seq], ["CommandInterrupted", close.seq]],
-            order.join()
-          )
+        const teardown = Effect.fnUntraced(
+          function*(...order: ReadonlyArray<string>) {
+            const { root, warnings } = yield* todos(
+              App,
+              (root) =>
+                Effect.gen(function*() {
+                  click(root, "save a")
+                  yield* TestHost.settle
+                  yield* clickAll(...order)(root)
+                })
+            )
+            assert.deepStrictEqual(warnings, [])
+            const log = root.log()
+            const close = log.find((entry) =>
+              entry._tag === "Update" && entry.path === "/App/List[]"
+            )
+            const causes = log.filter((entry) =>
+              (entry._tag === "Unmounted" ||
+                entry._tag === "CommandInterrupted") &&
+              entry.path === "/App/List[]/Row[a]"
+            ).map((entry) => [entry._tag, entry.causedBy])
+            return { close: close?.seq, causes }
+          }
+        )
+        for (const order of [["close", "rename b"], ["rename b", "close"]]) {
+          const { close, causes } = yield* teardown(...order)
+          assert.deepStrictEqual(causes, [
+            ["Unmounted", close],
+            ["CommandInterrupted", close]
+          ], order.join())
         }
+        // The rename only touched b, so neither patch names a's teardown.
+        const { causes } = yield* teardown("rename b", "delete a")
+        assert.deepStrictEqual(causes, [
+          ["Unmounted", undefined],
+          ["CommandInterrupted", undefined]
+        ])
       }))
 
     it.effect("a removed branch doesn't start a queued Stream Command while a sibling's cleanup holds its close", () =>

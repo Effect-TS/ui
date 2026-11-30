@@ -59,18 +59,18 @@ type CleanupFailed = (
   cause: Cause.Cause<unknown>
 ) => unknown
 
-// Its own update made the render that removed its instance, which interrupts it.
+// Its own update made the render that removed its instance before it started.
 const warnDoomed = (inst: Kernel.Instance, run: Run): void => {
+  if (run.span !== undefined) return
   const by = doomedBy(run)
   if (by === undefined) return
   const path = inst.path
   const from = run.message === undefined ? "" : ` (from ${run.message})`
-  const ended = run.span === undefined ? "never started" : "was interrupted"
   fork(
     inst.tree,
     inst.env.ctx ?? (Context.empty() as Context.Context<any>),
     Effect.logWarning(
-      `${path}: Command ${run.command.name}${from} ${ended}. ${path}'s update re-rendered ${by.path}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${by.path}.`
+      `${path}: Command ${run.command.name}${from} never started. ${path}'s update re-rendered ${by.path}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${by.path}.`
     )
   )
 }
