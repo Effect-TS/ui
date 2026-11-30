@@ -493,13 +493,31 @@ export const VirtualList = Native.component({
           )
         )
       }
-      case "Scrolled":
+      case "Scrolled": {
+        // Wheel and scrollbar input can move away from a completed jump
+        // without a drag-start event. Let the window follow the viewport.
+        const aimed = model.aimed
+        const leftTarget = aimed !== null &&
+          Virtualizer.same(model.content, message.content) &&
+          Virtualizer.same(model.viewport, message.viewport) &&
+          (aimed.to === -1
+            ? model.atEnd &&
+              !atEndOf({ ...model, scrollOffset: message.offset }, props)
+            : Virtualizer.same(model.scrollOffset, aimed.to) &&
+              !Virtualizer.same(message.offset, aimed.to))
+        const current = leftTarget
+          ? Virtualizer.update(
+            model,
+            props,
+            Virtualizer.Message.ScrolledByUser()
+          ).model
+          : model
         return finish(
           $,
           props,
           moved(
             {
-              ...model,
+              ...current,
               scrollOffset: message.offset,
               viewport: message.viewport,
               content: message.content
@@ -507,6 +525,7 @@ export const VirtualList = Native.component({
             props
           )
         )
+      }
       case "ResizedContent": {
         const next = { ...model, content: message.content }
         // Following the end, the list stays at it until the scroll gets there.

@@ -162,6 +162,8 @@ describe("VirtualList", () => {
         [30, 39, false, false]
       ]
     )
+    await list.scrollTo(2420, 4020)
+    assert.include(list.children(), " 60 ")
     await list.close()
   })
 
