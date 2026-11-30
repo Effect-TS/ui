@@ -650,7 +650,7 @@ export const Attempt = Schema.Union([
     replace: Schema.Boolean
   }),
   Schema.TaggedStruct("Load", { href: Schema.String }),
-  Schema.TaggedStruct("Go", { index: Schema.Number })
+  Schema.TaggedStruct("Go", { index: Schema.Int })
 ])
 
 /**
@@ -2400,28 +2400,30 @@ const build = (
             : move(attempt.index)
         ),
       block: (key, onAttempt) => {
-        const hold = { key, onAttempt }
-        const release = () => {
+        const release = (hold: (typeof holds)[number]) => {
           holds.splice(holds.indexOf(hold), 1)
         }
         return Effect.acquireRelease(
           Effect.sync(() => {
+            // One per acquisition, so each release removes its own.
+            const hold = { key, onAttempt }
             const first = holds.length === 0
             holds.push(hold)
-            if (!first) return
+            if (!first) return hold
             try {
               options.onBlocked?.(true)
             } catch (error) {
-              release()
+              release(hold)
               throw error
             }
+            return hold
           }),
-          () =>
+          (hold) =>
             Effect.sync(() => {
-              release()
+              release(hold)
               if (holds.length === 0) options.onBlocked?.(false)
             })
-        )
+        ).pipe(Effect.asVoid)
       },
       blocked: () => holds.length > 0,
       reporting: () => holds.some((hold) => hold.onAttempt !== undefined),
@@ -2499,7 +2501,10 @@ export const memoryHistory = (url: string = "/"): History & {
     },
     go: (delta) => {
       const target = index + delta
-      if (delta === 0 || target < 0 || target >= entries.length) return
+      if (
+        delta === 0 || !Number.isInteger(delta) || target < 0 ||
+        target >= entries.length
+      ) return
       index = target
       const entry = entries[index]!
       for (const listener of listeners) listener(entry.url, entry.state)

@@ -170,6 +170,8 @@ export interface Options {
   readonly url?: string | undefined
   /** Opens an href the routes don't parse. By default it's dropped. */
   readonly load?: ((href: string) => void) | undefined
+  /** Leaves the app, for a move back past the first entry. By default nothing happens. */
+  readonly exit?: (() => void) | undefined
   /**
    * Called once per navigation, when it settles, with the title the top
    * screen sets with `Head`.
@@ -199,7 +201,12 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
     )
     return Router.make({
       routes,
-      history: { ...history, load: options.load ?? (() => {}) },
+      history: {
+        ...history,
+        go: (delta) =>
+          history.index() + delta < 0 ? options.exit?.() : history.go(delta),
+        load: options.load ?? (() => {})
+      },
       restore: false,
       onSettled: options.onSettled
     })

@@ -913,9 +913,30 @@ describe("BrowserRouter", { concurrent: false }, () => {
       expect(clickReporting(link(app, "Elsewhere"))).toBe(true)
       yield* tick
       expect(window.location.pathname).toBe("/")
+      // A GET form keeps its fragment and sends a file's name.
+      const form = app.appendChild(document.createElement("form"))
+      form.method = "get"
+      form.action = "https://example.com/results#matches"
+      form.setAttribute("aria-label", "External")
+      const file = form.appendChild(document.createElement("input"))
+      file.type = "file"
+      file.name = "f"
+      expect(submitForm(app, "External")).toBe(true)
+      // A link a `<base target>` opens elsewhere stays with the browser.
+      const base = document.head.appendChild(document.createElement("base"))
+      base.target = "_blank"
+      yield* Effect.addFinalizer(() => Effect.sync(() => base.remove()))
+      expect(clickReporting(link(app, "Elsewhere"))).toBe(false)
+      yield* tick
+      expect(window.location.pathname).toBe("/")
       expect(root.model()?.attempts).toEqual([
         { _tag: "Navigate", href: "/people/1", replace: false },
-        { _tag: "Navigate", href: "https://example.com/", replace: false }
+        { _tag: "Navigate", href: "https://example.com/", replace: false },
+        {
+          _tag: "Navigate",
+          href: "https://example.com/results?f=#matches",
+          replace: false
+        }
       ])
     }).pipe(Effect.scoped))
 

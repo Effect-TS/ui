@@ -364,6 +364,18 @@ describe("NativeRouter", { concurrent: false }, () => {
     await app.close()
   })
 
+  it("closes the app when Back on the first screen is retried after a block", async () => {
+    const app = await start("myapp://people/7")
+    await app.press("dirty")
+    await app.back()
+    assert.isTrue(app.shown("asks 1"))
+    assert.strictEqual(app.exits(), 0)
+    await app.press("dirty")
+    await app.run(app.router.retry({ _tag: "Go", index: -1 }))
+    assert.strictEqual(app.exits(), 1)
+    await app.close()
+  })
+
   it("starts at the deep link that launched the app, pushes later ones, and ignores the rest", async () => {
     const app = await start("myapp://people/7")
     assert.isTrue(app.shown("person 7 backs 0"))

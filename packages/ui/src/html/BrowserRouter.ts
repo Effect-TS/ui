@@ -511,12 +511,17 @@ const make = (
         "localName" in node && (node as Element).localName === "a" &&
         (node as Element).hasAttribute("href")
       )
+    /** Whether `target`, or else the `<base>` element's, opens in another browsing context. */
+    const elsewhere = (target: string | null) => {
+      const effective = target ??
+        document.querySelector("base[target]")?.getAttribute("target")
+      return effective != null && effective !== "" &&
+        effective.toLowerCase() !== "_self"
+    }
     /** The URL a click on `anchor` opens in this page, or undefined when it opens elsewhere. */
     const urlOf = (anchor: Element): URL | undefined => {
-      const targetAttribute = anchor.getAttribute("target")
       if (
-        (targetAttribute !== null && targetAttribute !== "" &&
-          targetAttribute !== "_self") ||
+        elsewhere(anchor.getAttribute("target")) ||
         anchor.hasAttribute("download")
       ) return undefined
       return new URL(anchor.getAttribute("href")!, document.baseURI)
@@ -592,21 +597,22 @@ const make = (
       const submitter = event.submitter as HTMLButtonElement | null
       const method = submit.methodOf(form, submitter)
       if (method === "post" || method === "dialog") return
-      const target = submitter?.getAttribute("formtarget") ??
-        submit.attribute(form, "target")
       if (
-        target !== null && target !== "" && target.toLowerCase() !== "_self"
+        elsewhere(
+          submitter?.getAttribute("formtarget") ??
+            submit.attribute(form, "target")
+        )
       ) return
       const action = submitter?.getAttribute("formaction") ??
         submit.attribute(form, "action") ?? ""
       const url = new URL(action, document.baseURI)
       const data = new FormData(form, submitter ?? undefined)
       const search = new URLSearchParams()
+      // A GET form sends a file's name, and keeps the action's fragment.
       for (const [name, value] of data) {
-        if (typeof value === "string") search.append(name, value)
+        search.append(name, typeof value === "string" ? value : value.name)
       }
       url.search = search.toString()
-      url.hash = ""
       follow(event, destination(url))
     }
     const handled = new WeakSet<Event>()

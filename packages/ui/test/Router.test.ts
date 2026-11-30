@@ -947,6 +947,29 @@ describe("Router", { concurrent: false }, () => {
     })
   })
 
+  it.effect("reports to the newest acquisition when one block Effect is acquired twice", () =>
+    Effect.gen(function*() {
+      const router = yield* Router.Router
+      const heard: Array<string> = []
+      const outer = yield* Effect.scope
+      const [first, middle, last] = [
+        yield* Scope.fork(outer),
+        yield* Scope.fork(outer),
+        yield* Scope.fork(outer)
+      ]
+      const a = router.block("a", () => heard.push("a"))
+      yield* a.pipe(Scope.provide(first))
+      yield* router.block("b", () => heard.push("b")).pipe(
+        Scope.provide(middle)
+      )
+      yield* a.pipe(Scope.provide(last))
+      yield* Scope.close(last, Exit.void)
+      yield* router.push(AppRoute.Home())
+      assert.deepStrictEqual(heard, ["b"])
+    }).pipe(
+      Effect.provide(Router.memory({ routes: AppRoute, url: "/people/1" }))
+    ))
+
   it.effect("settles a navigation once the new page's Layer is built", () => {
     const { layer, settled } = setup()
     return run(
