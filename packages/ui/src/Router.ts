@@ -1471,7 +1471,7 @@ export interface History {
  * own `seq`. A span for the navigation with `seq` `n` ends at the first
  * `Settled` whose `location.seq` is `n` or more, or at the next change.
  *
- * Every navigation settles. A quiet one stays on the page, and the host
+ * A quiet navigation stays on the page, and the host
  * neither announces it nor moves focus. These are quiet:
  *
  * - a `patchSearch`, replace or push;
@@ -1482,7 +1482,7 @@ export interface History {
  * A quiet navigation that supersedes a loud one before it settles is
  * settled loud, with it.
  *
- * **Example** (A span per page load and navigation)
+ * **Example** (Logging each page load and navigation)
  *
  * ```ts
  * import { Effect, Stream } from "effect"
@@ -2112,6 +2112,8 @@ const build = (
     const changes = feed(listeners, () => current)
     const settledListeners = new Set<(settled: Settled) => void>()
     let lastSettled: Settled | undefined
+    // Set before the host hook runs, so a flush it causes doesn't settle the initial location again.
+    let loaded = false
     const settled = feed(settledListeners, () => lastSettled)
     const settle = (done: Settled) => {
       // After the host hook, so a subscriber it starts sees `done` once, after the host handled it.
@@ -2437,19 +2439,21 @@ const build = (
           forgetRestoring(root)
           // The initial location settles once, unless a navigation superseded it first.
           if (
-            lastSettled === undefined && current.seq === 0 &&
-            root === primary() && !info.decoding()
+            !loaded && root === primary() && !info.decoding()
           ) {
-            settle({
-              // A pop to another entry of the same URL keeps `seq`: it's still the page load.
-              location: { ...current, action: "initial" },
-              from: "",
-              index,
-              container: root.container,
-              title: info.title,
-              quiet: true,
-              scroll: false
-            })
+            loaded = true
+            if (current.seq === 0) {
+              settle({
+                // A pop to another entry of the same URL keeps `seq`: it's still the page load.
+                location: { ...current, action: "initial" },
+                from: "",
+                index,
+                container: root.container,
+                title: info.title,
+                quiet: true,
+                scroll: false
+              })
+            }
           }
         }
         if (
