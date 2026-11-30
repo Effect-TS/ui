@@ -9,6 +9,45 @@ import { describe, expect, it } from "@effect/vitest"
 import * as OT from "@opentui/core"
 import { Deferred, Effect, Option, Schema } from "effect"
 
+const ClipboardMessage = UiSchema.TaggedEnum({
+  RequestedWrite: { text: Schema.String },
+  RequestedRead: { primary: Schema.Boolean },
+  RequestedClear: {},
+  Completed: { result: Schema.String }
+})
+
+const ClipboardApp = OpenTui.component({
+  name: "ClipboardApp",
+  model: Schema.Struct({ results: Schema.Array(Schema.String) }),
+  message: ClipboardMessage
+}).make({
+  init: () => ({ results: [] }),
+  update: {
+    RequestedWrite: ($, { text }) =>
+      $.run(
+        OpenTuiCommand.writeClipboardText(text, ({ status }) =>
+          ClipboardMessage.Completed({ result: status }))
+      ),
+    RequestedRead: ($, { primary }) =>
+      $.run(OpenTuiCommand.readClipboardText(
+        (read) =>
+          ClipboardMessage.Completed({
+            result: read.status === "read" ? `read:${read.text}` : read.status
+          }),
+        primary ? { selection: "primary" } : undefined
+      )),
+    RequestedClear: ($) =>
+      $.run(
+        OpenTuiCommand.clearClipboard(({ status }) =>
+          ClipboardMessage.Completed({ result: status })
+        )
+      ),
+    Completed: ($, { result }) =>
+      $.evolve({ results: (results) => [...results, result] })
+  },
+  view: (h) => h.text("clipboard")
+})
+
 describe("OpenTuiHost", () => {
   it.effect("renders layout, text modifiers, mouse clicks, controlled input, and head title", () =>
     Effect.gen(function*() {
@@ -330,6 +369,98 @@ describe("OpenTuiHost", () => {
       app.root.send(Message.RequestedQuit())
       yield* app.settle
       expect(app.setup.renderer.isDestroyed).toBe(true)
+    }))
+
+  it.effect("runs clipboard Commands against the in-memory test clipboard", () =>
+    Effect.gen(function*() {
+      const app = yield* OpenTuiTest.mount(ClipboardApp, {})
+      app.clipboard.set("primary", "seeded")
+      for (
+        const message of [
+          ClipboardMessage.RequestedWrite({ text: "hello" }),
+          ClipboardMessage.RequestedRead({ primary: false }),
+          ClipboardMessage.RequestedRead({ primary: true }),
+          ClipboardMessage.RequestedClear(),
+          ClipboardMessage.RequestedRead({ primary: false })
+        ]
+      ) {
+        app.root.send(message)
+        yield* app.settle
+      }
+      expect(app.root.model()?.results).toEqual([
+        "written",
+        "read:hello",
+        "read:seeded",
+        "cleared",
+        "empty"
+      ])
+      expect(app.clipboard.get("clipboard")).toBeUndefined()
+    }))
+
+  it.effect("maps clipboard outcomes to statuses and disposes the clipboard on destroy", () =>
+    Effect.gen(function*() {
+      const outcomes: Array<() => Promise<any>> = [
+        async () => ({
+          host: { status: "unsupported" },
+          terminal: { status: "attempted", capability: "supported" }
+        }),
+        async () => ({
+          host: { status: "timed-out" },
+          terminal: { status: "not-attempted", capability: "unknown" }
+        }),
+        async () => ({
+          host: { status: "not-attempted" },
+          terminal: { status: "not-attempted", capability: "unsupported" }
+        }),
+        () => Promise.reject(new Error("invalid text")),
+        async () => ({ status: "limit-exceeded" }),
+        async () => ({
+          host: { status: "failed", error: new Error("native") },
+          terminal: { status: "attempted", capability: "supported" }
+        })
+      ]
+      let created = 0
+      let disposed = 0
+      const next = () => outcomes.shift()!()
+      const app = yield* OpenTuiTest.mount(ClipboardApp, {}, {
+        clipboard: () => {
+          created++
+          return {
+            writeText: next,
+            read: next,
+            clear: next,
+            dispose: async () => {
+              disposed++
+            }
+          }
+        }
+      })
+      expect(created).toBe(0)
+      for (
+        const message of [
+          ClipboardMessage.RequestedWrite({ text: "a" }),
+          ClipboardMessage.RequestedWrite({ text: "b" }),
+          ClipboardMessage.RequestedWrite({ text: "c" }),
+          ClipboardMessage.RequestedWrite({ text: "" }),
+          ClipboardMessage.RequestedRead({ primary: false }),
+          ClipboardMessage.RequestedClear()
+        ]
+      ) {
+        app.root.send(message)
+        yield* app.settle
+      }
+      expect(app.root.model()?.results).toEqual([
+        "sent",
+        "failed",
+        "unsupported",
+        "failed",
+        "failed",
+        "sent"
+      ])
+      expect(created).toBe(1)
+      expect(disposed).toBe(0)
+      app.setup.renderer.destroy()
+      expect(disposed).toBe(1)
     }))
 
   it.effect("reuses keepAlive children across hide/show and destroys parked nodes on expiry, owner teardown, lazy fallback, and error fallback disposal", () =>

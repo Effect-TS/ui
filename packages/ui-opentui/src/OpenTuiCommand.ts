@@ -1,6 +1,8 @@
 /**
  * Imperative Commands for OpenTUI renderables and the terminal session:
- * `focus`, `blur`, `scrollTo`, `scrollBy`, `measure`, and `quit`.
+ * `focus`, `blur`, `scrollTo`, `scrollBy`, `measure`, `quit`, and the
+ * clipboard Commands `writeClipboardText`, `readClipboardText`, and
+ * `clearClipboard`.
  *
  * Commands run through `OpenTui.Host` and `Renderer.Refs`, both framework
  * services, so issuing them adds no requirements to a component.
@@ -33,6 +35,10 @@ const ScrollPositionSchema = Schema.Union([
   Schema.Number,
   Schema.Struct({ x: Schema.Number, y: Schema.Number })
 ])
+
+const ClipboardOptionsSchema = Schema.Struct({
+  selection: Schema.optional(Schema.Literals(["clipboard", "primary"]))
+})
 
 const withNode = <N, A>(
   ref: Renderer.Ref<N>,
@@ -165,6 +171,63 @@ export const Quit: Command.Factory<{}, Component.Noop> = Command.make(
 )
 
 /**
+ * The Command definition behind {@link writeClipboardText}.
+ *
+ * @stability experimental
+ * @category commands
+ * @since 0.1.0
+ */
+export const WriteClipboardText: Command.Factory<
+  {
+    readonly text: string
+    readonly options?: OpenTui.ClipboardOptions | undefined
+  },
+  OpenTui.ClipboardWrite
+> = Command.make(
+  "OpenTuiCommand.writeClipboardText",
+  {
+    args: {
+      text: Schema.String,
+      options: Schema.optional(ClipboardOptionsSchema)
+    }
+  },
+  ({ options, text }) =>
+    OpenTui.Host.use((host) => host.writeClipboardText(text, options))
+)
+
+/**
+ * The Command definition behind {@link readClipboardText}.
+ *
+ * @stability experimental
+ * @category commands
+ * @since 0.1.0
+ */
+export const ReadClipboardText: Command.Factory<
+  { readonly options?: OpenTui.ClipboardOptions | undefined },
+  OpenTui.ClipboardRead
+> = Command.make(
+  "OpenTuiCommand.readClipboardText",
+  { args: { options: Schema.optional(ClipboardOptionsSchema) } },
+  ({ options }) => OpenTui.Host.use((host) => host.readClipboardText(options))
+)
+
+/**
+ * The Command definition behind {@link clearClipboard}.
+ *
+ * @stability experimental
+ * @category commands
+ * @since 0.1.0
+ */
+export const ClearClipboard: Command.Factory<
+  { readonly options?: OpenTui.ClipboardOptions | undefined },
+  OpenTui.ClipboardClear
+> = Command.make(
+  "OpenTuiCommand.clearClipboard",
+  { args: { options: Schema.optional(ClipboardOptionsSchema) } },
+  ({ options }) => OpenTui.Host.use((host) => host.clearClipboard(options))
+)
+
+/**
  * Focuses the renderable named by `ref` after commit.
  *
  * @stability experimental
@@ -251,3 +314,96 @@ export const quit = (): Command.Issued<
   Component.Noop,
   "Effect"
 > => Quit.make({})
+
+/**
+ * Copies `text` to the clipboard.
+ *
+ * **Details**
+ *
+ * In a local session the text goes to the host clipboard, falling back to the
+ * terminal over OSC 52 when the host has none. Over SSH it goes to the
+ * terminal, so it lands on the user's machine. Failures are reported as a
+ * status, never as an error.
+ *
+ * **Example** (Copying a URL)
+ *
+ * ```ts
+ * import { OpenTuiCommand } from "@effect/ui-opentui"
+ *
+ * const command = OpenTuiCommand.writeClipboardText(
+ *   "https://effect.website",
+ *   ({ status }) => ({ _tag: "CompletedCopy", status }) as const
+ * )
+ * ```
+ *
+ * @stability experimental
+ * @category commands
+ * @since 0.1.0
+ */
+export const writeClipboardText = <Msg>(
+  text: string,
+  f: (result: OpenTui.ClipboardWrite) => Msg,
+  options?: OpenTui.ClipboardOptions
+): Command.Mapped<
+  Command.Issued<
+    OpenTui.ClipboardWrite,
+    never,
+    OpenTui.ClipboardWrite,
+    "Effect"
+  >,
+  Msg
+> =>
+  Command.map(
+    WriteClipboardText.make(
+      options === undefined ? { text } : { text, options }
+    ),
+    f
+  )
+
+/**
+ * Reads text from the clipboard of the machine running the app. Terminals
+ * offer no clipboard reads, so over SSH this reads the server's clipboard,
+ * not the user's.
+ *
+ * @stability experimental
+ * @category commands
+ * @since 0.1.0
+ */
+export const readClipboardText = <Msg>(
+  f: (result: OpenTui.ClipboardRead) => Msg,
+  options?: OpenTui.ClipboardOptions
+): Command.Mapped<
+  Command.Issued<
+    OpenTui.ClipboardRead,
+    never,
+    OpenTui.ClipboardRead,
+    "Effect"
+  >,
+  Msg
+> =>
+  Command.map(
+    ReadClipboardText.make(options === undefined ? {} : { options }),
+    f
+  )
+
+/**
+ * Clears the clipboard, choosing the destination as
+ * {@link writeClipboardText} does.
+ *
+ * @stability experimental
+ * @category commands
+ * @since 0.1.0
+ */
+export const clearClipboard = <Msg>(
+  f: (result: OpenTui.ClipboardClear) => Msg,
+  options?: OpenTui.ClipboardOptions
+): Command.Mapped<
+  Command.Issued<
+    OpenTui.ClipboardClear,
+    never,
+    OpenTui.ClipboardClear,
+    "Effect"
+  >,
+  Msg
+> =>
+  Command.map(ClearClipboard.make(options === undefined ? {} : { options }), f)

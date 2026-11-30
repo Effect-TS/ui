@@ -15,6 +15,7 @@ import * as Renderer from "@effect/ui/Renderer"
 import * as View from "@effect/ui/View"
 import type * as OT from "@opentui/core"
 import * as Context from "effect/Context"
+import type * as Effect from "effect/Effect"
 
 /**
  * The layout bounds of a rendered OpenTUI node, in terminal cells.
@@ -42,6 +43,70 @@ export type ScrollPosition =
   | { readonly x: number; readonly y: number }
 
 /**
+ * Which clipboard a clipboard Command uses. `"primary"` is the X11 / Wayland
+ * primary selection and is only available on Linux.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type ClipboardSelection = "clipboard" | "primary"
+
+/**
+ * Options accepted by the clipboard Commands.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ClipboardOptions {
+  /** Defaults to `"clipboard"`. */
+  readonly selection?: ClipboardSelection | undefined
+}
+
+/**
+ * Result of writing clipboard text.
+ *
+ * **Details**
+ *
+ * - `written`: the host clipboard confirmed the write.
+ * - `sent`: queued for the terminal over OSC 52. The terminal never confirms.
+ * - `unsupported`: no clipboard is reachable.
+ * - `failed`: timeout, invalid text (empty, NUL, lone surrogate, over 8 MiB),
+ *   or a native error.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ClipboardWrite {
+  readonly status: "written" | "sent" | "unsupported" | "failed"
+}
+
+/**
+ * Result of clearing the clipboard, with the same statuses as
+ * {@link ClipboardWrite} except `cleared` for a confirmed clear.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ClipboardClear {
+  readonly status: "cleared" | "sent" | "unsupported" | "failed"
+}
+
+/**
+ * Result of reading clipboard text from the machine running the app.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type ClipboardRead =
+  | { readonly status: "read"; readonly text: string }
+  | { readonly status: "empty" | "unsupported" | "failed" }
+
+/**
  * The OpenTUI host marker and imperative element operations used by
  * `OpenTuiCommand`. Provided by `OpenTuiHost.layer`.
  *
@@ -62,6 +127,16 @@ export class Host extends Context.Service<Host, {
   ) => void
   readonly measure: (node: OT.Renderable) => Rect
   readonly quit: () => void
+  readonly writeClipboardText: (
+    text: string,
+    options?: ClipboardOptions | undefined
+  ) => Effect.Effect<ClipboardWrite>
+  readonly readClipboardText: (
+    options?: ClipboardOptions | undefined
+  ) => Effect.Effect<ClipboardRead>
+  readonly clearClipboard: (
+    options?: ClipboardOptions | undefined
+  ) => Effect.Effect<ClipboardClear>
 }>()("@effect/ui-opentui/OpenTui/Host") {}
 
 declare module "@effect/ui/Command" {

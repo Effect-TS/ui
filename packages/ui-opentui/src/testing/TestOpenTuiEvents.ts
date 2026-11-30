@@ -167,9 +167,20 @@ export const make = ():
  * @since 0.1.0
  */
 export interface RecordedHostAction {
-  readonly _tag: "Focus" | "Blur" | "ScrollTo" | "ScrollBy" | "Measure" | "Quit"
+  readonly _tag:
+    | "Focus"
+    | "Blur"
+    | "ScrollTo"
+    | "ScrollBy"
+    | "Measure"
+    | "Quit"
+    | "WriteClipboardText"
+    | "ReadClipboardText"
+    | "ClearClipboard"
   readonly node?: unknown
   readonly value?: OpenTui.ScrollPosition | undefined
+  readonly text?: string | undefined
+  readonly selection?: OpenTui.ClipboardSelection | undefined
 }
 
 /**
@@ -183,6 +194,8 @@ export interface TestOpenTuiHost {
   readonly actions: ReadonlyArray<RecordedHostAction>
   readonly rect: (rect: OpenTui.Rect) => void
   readonly clear: () => void
+  /** In-memory clipboard text by selection. Set entries to seed reads. */
+  readonly clipboard: Map<OpenTui.ClipboardSelection, string>
 }
 
 /**
@@ -210,9 +223,11 @@ export const makeHostRecorder = (
   initialRect: OpenTui.Rect = { x: 0, y: 0, width: 80, height: 24 }
 ): Context.Service.Shape<typeof OpenTui.Host> & TestOpenTuiHost => {
   const actions: Array<RecordedHostAction> = []
+  const clipboard = new Map<OpenTui.ClipboardSelection, string>()
   let currentRect = initialRect
   return {
     actions,
+    clipboard,
     rect: (next) => {
       currentRect = next
     },
@@ -237,7 +252,30 @@ export const makeHostRecorder = (
     },
     quit: () => {
       actions.push({ _tag: "Quit" })
-    }
+    },
+    writeClipboardText: (text, options) =>
+      Effect.sync(() => {
+        const selection = options?.selection ?? "clipboard"
+        actions.push({ _tag: "WriteClipboardText", text, selection })
+        clipboard.set(selection, text)
+        return { status: "written" }
+      }),
+    readClipboardText: (options) =>
+      Effect.sync(() => {
+        const selection = options?.selection ?? "clipboard"
+        actions.push({ _tag: "ReadClipboardText", selection })
+        const text = clipboard.get(selection)
+        return text === undefined
+          ? { status: "empty" }
+          : { status: "read", text }
+      }),
+    clearClipboard: (options) =>
+      Effect.sync(() => {
+        const selection = options?.selection ?? "clipboard"
+        actions.push({ _tag: "ClearClipboard", selection })
+        clipboard.delete(selection)
+        return { status: "cleared" }
+      })
   }
 }
 

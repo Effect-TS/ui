@@ -9,6 +9,7 @@
 import type * as Component from "@effect/ui/Component"
 import * as Renderer from "@effect/ui/Renderer"
 import type * as View from "@effect/ui/View"
+import type * as OT from "@opentui/core"
 import {
   createTestRenderer,
   type TestRendererOptions,
@@ -28,7 +29,9 @@ import * as OpenTuiHost from "../OpenTuiHost.ts"
  * @since 0.1.0
  */
 export interface TestOptions
-  extends TestRendererOptions, Pick<OpenTuiHost.MakeHostOptions, "renderables">
+  extends
+    TestRendererOptions,
+    Pick<OpenTuiHost.MakeHostOptions, "renderables" | "clipboard">
 {}
 
 interface Modifiers {
@@ -48,6 +51,11 @@ export interface MountedApp<out Model, in Msg, in Props = never> {
   readonly root: Renderer.Root<Model, Msg, Props>
   readonly setup: TestRendererSetup
   readonly titles: ReadonlyArray<string>
+  /**
+   * The in-memory clipboard text by selection, used unless `clipboard` is
+   * passed. Set entries to seed reads.
+   */
+  readonly clipboard: Map<OpenTui.ClipboardSelection, string>
   readonly settle: Effect.Effect<void>
   readonly render: Effect.Effect<string>
   readonly captureFrame: () => string
@@ -84,9 +92,53 @@ const acquireSetup = (
     (setup) => Effect.promise(() => setup.dispose())
   )
 
+const textEncoder = new TextEncoder()
+
+/**
+ * Creates an in-memory clipboard service over `contents`, so tests never
+ * touch the real OS clipboard. Writes and clears report `written` and
+ * `cleared`, and reads return the stored text.
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const makeClipboard = (
+  contents: Map<OpenTui.ClipboardSelection, string> = new Map()
+): OT.ClipboardService => {
+  const notAttempted = {
+    status: "not-attempted",
+    capability: "unknown"
+  } as const
+  return {
+    read: async ({ selection = "clipboard" }) => {
+      const text = contents.get(selection)
+      return text === undefined
+        ? { status: "empty" }
+        : {
+          status: "read",
+          representation: {
+            mimeType: "text/plain",
+            bytes: textEncoder.encode(text)
+          }
+        }
+    },
+    writeText: async (text, { selection = "clipboard" }) => {
+      contents.set(selection, text)
+      return { host: { status: "written" }, terminal: notAttempted }
+    },
+    clear: async ({ selection = "clipboard" }) => {
+      contents.delete(selection)
+      return { host: { status: "cleared" }, terminal: notAttempted }
+    },
+    dispose: async () => {}
+  }
+}
+
 /**
  * Provides an OpenTUI test renderer as `Renderer.Renderer`, `OpenTui.Host`,
  * and `OpenTuiSubscription.GlobalEvents`, cleaning it up when the Scope closes.
+ * Clipboard Commands use {@link makeClipboard} unless `clipboard` is passed.
  *
  * @stability experimental
  * @category layers
@@ -95,11 +147,15 @@ const acquireSetup = (
 export const layer = (
   options?: TestOptions | undefined
 ): Layer.Layer<Renderer.Renderer | OpenTui.Host> => {
-  const { renderables, ...rendererOptions } = options ?? {}
+  const { clipboard, renderables, ...rendererOptions } = options ?? {}
   return Layer.unwrap(
     Effect.map(
       acquireSetup(rendererOptions),
-      (setup) => OpenTuiHost.layerFromRenderer(setup.renderer, { renderables })
+      (setup) =>
+        OpenTuiHost.layerFromRenderer(setup.renderer, {
+          renderables,
+          clipboard: clipboard ?? (() => makeClipboard())
+        })
     )
   )
 }
@@ -134,13 +190,15 @@ export const mount = <
   Exclude<R | RP, OpenTui.Host> | Scope.Scope
 > =>
   Effect.gen(function*() {
-    const { renderables, ...rendererOptions } = options ?? {}
+    const { clipboard, renderables, ...rendererOptions } = options ?? {}
     const titles: Array<string> = []
+    const contents = new Map<OpenTui.ClipboardSelection, string>()
     const setup = yield* acquireSetup(rendererOptions)
     const root = yield* Effect.provide(
       Renderer.mount(component as any, props as any, setup.renderer.root),
       OpenTuiHost.layerFromRenderer(setup.renderer, {
         renderables,
+        clipboard: clipboard ?? (() => makeClipboard(contents)),
         onTitle: (title) => {
           titles.push(title)
         }
@@ -160,6 +218,7 @@ export const mount = <
       root,
       setup,
       titles,
+      clipboard: contents,
       settle,
       render: Effect.andThen(
         settle,
