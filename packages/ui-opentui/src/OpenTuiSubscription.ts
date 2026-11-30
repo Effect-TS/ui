@@ -18,6 +18,7 @@ import * as Subscription from "@effect/ui/Subscription"
 import type * as View from "@effect/ui/View"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
+import { hear } from "./internal/heard.ts"
 import type * as OpenTui from "./OpenTui.ts"
 import * as OpenTuiKeyboard from "./OpenTuiKeyboard.ts"
 
@@ -113,6 +114,7 @@ const listenFor = <K extends keyof TerminalEvents, Msg>(
             try {
               if (latest.preventDefault === "always") preventDefault()
               const message = invokeHandler(latest.handler, payload)
+              hear(message !== undefined)
               if (message !== undefined) {
                 emit(
                   message as Msg,

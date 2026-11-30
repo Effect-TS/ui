@@ -68,6 +68,7 @@
  * @stability experimental
  * @since 0.1.0
  */
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type * as Schema from "effect/Schema"
@@ -76,11 +77,10 @@ import type * as Component from "../../Component.ts"
 import * as controlled from "../../internal/controlled.ts"
 import * as internal from "../../internal/play.ts"
 import * as scene from "../../internal/scene.ts"
-import { atSite, callSite } from "../../internal/steps.ts"
 import * as Renderer from "../../Renderer.ts"
 import type * as Case from "../../testing/Case.ts"
 import * as Locator from "../../testing/Locator.ts"
-import type * as Play from "../../testing/Play.ts"
+import * as Play from "../../testing/Play.ts"
 import * as TestHost from "../../testing/TestHost.ts"
 import type * as View from "../../View.ts"
 import type * as Html from "../Html.ts"
@@ -220,241 +220,197 @@ export interface HtmlPlay<Model, Msg, Events, Props = never>
   expect(locator: Locator.Locator): Expect
 }
 
-class HtmlPlayCursor extends internal.PlayCursor {
-  documentKeys!: DocumentKeys
-  protected override bubbles(event: string): boolean {
-    return !ownEvents.has(event)
-  }
-  protected override findOne(
-    locator: Locator.Locator,
-    step: string
-  ): TestHost.TestElement {
-    const node = super.findOne(locator, step)
-    defaults.refuseInert(
-      step,
-      this.name(step),
-      locator.description,
-      internal.ancestors(node)
-    )
-    return node
-  }
-  override click(
-    target: string | Locator.Locator
-  ): Effect.Effect<void, Play.StepError> {
+const htmlSteps = (
+  driver: Play.Driver,
+  documentKeys: DocumentKeys
+) => ({
+  click(target: string | Locator.Locator): Effect.Effect<void, Play.StepError> {
     const locator = typeof target === "string" ? Locator.text(target) : target
-    const site = callSite(this.click)
-    const name = this.name("click")
-    return Effect.gen({ self: this }, function*() {
+    return driver.step("click", function*(action) {
       let reached = false
       let handled = false
       let captured: TestHost.TestElement | undefined
       const send = (
         node: TestHost.TestElement,
         event: string,
-        payload: () => unknown = () => scene.pointer
+        payload: unknown = scene.pointer
       ): boolean => {
-        const fired = this.dispatchEvent(node, event, payload)
+        const fired = action.send(node, event, payload)
         if (fired === undefined) return false
         reached = true
         handled ||= fired.handled
         captured ??= fired.captured
         return fired.prevented
       }
-      yield* this.settle
-      const [node, skipMouse] = yield* Effect.sync(() =>
-        atSite(site, () => {
-          this.checkReady(name)
-          const found = this.findOne(locator, "click")
-          if (defaults.isClickDisabled(internal.ancestors(found))) {
-            throw new Error(`${name}: ${locator.description} is disabled`)
-          }
-          const skipMouse = send(found, "pointerdown")
-          if (!skipMouse) send(found, "mousedown", () => scene.mouse)
-          return [captured ?? found, skipMouse] as const
-        })
-      )
-      if (handled) yield* this.settle
-      yield* Effect.sync(() =>
-        atSite(site, () => {
-          const container = this.root.container
-          const path = internal.ancestors(node)
-          if (
-            path.includes(container) && !defaults.isClickDisabled(path) &&
-            !HtmlLocator.isInert(path)
-          ) {
-            const label = defaults.activatedLabel(container, path)
-            const plan = label === undefined
-              ? defaults.planClickDefaults(
-                container,
-                node,
-                path,
-                locator.description
-              )
-              : []
-            send(node, "pointerup")
-            if (!skipMouse) send(node, "mouseup", () => scene.mouse)
-            const apply = (plan: ReadonlyArray<defaults.ClickEvent>) => {
-              for (const { checks, event, node, payload } of plan) {
-                const element = node as TestHost.TestElement
-                const sent = () => payload(container, (node) => node)
-                if (checks !== undefined) {
-                  for (const [other, checked] of checks()) {
-                    const control = other as TestHost.TestElement
-                    control.props.checked = checked
-                  }
-                } else if (event === "toggle") {
-                  element.props.popoverOpen =
-                    (sent() as Html.PopoverTogglePayload).open
-                }
-                send(element, event, sent)
+      const found = action.find(locator)
+      if (defaults.isClickDisabled(internal.ancestors(found))) {
+        throw new Error(`HtmlPlay.click: ${locator.description} is disabled`)
+      }
+      const skipMouse = send(found, "pointerdown")
+      if (!skipMouse) send(found, "mousedown", scene.mouse)
+      const node = captured ?? found
+      if (handled) yield
+      const container = driver.root.container
+      const path = internal.ancestors(node)
+      if (
+        path.includes(container) && !defaults.isClickDisabled(path) &&
+        !HtmlLocator.isInert(path)
+      ) {
+        const label = defaults.activatedLabel(container, path)
+        const plan = label === undefined
+          ? defaults.planClickDefaults(
+            container,
+            node,
+            path,
+            locator.description
+          )
+          : []
+        send(node, "pointerup")
+        if (!skipMouse) send(node, "mouseup", scene.mouse)
+        const apply = (plan: ReadonlyArray<defaults.ClickEvent>) => {
+          for (const { checks, event, node, payload } of plan) {
+            const element = node as TestHost.TestElement
+            if (checks !== undefined) {
+              for (const [other, checked] of checks()) {
+                const control = other as TestHost.TestElement
+                control.props.checked = checked
               }
             }
-            if (!send(node, "click")) {
-              apply(plan)
-              const forwarded = label !== undefined &&
-                  internal.ancestors(label as TestHost.TestElement).includes(
-                    container
-                  )
-                ? defaults.labelledClick(container, label, locator.description)
-                : undefined
-              if (
-                forwarded !== undefined &&
-                !send(forwarded.node as TestHost.TestElement, "click")
-              ) apply(forwarded.plan)
+            // After the checks, so a form's fields read the new state.
+            const sent = payload(container, (node) => node)
+            if (event === "toggle") {
+              element.props.popoverOpen =
+                (sent as Html.PopoverTogglePayload).open
             }
+            send(element, event, sent)
           }
-          if (!reached) {
-            throw new Error(
-              `${name}: nothing handles "click" at ${locator.description}`
-            )
-          }
-          this.recordInteraction("click", handled)
-        })
-      )
-      yield* this.settle
+        }
+        if (!send(node, "click")) {
+          apply(plan)
+          const forwarded = label !== undefined &&
+              internal.ancestors(label as TestHost.TestElement).includes(
+                container
+              )
+            ? defaults.labelledClick(container, label, locator.description)
+            : undefined
+          if (
+            forwarded !== undefined &&
+            !send(forwarded.node as TestHost.TestElement, "click")
+          ) apply(forwarded.plan)
+        }
+      }
+      if (!reached) {
+        throw new Error(
+          `HtmlPlay.click: nothing handles "click" at ${locator.description}`
+        )
+      }
     })
-  }
+  },
   type(
     locator: Locator.Locator,
     value: string
   ): Effect.Effect<void, Play.StepError> {
-    return this.one(
-      "type",
-      locator,
-      "input",
-      (node) => defaults.inputPayload(node, value),
-      (node) => {
-        node.props.value = value
-      }
-    )
-  }
+    return driver.step("type", (action) => {
+      const node = action.find(locator)
+      const payload = defaults.inputPayload(node, value)
+      node.props.value = value
+      action.send(node, "input", payload)
+    })
+  },
   change(
     locator: Locator.Locator,
     value: string | Partial<Html.InputPayload>
   ): Effect.Effect<void, Play.StepError> {
-    return this.one(
-      "change",
-      locator,
-      "change",
-      (node) => defaults.changePayload(node, value),
-      (node, payload) => {
-        node.props.value = payload.value
-        if ("checked" in payload) node.props.checked = payload.checked
-      }
-    )
-  }
+    return driver.step("change", (action) => {
+      const node = action.find(locator)
+      const payload = defaults.changePayload(node, value)
+      node.props.value = payload.value
+      if ("checked" in payload) node.props.checked = payload.checked
+      action.send(node, "change", payload)
+    })
+  },
   keydown(
     target: "document" | Locator.Locator,
     key: string,
     details?: DocumentKeyDetails
   ): Effect.Effect<void, Play.StepError> {
-    if (target === "document") {
-      const site = callSite(this.keydown)
-      const name = this.name("keydown")
-      return Effect.gen({ self: this }, function*() {
-        yield* this.settle
-        yield* Effect.sync(() =>
-          atSite(site, () => {
-            this.checkReady(name)
-            const handled = this.documentKeys.down({ ...details, key })
-            if (handled === undefined) {
-              throw new Error(
-                `${name}: nothing listens for "keydown" on the document`
-              )
-            }
-            this.recordInteraction("keydown", handled)
-          })
+    return driver.step("keydown", (action) => {
+      if (target !== "document") {
+        const node = action.find(target)
+        action.send(
+          node,
+          "keydown",
+          defaults.keyPayload(key, details, internal.ancestors(node))
         )
-        yield* this.settle
-      })
-    }
-    return this.one(
-      "keydown",
-      target,
-      "keydown",
-      (node) => defaults.keyPayload(key, details, internal.ancestors(node))
-    )
-  }
+        return
+      }
+      const handled = documentKeys.down({ ...details, key })
+      if (handled === undefined) {
+        throw new Error(
+          `HtmlPlay.keydown: nothing listens for "keydown" on the document`
+        )
+      }
+      action.heard(handled)
+    })
+  },
   submit(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
-    return this.interact("submit", () => {
-      const node = this.findOne(locator, "submit")
-      const container = this.root.container
+    return driver.step("submit", (action) => {
+      const node = action.find(locator)
+      const container = driver.root.container
       const form = defaults.formOf(internal.ancestors(node), container) as
         | TestHost.TestElement
         | undefined
       if (form === undefined) {
         throw new Error(
-          `${this.name("submit")}: ${locator.description} isn't in a form`
+          `HtmlPlay.submit: ${locator.description} isn't in a form`
         )
       }
-      return [{
-        node: form,
-        description: `the form of ${locator.description}`,
-        event: "submit",
-        payload: () => defaults.formFields(container, form, undefined)
-      }]
+      action.send(
+        form,
+        "submit",
+        defaults.formFields(container, form, undefined)
+      )
     })
-  }
+  },
   focus(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
-    return this.one("focus", locator, "focus", () => ({}))
-  }
+    return driver.step("focus", (action) => {
+      action.send(action.find(locator), "focus", {})
+    })
+  },
   blur(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
-    return this.one("blur", locator, "blur", () => ({}))
-  }
+    return driver.step("blur", (action) => {
+      action.send(action.find(locator), "blur", {})
+    })
+  },
   fireElement(
     _element: unknown,
     locator: Locator.Locator,
     event: string,
     detail: unknown
   ): Effect.Effect<void, Play.StepError> {
-    return this.one("fireElement", locator, event, () => ({ detail }))
-  }
+    return driver.step("fireElement", (action) => {
+      action.send(action.find(locator), event, { detail })
+    })
+  },
   drop(
     locator: Locator.Locator,
     payload?: Partial<Html.DropPayload>
   ): Effect.Effect<void, Play.StepError> {
     const drop = defaults.drop(payload)
-    return this.interact("drop", () => {
-      const target = internal.ancestors(this.findOne(locator, "drop")).find((
-        at
-      ) =>
+    return driver.step("drop", (action) => {
+      const target = internal.ancestors(action.find(locator)).find((at) =>
         Object.hasOwn(at.handlers, "drop") && drop.accepts(at.eventOptions.drop)
       )
       if (target === undefined) {
-        throw drop.noTarget(this.name("drop"), locator.description)
+        throw drop.noTarget("HtmlPlay.drop", locator.description)
       }
-      return [{
-        node: target,
-        description: `the drop target at ${locator.description}`,
-        event: "drop",
-        payload: () => drop.payload
-      }]
+      action.send(target, "drop", drop.payload)
     })
+  },
+  expect(locator: Locator.Locator): Expect {
+    return driver.expect(locator, defaults.matchers)
   }
-  override expect(locator: Locator.Locator): object {
-    return this.expectation(locator, defaults.matchers)
-  }
-}
+})
 
 interface DocumentKeys {
   readonly source: HtmlSubscription.GlobalEvents
@@ -546,10 +502,7 @@ export const make = <
   HtmlPlay<Model, Msg, Events, Props>,
   Play.StepError,
   R | RP | TestHost.TestHost | Scope.Scope
-> =>
-  start(
-    internal.begin(HtmlPlayCursor, "HtmlPlay", make, { component, props })
-  ) as any
+> => start({ component, props }, make) as any
 
 /**
  * Mounts a `Case` on `TestHost`, sends its messages, settles, and returns
@@ -565,26 +518,36 @@ export const fromCase = <C extends Case.AnyComponent, R>(
   HtmlPlay<Component.Model<C>, Component.Message<C>, Component.Events<C>>,
   Play.StepError,
   R | TestHost.TestHost | Scope.Scope
-> => start(internal.begin(HtmlPlayCursor, "HtmlPlay", fromCase, c)) as any
+> => start(c, fromCase) as any
 
-const start = Effect.fnUntraced(function*(
-  started: Effect.Effect<
-    HtmlPlayCursor,
-    Play.StepError,
-    TestHost.TestHost | Scope.Scope
-  >
-) {
-  const { host } = yield* TestHost.TestHost
-  const keys = documentKeys(
-    yield* HtmlSubscription.GlobalEvents,
-    Option.getOrUndefined(
-      yield* Effect.serviceOption(TestGlobalEvents.TestGlobalEvents)
-    )
-  )
-  const play = yield* started.pipe(
-    Effect.provideService(Renderer.Renderer, { host: htmlHost(host) }),
-    Effect.provideService(HtmlSubscription.GlobalEvents, keys.source)
-  )
-  play.documentKeys = keys
-  return play
-})
+const Keys = Context.Service<DocumentKeys>(
+  "@effect/ui/html/testing/HtmlPlay/Keys"
+)
+
+const start = (start: Play.Start, caller: Function) =>
+  Play.custom({
+    module: "HtmlPlay",
+    caller,
+    start,
+    bubbles: (event) => !ownEvents.has(event),
+    refuse: (element, step) =>
+      defaults.refusal(step, internal.ancestors(element)),
+    steps: (driver) =>
+      Effect.map(Effect.service(Keys), (keys) => htmlSteps(driver, keys)),
+    around: Effect.fnUntraced(function*<A, R>(
+      run: Effect.Effect<A, Play.StepError, R>
+    ) {
+      const { host } = yield* TestHost.TestHost
+      const keys = documentKeys(
+        yield* HtmlSubscription.GlobalEvents,
+        Option.getOrUndefined(
+          yield* Effect.serviceOption(TestGlobalEvents.TestGlobalEvents)
+        )
+      )
+      return yield* run.pipe(
+        Effect.provideService(Keys, keys),
+        Effect.provideService(Renderer.Renderer, { host: htmlHost(host) }),
+        Effect.provideService(HtmlSubscription.GlobalEvents, keys.source)
+      )
+    })
+  })

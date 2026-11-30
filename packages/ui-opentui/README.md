@@ -14,7 +14,7 @@ OpenTUI vocabulary, terminal host, global Subscriptions, imperative Commands, an
 - `OpenTuiSubscription`: global `onKeyPress`, `onKeyRelease`, `shortcuts`, `onPaste`, and `onResize`
 - `OpenTuiKeyboard`: pure shortcut table matcher over `OpenTui.KeyPayload`
 - `OpenTuiCommand`: ref commands (`focus`, `blur`, `scrollTo`, `scrollBy`, `measure`), `quit`, and clipboard commands (`writeClipboardText`, `readClipboardText`, `clearClipboard`)
-- `@effect/ui-opentui/testing`: `TestOpenTuiEvents` (FFI-free `TestHost` fakes) and `OpenTuiTest` (native frame-rendering harness over `@opentui/core/testing`)
+- `@effect/ui-opentui/testing`: `OpenTuiPlay` (FFI-free interaction tests with focus tracking and global key routing), `TestOpenTuiEvents` (FFI-free `TestHost` fakes) and `OpenTuiTest` (native frame-rendering harness over `@opentui/core/testing`)
 
 ## Example
 

@@ -2,7 +2,7 @@ import { Command, Component, type Query, UiSchema, type View } from "@effect/ui"
 import type { HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
 import type { Steps, TestHost } from "@effect/ui/testing"
 import { Case, Play, Scene, Story } from "@effect/ui/testing"
-import { Effect, Schema, type Scope, Stream } from "effect"
+import { Context, Effect, type Layer, Schema, type Scope, Stream } from "effect"
 import { describe, expect, it } from "tstyche"
 import {
   Counter,
@@ -431,6 +431,107 @@ describe("Case", () => {
     expect(Play.fromCase(cases.provided)).type.toBe<TodoPlay<never>>()
     expect(Play.fromCase(cases.either)).type.toBe<TodoPlay<SaveTodo>>()
     expect(Play.fromCase(cases.effectProps)).type.toBe<TodoPlay<Config>>()
+  })
+
+  it("Play.custom keeps what the start and the steps need", () => {
+    const todo = { id: "t1", title: "Buy milk", done: false }
+    const SavePending = SaveTodo.toLayer(() => Effect.never)
+    const props = Effect.succeed({ todo }) as Effect.Effect<
+      Component.Props<typeof TodoItem>,
+      never,
+      Config
+    >
+    const cases = Case.make(TodoItem, {
+      unprovided: { props: { todo } },
+      provided: { props: { todo }, layer: SavePending }
+    })
+    const fromConfig = SavePending as unknown as Layer.Layer<
+      SaveTodo,
+      never,
+      Config
+    >
+    const pad = { module: "Pad", caller: Play.custom, steps: () => ({}) }
+    type Base = TestHost.TestHost | Scope.Scope
+    type PadPlay<R> = Effect.Effect<
+      Omit<Play.Play<any, any, any, any>, never>,
+      Play.StepError,
+      R | Base
+    >
+    expect(Play.custom({ ...pad, start: cases.unprovided })).type.toBe<
+      PadPlay<SaveTodo>
+    >()
+    expect(Play.custom({ ...pad, start: cases.provided })).type.toBe<
+      PadPlay<never>
+    >()
+    expect(Play.custom({ ...pad, start: { component: TodoItem, props } }))
+      .type.toBe<PadPlay<SaveTodo | Config>>()
+    expect(Play.custom({
+      ...pad,
+      start: Case.make(TodoItem, {
+        fromConfig: { props: { todo }, layer: fromConfig }
+      }).fromConfig
+    })).type.toBe<PadPlay<Config>>()
+    // A plain start takes props as `make` does; a layer, Model or messages come with a Case.
+    expect(Play.custom).type.not.toBeCallableWith({
+      ...pad,
+      start: { component: TodoItem, props: { todo }, layer: fromConfig }
+    })
+    // An Effect is an object, so it must not pass as a component's `{}` props.
+    expect(Play.custom).type.not.toBeCallableWith({
+      ...pad,
+      start: { component: SearchBox, props: Effect.fail("bad props") }
+    })
+    expect(Play.custom).type.toBeCallableWith({
+      ...pad,
+      start: { component: SearchBox, props: Effect.succeed({}) }
+    })
+    expect(Play.custom).type.not.toBeCallableWith({
+      ...pad,
+      start: { component: TodoItem, props: { todo: 1 } }
+    })
+    const config = Effect.succeed({}) as Effect.Effect<{}, never, Config>
+    expect(Play.custom({
+      ...pad,
+      start: cases.provided,
+      steps: () => Effect.as(config, { tap: () => Effect.void })
+    })).type.toBe<
+      Effect.Effect<
+        Omit<Play.Play<any, any, any, any>, "tap"> & {
+          tap: () => Effect.Effect<void>
+        },
+        Play.StepError,
+        Config | Base
+      >
+    >()
+    // What `around` provides, the run no longer needs.
+    expect(Play.custom({
+      ...pad,
+      start: cases.provided,
+      steps: () => Effect.as(config, {}),
+      around: (run) =>
+        Effect.provideService(
+          run,
+          Context.Service<Config>("Config"),
+          {} as Config
+        )
+    })).type.toBe<PadPlay<never>>()
+    // Only a wrapper can drop what the steps need.
+    const needsConfig: Play.CustomOptions<{}, typeof cases.provided, Config> = {
+      ...pad,
+      start: cases.provided,
+      steps: () => Effect.as(config, {})
+    }
+    expect(Play.custom(needsConfig)).type.toBe<PadPlay<Config>>()
+    // An options value that may hold a wrapper matches neither signature.
+    const enabled = Math.random() > 0.5
+    const around = (run: Effect.Effect<any, Play.StepError, never>) =>
+      Effect.andThen(config, run)
+    const maybeWrapped = {
+      ...pad,
+      start: cases.provided,
+      ...(enabled ? { around } : {})
+    }
+    expect(Play.custom).type.not.toBeCallableWith(maybeWrapped)
   })
 })
 

@@ -219,7 +219,12 @@ export const make = <
   StepError,
   R | RP | TestHost.TestHost | Scope.Scope
 > =>
-  internal.begin(internal.PlayCursor, "Play", make, { component, props }) as any
+  internal.custom({
+    module: "Play",
+    caller: make,
+    start: { component, props },
+    steps: () => ({})
+  }) as any
 
 /**
  * Mounts a `Case` on `TestHost`, sends its messages, settles, and returns
@@ -242,4 +247,282 @@ export const fromCase = <C extends Case.AnyComponent, R>(
   Play<Component.Model<C>, Component.Message<C>, Component.Events<C>>,
   StepError,
   R | TestHost.TestHost | Scope.Scope
-> => internal.begin(internal.PlayCursor, "Play", fromCase, c) as any
+> =>
+  internal.custom({
+    module: "Play",
+    caller: fromCase,
+    start: c,
+    steps: () => ({})
+  }) as any
+
+/**
+ * Checks matched elements and returns a failure reason or `undefined` on
+ * success. `root` gives access to the whole tree.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type Matcher = (
+  nodes: ReadonlyArray<Locator.Node>,
+  root: Locator.Node
+) => string | undefined
+
+/**
+ * What `Action.send` did: whether a handler produced a message, whether the
+ * event's default was cancelled, and the element a `pointerdown` handler
+ * captured the pointer on.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface Sent {
+  readonly handled: boolean
+  readonly prevented: boolean
+  readonly captured: TestHost.TestElement | undefined
+}
+
+/**
+ * What a step's body uses to act on the tree. The step counts as reached
+ * once a `send` finds a handler or `heard` is called, and as handled once
+ * one of them produced a message.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface Action {
+  /**
+   * The one element `locator` matches. Throws, naming the step, when it
+   * matches none or several, or when the Play's `refuse` rejects it.
+   */
+  find(locator: Locator.Locator): TestHost.TestElement
+  /**
+   * Sends `event` with `payload` to the innermost element with a handler
+   * for it: `node`, or an ancestor when the event bubbles. Returns
+   * `undefined` when none has one.
+   */
+  send(
+    node: TestHost.TestNode,
+    event: string,
+    payload: unknown
+  ): Sent | undefined
+  /** Counts a listener outside the tree, such as a global key listener, as having heard the step. */
+  heard(handled: boolean): void
+}
+
+/**
+ * Tree access, settling and assertion builders for custom host steps.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface Driver {
+  readonly root: TestHost.TestRoot<any, any, any, any>
+  /** `TestHost.settle` on the Play's host. */
+  readonly settle: Effect.Effect<void, StepError>
+  /**
+   * Creates an interaction that settles before and after `body`. `name`
+   * must match the calling Play method so failures point to the test.
+   * A bare `yield` in a generator body also settles, for example between
+   * a press and release.
+   *
+   * Fails if no handler receives an event and `heard` is never called.
+   * If the interaction produces no message, the test must acknowledge it
+   * with `expectIgnored()` before the next interaction or scope closure.
+   */
+  step(
+    name: string,
+    body: (action: Action) => void | Iterable<void>
+  ): Effect.Effect<void, StepError>
+  /** `expect(locator)` with the Play's matchers and `matchers`, each made from a matcher's arguments. */
+  expect<
+    Matchers extends {
+      readonly [name: string]: (...args: Array<any>) => Matcher
+    }
+  >(
+    locator: Locator.Locator,
+    matchers: Matchers
+  ): Expect & Assertions<Matchers>
+}
+
+/**
+ * The assertions `Driver.expect` makes from a host's matchers: one per
+ * matcher, taking its arguments.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type Assertions<
+  Matchers extends { readonly [name: string]: (...args: Array<any>) => Matcher }
+> = {
+  readonly [K in keyof Matchers]: (
+    ...args: Parameters<Matchers[K]>
+  ) => Effect.Effect<void, StepError>
+}
+
+/**
+ * What {@link custom} mounts: a `Case`, or a component and its props, as
+ * `make` takes them. A starting Model, messages or a layer come with a
+ * `Case`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export type Start =
+  | Case.Case<Case.AnyComponent, any>
+  | PlainStart<Case.AnyComponent, any>
+
+/**
+ * A component with props supplied directly or by an Effect that cannot fail.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface PlainStart<C extends Case.AnyComponent, RP = never> {
+  readonly component: C
+  readonly props:
+    | Component.Props<C>
+    | Effect.Effect<Component.Props<C>, never, RP>
+}
+
+/**
+ * The services mounting `S` needs: a `Case`'s, or the component's and
+ * those of an Effect for its props.
+ *
+ * @stability experimental
+ * @category utility types
+ * @since 0.1.0
+ */
+export type StartRequirements<S> = S extends Case.Case<any, infer R> ? R
+  : S extends { readonly component: infer C; readonly props: infer P } ?
+      | Component.Requirements<C>
+      | (P extends Effect.Effect<any, any, infer RP> ? RP : never)
+  : never
+
+/**
+ * Checks a plain start's props against its component, an Effect first so
+ * one can't pass as `{}` props, and rejects what only a `Case` carries.
+ */
+type CheckStart<S> = S extends Case.Case<any, any> ? unknown
+  : S extends {
+    readonly component: infer C extends Case.AnyComponent
+    readonly props: infer P
+  } ? {
+      readonly component: C
+      readonly props: P extends Effect.Effect<any, any, any>
+        ? Effect.Effect<Component.Props<C>, never, any>
+        : Component.Props<C>
+      readonly model?: never
+      readonly messages?: never
+      readonly layer?: never
+    }
+  : never
+
+/**
+ * The options of {@link custom}.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface CustomOptions<
+  Steps extends object,
+  S extends Start = Start,
+  RS = never
+> {
+  /** Names the steps in failures, as in `"HtmlPlay.click: ..."`. */
+  readonly module: string
+  /** The function the test called, such as the module's `make`. The end check's failure points at its caller. */
+  readonly caller: Function
+  /** What to mount: a `Case`, or a component and its props. */
+  readonly start: S & CheckStart<S>
+  /** Whether an ancestor gets `event` when the element has no handler. Every event bubbles by default. */
+  readonly bubbles?: ((event: string) => boolean) | undefined
+  /**
+   * Returns a reason to reject an interaction, such as `"is inert"`, or
+   * `undefined` to allow it. Applies to step lookups, including `mounted`.
+   */
+  readonly refuse?:
+    | ((element: TestHost.TestElement, step: string) => string | undefined)
+    | undefined
+  /**
+   * The host's steps, made once per run after the mount. One with the name
+   * of a Play step replaces it. An Effect can read state the host provides
+   * around the run, such as the event source it gave the mount.
+   */
+  readonly steps: (driver: Driver) => Steps | Effect.Effect<Steps, never, RS>
+}
+
+/**
+ * Options for wrapping each execution of {@link custom}. The wrapper
+ * replaces step requirements `RS` with its own requirements `RA`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface AroundOptions<
+  Steps extends object,
+  S extends Start = Start,
+  RS = never,
+  RA = never
+> extends CustomOptions<Steps, S, RS> {
+  /**
+   * Wraps each run, mount and steps, inside a `Case`'s layer: the host
+   * reads that layer's services and provides what its mount and steps need.
+   * It's called once per run.
+   */
+  readonly around: (
+    run: Effect.Effect<
+      Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+      StepError,
+      RS
+    >
+  ) => Effect.Effect<
+    Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+    StepError,
+    RA
+  >
+}
+
+/**
+ * Returns an Effect that mounts `start` on `TestHost` and creates a Play
+ * with custom host steps. Methods returned by `steps` replace any built-in
+ * methods with the same name and should not rely on `this`.
+ *
+ * Build interactions with `driver.step` to settle between events, track
+ * ignored interactions and report failures at the test's call site.
+ * Call `custom` directly in the host module's constructor so the scope's
+ * final ignored-interaction check also points to the test.
+ *
+ * Use `around` to allocate state and provide host services for each run.
+ * It wraps mounting and step creation inside the `Case`'s layer, so both
+ * see that layer's services. Have `steps` read state from those services
+ * to keep repeated executions independent.
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const custom: {
+  <Steps extends object, S extends Start, RS = never, RA = never>(
+    options: AroundOptions<Steps, S, RS, RA>
+  ): Effect.Effect<
+    Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+    StepError,
+    StartRequirements<S> | RA | TestHost.TestHost | Scope.Scope
+  >
+  <Steps extends object, S extends Start, RS = never>(
+    options: CustomOptions<Steps, S, RS> & { readonly around?: never }
+  ): Effect.Effect<
+    Omit<Play<any, any, any, any>, keyof Steps> & Steps,
+    StepError,
+    StartRequirements<S> | RS | TestHost.TestHost | Scope.Scope
+  >
+} = internal.custom

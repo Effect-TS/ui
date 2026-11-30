@@ -3,7 +3,8 @@
  *
  * Build Effect UI terminal applications with `@effect/ui-opentui`, using the
  * OpenTUI vocabulary, global key shortcuts, controlled inputs, imperative
- * commands, screens with Back, and both FFI-free and frame-rendered tests.
+ * commands, screens with Back, interaction tests without native dependencies,
+ * and rendered-frame tests.
  */
 import { NodeRuntime } from "@effect/platform-node"
 import { Command, Head, Route, Router, RouterStack, UiSchema } from "@effect/ui"
@@ -13,8 +14,12 @@ import {
   OpenTuiHost,
   OpenTuiSubscription
 } from "@effect/ui-opentui"
-import { OpenTuiTest, TestOpenTuiEvents } from "@effect/ui-opentui/testing"
-import { TestHost } from "@effect/ui/testing"
+import {
+  OpenTuiPlay,
+  OpenTuiTest,
+  TestOpenTuiEvents
+} from "@effect/ui-opentui/testing"
+import { Locator, TestHost } from "@effect/ui/testing"
 import { Effect, Layer, Schema } from "effect"
 
 // ---------------------------------------------------------------------------
@@ -272,6 +277,25 @@ export const unitTest = Effect.gen(function*() {
   Effect.provide(Layer.merge(TestHost.layer(), TestOpenTuiEvents.layer)),
   Effect.scoped
 )
+
+// ---------------------------------------------------------------------------
+// Interaction tests (`OpenTuiPlay`)
+// ---------------------------------------------------------------------------
+
+// `OpenTuiPlay` tests interactions on `TestHost` without a native renderer.
+// Keys reach global listeners before the focused element; cancelling a key
+// stops it from reaching the element. Widget key behavior is not simulated:
+// use `fire` for an input's Enter event and `select` to choose an option.
+export const playTest = Effect.gen(function*() {
+  const play = yield* OpenTuiPlay.make(TaskBoard, {})
+  yield* play.type("Ship it")
+  yield* play.fire(Locator.tag("input"), "enter", { value: "Ship it" })
+  // The Tab shortcut moves focus to the list.
+  yield* play.pressKey("tab")
+  yield* play.expect(Locator.tag("select")).toBeFocused()
+  yield* play.select(Locator.tag("select"), 2)
+  yield* play.expect(Locator.tag("select")).toHaveSelectedIndex(2)
+}).pipe(Effect.provide(TestHost.layer()), Effect.scoped)
 
 // ---------------------------------------------------------------------------
 // Integration testing with rendered terminal frames (`OpenTuiTest`)
