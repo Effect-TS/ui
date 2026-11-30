@@ -109,13 +109,13 @@ export const layerMmkv = Layer.sync(KeyValueStore.KeyValueStore, () => {
     set: (key, value) => attempt("set", () => storage.set(key, value)),
     remove: (key) => attempt("remove", () => void storage.remove(key)),
     clear: attempt("clear", () => storage.clearAll()),
-    size: attempt("size", () => storage.getAllKeys().length),
+    size: attempt("size", () => storage.length),
     keys: attempt("keys", () => storage.getAllKeys())
   })
 })
 ```
 
-An async store such as AsyncStorage takes `Effect.tryPromise` in place of `Effect.try`. For SQLite, `KeyValueStore.layerSql` builds the store on a `SqlClient`. The store has to list its keys, because `layerKvs` restores from them. `expo-secure-store` can't, so nothing saved to it comes back.
+An async store such as AsyncStorage takes `Effect.tryPromise` in place of `Effect.try`. For SQLite, `KeyValueStore.layerSql` builds the store on a `SqlClient`. The store must list its keys, which `layerKvs` restores from, so `expo-secure-store` won't work.
 
 Provide the persistence beside `AppState.layerVisibility` at mount:
 
@@ -140,46 +140,11 @@ NativeApp.register(
 )
 ```
 
-The two Layers are siblings, and the query cache reads both when the app mounts, so their order doesn't matter. The persistence restores saved results before the first frame. `AppState.layerVisibility` refetches the stale queries on screen when the app returns to the foreground.
+Saved results show on the first frame, and `AppState.layerVisibility` refetches stale queries when the app returns to the foreground.
 
-To test a restore, run two sessions over one store in memory. The example tests `Notes`, a screen that shows the notes of `GetNotes`, a `persist: true` query, and keeps the last ones on screen when a fetch fails. `online` decides whether the query's fetch succeeds.
+To test a restore, run two sessions over one `KeyValueStore.layerMemory`, each building its own `layerKvs`, as the `QueryPersistence` module example does. In a Play, provide `TestDevice.layer(...)` beside them. Tests that don't check persistence need no store.
 
-```ts
-import { QueryPersistence } from "@effect/ui"
-import { TestDevice } from "@effect/ui-native/testing"
-import { Locator, Play, TestHost } from "@effect/ui/testing"
-import { Effect, Layer } from "effect"
-import { KeyValueStore } from "effect/persistence"
-
-Effect.gen(function*() {
-  // One store for both sessions. Each session builds its own cache over it.
-  const store = Layer.succeed(
-    KeyValueStore.KeyValueStore,
-    yield* KeyValueStore.KeyValueStore
-  )
-  const session = Play.make(Notes, {}).pipe(
-    Effect.flatMap((play) => play.expect(Locator.text("draft")).toExist()),
-    Effect.scoped,
-    Effect.provide(
-      Layer.mergeAll(
-        TestHost.layer(),
-        TestDevice.layer("ios"),
-        GetNotes.layer,
-        QueryPersistence.layerKvs({ prefix: "app", maxAge: "7 days" }).pipe(
-          Layer.provide(store)
-        )
-      )
-    )
-  )
-  yield* session
-  online = false
-  yield* session
-}).pipe(Effect.provide(KeyValueStore.layerMemory), Effect.runPromise)
-```
-
-Each session builds and closes its own Layers, as a relaunch does, so only the store carries the notes to the second. `KeyValueStore.layerMemory` provided inside the session would be a new, empty store each time. Without `layerKvs`, `persist: true` does nothing, so other tests need no store.
-
-Packages with native code are left to Metro, which doesn't tree-shake, so a release carries every module they import. A package that imports from `react-native`, rather than from a file inside it, brings in React and most of React Native's JavaScript. One such import takes the release JavaScript of `examples/native` from about 410 KB to 1.2 MB. `react-native-mmkv` 4.3 has one, and its entry also exports React hooks.
+Metro doesn't tree-shake the packages left to it (see Setup), so a release carries every module they import. A package that imports from `react-native`, rather than from a file inside it, brings in React and most of React Native's JavaScript. One such import takes the release JavaScript of `examples/native` from about 410 KB to 1.2 MB. `react-native-mmkv` 4.3 has one, and its entry also exports React hooks.
 
 To check a release, export it with source maps and search them for React:
 
