@@ -281,20 +281,20 @@ const Axis = Schema.Struct({
   first: Virtualizer.Bounds,
   last: Virtualizer.Bounds,
   fresh: Schema.NullOr(Virtualizer.ScrollTo),
-  request: Schema.NullOr(Virtualizer.ScrollTo),
-  // The span `request` brings into view, aligned against the viewport the
-  // mount measures.
-  span: Schema.NullOr(
-    Schema.Struct({
-      start: Schema.Number,
-      end: Schema.Number,
-      align: Virtualizer.Align
-    })
-  ),
+  // The request with the span it brings into view, aligned against the
+  // viewport the mount measures.
+  request: Schema.NullOr(Schema.Struct({
+    scrollTo: Virtualizer.ScrollTo,
+    start: Schema.Number,
+    end: Schema.Number,
+    align: Virtualizer.Align
+  })),
   waiting: Schema.Boolean
 })
 
 type Axis = typeof Axis.Type
+
+type Messages = ReadonlyArray<Virtualizer.Message>
 
 interface Seen {
   readonly start: number
@@ -316,11 +316,15 @@ const TrackVirtualGrid = Mount.makeStream(
         const select = (name: string) => attrSelector(name, args.id)
         const viewport = grid.closest<HTMLElement>(select(viewportAttr))
         if (viewport === null) return
-        const send = (
-          rows: ReadonlyArray<Virtualizer.Message>,
-          columns: ReadonlyArray<Virtualizer.Message>
-        ) => Queue.offerUnsafe(queue, Message.Reported({ rows, columns }))
-        const axes = (): readonly [Axis, Axis] => [args.rows, args.columns]
+        const send = ([rows, columns]: readonly [Messages, Messages]) => {
+          if (rows.length + columns.length > 0) {
+            Queue.offerUnsafe(queue, Message.Reported({ rows, columns }))
+          }
+        }
+        const both = <A>(f: (axis: Axis, i: 0 | 1) => A): readonly [A, A] => [
+          f(args.rows, 0),
+          f(args.columns, 1)
+        ]
         const indexOf = (element: Element) =>
           Number(element.getAttribute("data-index"))
 
@@ -340,6 +344,14 @@ const TrackVirtualGrid = Mount.makeStream(
         // aren't taken for the user's.
         const position = () => [viewport.scrollTop, viewport.scrollLeft]
         let seen = position()
+        // A focused cell replaced without new args, such as by a new key,
+        // hands the focus to the cell now at its row and column. This runs
+        // before the focusout timer forgets where it was.
+        const mutationObserver = typeof MutationObserver === "undefined"
+          ? null
+          : new MutationObserver(() => {
+            if (focused !== null && !focused.cell.isConnected) refocus()
+          })
         const movedByUser = () => {
           const was = seen
           seen = position()
@@ -388,8 +400,8 @@ const TrackVirtualGrid = Mount.makeStream(
           const was = reported
           if (
             was !== null && over === overflowing && scrolling === told &&
-            now.every((seen, i) => {
-              const { first, last } = axes()[i]!
+            both(({ first, last }, i) => {
+              const seen = now[i]
               const before = was[i]!
               return scrolled[i] === null &&
                 Virtualizer.same(seen.height, before.height) &&
@@ -398,31 +410,30 @@ const TrackVirtualGrid = Mount.makeStream(
                 (Virtualizer.same(seen.start, before.start) ||
                   (Virtualizer.within(first, seen.start) &&
                     Virtualizer.within(last, seen.start + seen.height)))
-            })
+            }).every(Boolean)
           ) return
           const tell = scrolling !== told
           reported = now
           overflowing = over
           told = scrolling
-          const [rows, columns] = now.map((seen, i) => [
+          send(both((_, i) => [
             ...(tell
               ? [
                 Virtualizer.Message.ScrolledViewport({
-                  offset: seen.start,
-                  height: seen.height,
-                  length: seen.length,
+                  offset: now[i].start,
+                  height: now[i].height,
+                  length: now[i].length,
                   scrolling
                 })
               ]
               : []),
             Virtualizer.Message.MovedViewport({
-              ...seen,
+              ...now[i],
               overflowing: over,
               anchor: null,
               scrolled: scrolled[i]!
             })
-          ])
-          send(rows!, columns!)
+          ]))
         }
 
         const onScrollEnd = () => {
@@ -440,12 +451,11 @@ const TrackVirtualGrid = Mount.makeStream(
           // The user's scroll drops a request still waiting for its axis to
           // have items.
           const user = movedByUser()
-          const [rows, columns] = axes().map(({ request, waiting }) =>
+          send(both(({ request, waiting }) =>
             user && waiting && request === null
               ? [Virtualizer.Message.ScrolledByUser()]
               : []
-          )
-          if (rows!.length + columns!.length > 0) send(rows!, columns!)
+          ))
           report()
         }
 
@@ -465,16 +475,20 @@ const TrackVirtualGrid = Mount.makeStream(
             : null
           const was = focused
           focused = next
+          // Only a focused cell's removal needs watching.
+          mutationObserver?.disconnect()
+          if (next !== null) {
+            mutationObserver?.observe(grid, { childList: true, subtree: true })
+          }
           if (next?.at[0] === was?.at[0] && next?.at[1] === was?.at[1]) return
-          const [rows, columns] = [0, 1].map((i) => {
+          send(both((_, i) => {
             const index = next?.at[i] ?? null
             return [
               index === null
                 ? Virtualizer.Message.BlurredItems()
                 : Virtualizer.Message.FocusedItem({ index, key: null })
             ]
-          })
-          send(rows!, columns!)
+          }))
         }
 
         // Restore focus after removal only if it hasn't moved to another
@@ -513,36 +527,35 @@ const TrackVirtualGrid = Mount.makeStream(
 
         const sync = () => {
           refocus()
-          const [rows, columns] = axes().map(({ fresh, request }) =>
+          send(both(({ fresh, request }) =>
             fresh !== null &&
-              (request === null || !Virtualizer.sameScrollTo(request, fresh))
+              (request === null ||
+                !Virtualizer.sameScrollTo(request.scrollTo, fresh))
               ? [Virtualizer.Message.RequestedScroll({ scrollTo: fresh })]
               : []
-          )
-          if (rows!.length + columns!.length > 0) send(rows!, columns!)
+          ))
           const now = measure()
           if (now === null) return
-          const scrolled: Array<Virtualizer.ScrollTo | null> = [null, null]
           const options: ScrollToOptions = { behavior: "instant" }
-          axes().forEach(({ request, span }, i) => {
+          const scrolled = both(({ request }, i) => {
             const done = applied[i]
-            if (request === null) applied[i] = null
-            else if (
-              span !== null &&
-              (done === null || !Virtualizer.sameScrollTo(done, request))
+            if (request === null) return applied[i] = null
+            if (
+              done !== null && Virtualizer.sameScrollTo(done, request.scrollTo)
             ) {
-              const { height, start } = now[i]!
-              const by = Virtualizer.alignedStart(
-                span.start,
-                span.end,
-                start,
-                height,
-                span.align
-              ) - start
-              applied[i] = scrolled[i] = request
-              if (i === 0) options.top = viewport.scrollTop + by
-              else options.left = viewport.scrollLeft + (rtl ? -by : by)
+              return null
             }
+            const { height, start } = now[i]
+            const by = Virtualizer.alignedStart(
+              request.start,
+              request.end,
+              start,
+              height,
+              request.align
+            ) - start
+            if (i === 0) options.top = viewport.scrollTop + by
+            else options.left = viewport.scrollLeft + (rtl ? -by : by)
+            return applied[i] = request.scrollTo
           })
           if (scrolled.some((request) => request !== null)) {
             viewport.scrollTo(options)
@@ -567,15 +580,6 @@ const TrackVirtualGrid = Mount.makeStream(
           : new ResizeObserver(() => report())
         resizeObserver?.observe(viewport)
         resizeObserver?.observe(grid)
-        // A focused cell replaced without new args, such as by a new key,
-        // hands the focus to the cell now at its row and column. This runs
-        // before the focusout timer forgets where it was.
-        const mutationObserver = typeof MutationObserver === "undefined"
-          ? null
-          : new MutationObserver(() => {
-            if (focused !== null && !focused.cell.isConnected) refocus()
-          })
-        mutationObserver?.observe(grid, { childList: true, subtree: true })
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -605,6 +609,9 @@ type Div = Html.Element<
   HTMLDivElement,
   "div"
 >
+
+const sizeOf = (axis: VirtualGridAxis, index: number) =>
+  axis.sizes?.[index] ?? axis.size
 
 const countOf = (axis: VirtualGridAxis, plan: Virtualizer.Plan) =>
   String(axis.setSize ?? plan.count + (axis.firstPosition ?? 1) - 1)
@@ -658,12 +665,14 @@ export const VirtualGrid = Html.component({
       axis: VirtualGridAxis,
       messages: ReadonlyArray<Virtualizer.Message>,
       _tag: VirtualGridEvents["_tag"]
-    ) =>
-      messages.reduce((model, message) => {
-        const next = Virtualizer.update(model, coreOf(axis), message)
+    ) => {
+      const core = coreOf(axis)
+      return messages.reduce((model, message) => {
+        const next = Virtualizer.update(model, core, message)
         for (const event of next.events) events.push({ ...event, _tag })
         return next.model
       }, model)
+    }
     const model = {
       rows: fold($.model.rows, $.props.rows, message.rows, "ScrolledRows"),
       columns: fold(
@@ -680,34 +689,26 @@ export const VirtualGrid = Html.component({
     const id = p.id("virtual-grid")
     const rows = Virtualizer.plan(model.rows, coreOf(rowProps))
     const columns = Virtualizer.plan(model.columns, coreOf(columnProps))
-    const sizeOf = (axis: VirtualGridAxis, index: number) =>
-      axis.sizes?.[index] ?? axis.size
-
-    const [rowArgs, columnArgs] = [rows, columns].map((plan, i): Axis => {
-      const { first, fresh, last, request, total, waiting } = plan
-      const axis = i === 0 ? rowProps : columnProps
-      const start = request?.index == null
-        ? request?.offset ?? total
-        : plan.offsetOf(request.index)
+    const argsOf = (plan: Virtualizer.Plan, axis: VirtualGridAxis): Axis => {
+      const { first, fresh, last, offsetOf, request, total, waiting } = plan
+      if (request === null) return { first, last, fresh, request, waiting }
+      const { index, offset, scrollTo } = request
+      const start = index === null ? offset ?? total : offsetOf(index)
       return {
         first,
         last,
         fresh,
-        request: request?.scrollTo ?? null,
-        span: request === null ? null : {
+        request: {
+          scrollTo,
           start,
-          end: request.index === null
-            ? start
-            : start + sizeOf(axis, request.index),
-          align: request.index !== null
-            ? request.scrollTo.align ?? "start"
-            : request.offset === null
-            ? "end"
-            : "start"
+          end: index === null ? start : start + sizeOf(axis, index),
+          align: index === null
+            ? offset === null ? "end" : "start"
+            : scrollTo.align ?? "start"
         },
         waiting
       }
-    })
+    }
 
     const rowPart = p.part(["div"], (b, index: number) => {
       const gap = rows.gaps.get(index)
@@ -759,7 +760,11 @@ export const VirtualGrid = Html.component({
       grid: p.part(["div"], (b) =>
         (b as Div)
           .onMount(
-            TrackVirtualGrid({ id, rows: rowArgs!, columns: columnArgs! })
+            TrackVirtualGrid({
+              id,
+              rows: argsOf(rows, rowProps),
+              columns: argsOf(columns, columnProps)
+            })
           )
           .forward((node) =>
             ownStyle(`inline-size:${columns.total}px`)(

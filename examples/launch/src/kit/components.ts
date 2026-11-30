@@ -53,6 +53,7 @@ export const modules = [
   "Toolbar",
   "Tooltip",
   "Typeahead",
+  "VirtualGrid",
   "VirtualKeyboard",
   "VirtualList"
 ] as const
