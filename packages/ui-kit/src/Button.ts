@@ -30,6 +30,23 @@
  * a server-rendered submit button can still submit its form.
  * An enabled button has neither `aria-disabled` nor `data-disabled`.
  *
+ * **Pending state**
+ *
+ * To keep focus on a button while its action runs, pass
+ * `disabled: model.saving` with `focusableWhenDisabled: true`, as in the
+ * example below. While saving, a click sends no press, and a submit or reset
+ * button does nothing until `disabled` clears. For styling, chain your own
+ * attribute: `.attrs({ "data-pending": model.saving ? "" : undefined })`.
+ *
+ * The button only reflects the state. `form.requestSubmit()` or another
+ * submit button still submits the form, so `update` should ignore a submit
+ * while saving.
+ *
+ * Screen readers announce the button's label and unavailable state when it
+ * gains focus. They don't reliably announce a label change or `aria-busy`
+ * while it already has focus. To announce progress, change the text of a
+ * `role="status"` element that was rendered before saving began.
+ *
  * **Forms and click handlers**
  *
  * `props.type` overrides the builder's `type` attribute and defaults to
