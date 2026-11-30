@@ -142,21 +142,21 @@ Tests need no Vitest config: `pnpm vitest` runs Stories, Scenes and Plays in Nod
 
 `examples/` holds runnable apps, several of them ports of [Foldkit's examples](https://github.com/devinjameson/foldkit/tree/main/examples). Each one is a private workspace package covered by `pnpm check` and `pnpm lint`, and by `pnpm test` for the examples with Vitest suites (`virtual-list` uses its own `check-history` script instead). Run a web example with `pnpm --filter <name> dev`. `snake-tui` is a terminal app: use `pnpm --filter snake-tui start` (Node) or `start:bun`.
 
-| Example                                                   | Description                                                                                  |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`auth`](examples/auth)                                   | Authentication flow with guarded routes and a `SessionStore` service                         |
-| [`canvas-art`](examples/canvas-art)                       | Interactive `<canvas>` animation using `Canvas` and `HtmlSubscription`                       |
-| [`counter`](examples/counter)                             | The quick start above, with ui-kit `Button`s, `Head` updates and a `Story` test              |
-| [`counters`](examples/counters)                           | Dynamic keyed list of child `Counter` components                                             |
-| [`domains`](examples/domains)                             | Port of Foldkit's domain search, server-rendered with a shared `HttpApi` and ui-kit popups   |
-| [`file-preview`](examples/file-preview)                   | File picker reading local files with `HtmlFiles` and switch-mode `Command`s                  |
-| [`interrupting-commands`](examples/interrupting-commands) | Concurrent uploads demonstrating `Command` interruption and `@effect/ui-devtools`            |
-| [`launch`](examples/launch)                               | The launch site deployed to [ui.effect.website](https://ui.effect.website)                   |
-| [`routing`](examples/routing)                             | Typed routes, lazy-loaded pages, `Query`, and `NavigationLinks`                              |
-| [`snake`](examples/snake)                                 | Snake game with keyboard Subscriptions, timers, and `@effect/ui-devtools`                    |
-| [`snake-tui`](examples/snake-tui)                         | Terminal port of `snake` using `@effect/ui-opentui` and `DevToolsHeadless`                   |
-| [`virtual-list`](examples/virtual-list)                   | Demos of `@effect/ui-kit`'s `VirtualList`: see [its README](examples/virtual-list/README.md) |
-| [`web-components`](examples/web-components)               | Integrating third-party Web Components with `Html.customElement`                             |
+| Example                                                   | Description                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [`auth`](examples/auth)                                   | Authentication flow with guarded routes and a `SessionStore` service                                           |
+| [`canvas-art`](examples/canvas-art)                       | Interactive `<canvas>` animation using `Canvas` and `HtmlSubscription`                                         |
+| [`counter`](examples/counter)                             | The quick start above, with ui-kit `Button`s, `Head` updates and a `Story` test                                |
+| [`counters`](examples/counters)                           | Dynamic keyed list of child `Counter` components                                                               |
+| [`domains`](examples/domains)                             | Port of Foldkit's domain search, server-rendered with a shared `HttpApi` and ui-kit popups                     |
+| [`file-preview`](examples/file-preview)                   | File picker reading local files with `HtmlFiles` and switch-mode `Command`s                                    |
+| [`interrupting-commands`](examples/interrupting-commands) | Concurrent uploads demonstrating `Command` interruption and `@effect/ui-devtools`                              |
+| [`launch`](examples/launch)                               | The launch site deployed to [ui.effect.website](https://ui.effect.website)                                     |
+| [`routing`](examples/routing)                             | Typed routes, lazy-loaded pages, `Query`, and `NavigationLinks`                                                |
+| [`snake`](examples/snake)                                 | Snake game with keyboard Subscriptions, timers, and `@effect/ui-devtools`                                      |
+| [`snake-tui`](examples/snake-tui)                         | Terminal port of `snake` using `@effect/ui-opentui` and `DevToolsHeadless`                                     |
+| [`virtual-list`](examples/virtual-list)                   | Demos of `@effect/ui-kit`'s `VirtualList` and `VirtualGrid`: see [its README](examples/virtual-list/README.md) |
+| [`web-components`](examples/web-components)               | Integrating third-party Web Components with `Html.customElement`                                               |
 
 ## Development
 
