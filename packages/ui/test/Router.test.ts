@@ -1061,6 +1061,8 @@ describe("Router", { concurrent: false }, () => {
           Stream.runCollect,
           Effect.forkScoped
         )
+        // Subscribed before the navigation, whatever the flush policy.
+        yield* TestHost.settle
         yield* router.navigate("/people/1")
         yield* TestHost.settle
         assert.deepStrictEqual(yield* Fiber.join(seen), settled)
