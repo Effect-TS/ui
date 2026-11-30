@@ -1,8 +1,8 @@
 import * as Animation from "@effect/ui-native/kit/Animation"
 import { Pressable } from "@effect/ui-native/kit/Pressable"
 import { Stack } from "@effect/ui-native/kit/Stack"
-import * as StackSlide from "@effect/ui-native/kit/StackSlide"
 import * as StackSwipe from "@effect/ui-native/kit/StackSwipe"
+import * as StackTransition from "@effect/ui-native/kit/StackTransition"
 import * as Native from "@effect/ui-native/Native"
 import * as NativeRouter from "@effect/ui-native/NativeRouter"
 import * as Renderer from "@effect/ui/Renderer"
@@ -56,7 +56,7 @@ const AppMessage = UiSchema.TaggedEnum({
 })
 
 const makeApp = (
-  transition: ReturnType<typeof StackSlide.slide<Router.Router>>
+  transition: StackTransition.StackTransition<Router.Router>
 ) =>
   Native.component({
     name: "App",
@@ -89,7 +89,9 @@ const makeApp = (
       })
   })
 
-const App = makeApp(StackSlide.slide({ swipeBack: StackSwipe.swipeBack() }))
+const App = makeApp(
+  StackTransition.slide({ swipeBack: StackSwipe.swipeBack() })
+)
 
 const idle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0))
@@ -173,7 +175,7 @@ const start = async (
 }
 
 // A runtime recognizes one touch at a time, so the tests take turns.
-describe("StackSlide", { concurrent: false }, () => {
+describe("StackTransition.slide", { concurrent: false }, () => {
   it("slides a pushed screen in and a popped one out, keeping it until it is off", async () => {
     const app = await start()
     assert.deepStrictEqual(app.screens(), [[0, 1]])
@@ -247,7 +249,7 @@ describe("StackSlide", { concurrent: false }, () => {
 
   it("takes a second swipe after an immediate spring back", async () => {
     const app = await start("ios", {
-      app: makeApp(StackSlide.slide({
+      app: makeApp(StackTransition.slide({
         transition: Animation.immediate,
         swipeBack: StackSwipe.swipeBack()
       }))

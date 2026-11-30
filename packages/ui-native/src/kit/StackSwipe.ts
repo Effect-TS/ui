@@ -1,6 +1,7 @@
 /**
- * iOS swipe-back for a `StackSlide` stack: a swipe from the left edge drags
- * the top screen to the right, and letting go goes back, or puts it back.
+ * iOS swipe-back for `StackTransition.slide`. A swipe from the left edge
+ * drags the top screen right. Releasing it navigates back or returns the
+ * screen to its starting position.
  *
  * **Details**
  *
@@ -28,7 +29,7 @@ import * as Stream from "effect/Stream"
 import type { NativeNode } from "../NativeHost.ts"
 import { hold } from "./internal/router.ts"
 import { Pan } from "./Pan.ts"
-import type { SwipeBack } from "./StackSlide.ts"
+import type { SwipeBack } from "./StackTransition.ts"
 
 // The Router of each top screen that takes a swipe, by its key. None on
 // Android.
@@ -42,8 +43,7 @@ const Follow = Mount.makeStream(
 )
 
 /**
- * Makes the top screen of a `StackSlide` stack take a swipe from the
- * left edge that goes back.
+ * Creates an iOS swipe-back gesture for `StackTransition.slide`.
  *
  * @stability experimental
  * @category gestures

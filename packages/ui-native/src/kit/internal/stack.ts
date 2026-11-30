@@ -8,7 +8,8 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import * as Native from "../../Native.ts"
 import type { NativeNode } from "../../NativeHost.ts"
-import type { StackEntry, StackTransition } from "../Stack.ts"
+import type { StackEntry } from "../Stack.ts"
+import type { StackTransition } from "../StackTransition.ts"
 import { ScreenState } from "./screen.ts"
 
 /**

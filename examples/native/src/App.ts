@@ -9,8 +9,8 @@ import {
   Pan,
   Pressable,
   Stack,
-  StackSlide,
   StackSwipe,
+  StackTransition,
   VirtualView
 } from "@effect/ui-native/kit"
 import * as Native from "@effect/ui-native/Native"
@@ -415,6 +415,6 @@ export const App = Native.component({
           Home: () => Home(s, { key: "home" }),
           About: () => About(s, { key: "about" })
         }),
-      transition: StackSlide.slide({ swipeBack: StackSwipe.swipeBack() })
+      transition: StackTransition.slide({ swipeBack: StackSwipe.swipeBack() })
     })
 })

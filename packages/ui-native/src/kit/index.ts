@@ -186,13 +186,13 @@ export * from "./Stack.ts"
  * @stability experimental
  * @since 0.1.0
  */
-export * as StackSlide from "./StackSlide.ts"
+export * as StackSwipe from "./StackSwipe.ts"
 
 /**
  * @stability experimental
  * @since 0.1.0
  */
-export * as StackSwipe from "./StackSwipe.ts"
+export * as StackTransition from "./StackTransition.ts"
 
 /**
  * @stability experimental
