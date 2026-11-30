@@ -833,9 +833,25 @@ the Model, key a Subscription on the prop with
 `Subscription.make(name, deps, build)`. If the work needs a host node, pass the
 prop as a mount argument and observe argument changes in the mount.
 
+A Model value that has to follow a later change, such as a draft that resets
+when the user navigates, takes its message from whatever made the change,
+not from the prop. A keyed Subscription can't supply it: its Stream emits at
+mount too, and after a change its message can arrive once the view has
+already run with the new prop and the old Model.
+
+- If the URL owns the value, list `Router.subscription` in the component that
+  holds the draft, with the route from its props. It sends nothing at mount,
+  and each navigation's message reaches `update` before the component's next
+  view. Read the route from the message: `$.props` can still hold the
+  previous one there.
+- Otherwise keep the draft in the component whose `update` changes the
+  value, so one `update` sets both, and pass it down as a controlled prop.
+- Code that embeds a root calls `root.send` right after `root.setProps`. One
+  render shows both.
+
 The **Who owns the state** example has a controlled modal, a workflow started
-by a send, a provider that owns visibility, a seed, and three patterns that
-compile but shouldn't be written.
+by a send, a provider that owns visibility, a seed, a draft kept beside the
+value it follows, and three patterns that compile but shouldn't be written.
 
 ### Mounts
 

@@ -951,14 +951,15 @@ describe("Router", { concurrent: false }, () => {
         search: { q: Schema.optional(Schema.String) }
       })
     })
+    const SearchRoute = Routes.subset(["Search"])
     const FormMessage = UiSchema.TaggedEnum({
       Navigated: { q: Schema.String },
-      Typed: { value: Schema.String }
+      Typed: {}
     })
     const views: Array<string> = []
     const Form = Component.define({
       name: "Form",
-      props: Schema.Struct({ route: Routes }),
+      props: Schema.Struct({ route: SearchRoute }),
       model: Schema.Struct({ draft: Schema.String }),
       message: FormMessage
     }).make({
@@ -967,11 +968,11 @@ describe("Router", { concurrent: false }, () => {
         FormMessage.match(message, {
           // From the message: a child can hear a navigation before its parent.
           Navigated: ({ q }) => ({ draft: q }),
-          Typed: ({ value }) => ({ draft: value })
+          Typed: () => ({ draft: "edit" })
         }),
       subscriptions: ({ props }) => [
         Router.subscription(
-          Routes,
+          SearchRoute,
           props.route,
           (route) => FormMessage.Navigated({ q: route.search.q ?? "" })
         )
@@ -980,8 +981,7 @@ describe("Router", { concurrent: false }, () => {
         views.push(`${h.props.route.search.q}:${model.draft}`)
         return h.el("input").prop("value", model.draft).on(
           "input",
-          ({ value }: { readonly value: string }) =>
-            FormMessage.Typed({ value })
+          FormMessage.Typed()
         )
       }
     })
@@ -1018,7 +1018,7 @@ describe("Router", { concurrent: false }, () => {
         yield* router.navigate("/search?q=a")
         yield* TestHost.settle
         const input = root.get(Locator.tag("input"))
-        Locator.fire(input, "input", { value: "edit" })
+        Locator.fire(input, "input")
         yield* TestHost.settle
         yield* router.navigate("/search?q=b")
         yield* TestHost.settle

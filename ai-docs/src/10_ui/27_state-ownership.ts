@@ -2,8 +2,9 @@
  * @title Who owns the state
  *
  * Compare a controlled modal, a workflow started by mounting it, and a provider
- * that owns visibility. Contrast an initial prop with a live prop and see
- * how competing routes for the same value or request can still compile.
+ * that owns visibility. Contrast an initial prop with a live prop, keep a
+ * draft beside the value it follows, and see how competing routes for the
+ * same value or request can still compile.
  */
 // "Guaranteed" in a comment means the types or the runtime hold it whatever
 // you write. "Convention" means this file's choice, which the API doesn't
@@ -298,6 +299,85 @@ export const Counter = Html.component({
   view: (h, model) =>
     h.button.on("click", CounterMessage.ClickedIncrement()).children(
       String(model.count)
+    )
+})
+
+// ---------------------------------------------------------------------------
+// A draft that follows another value lives beside that value
+// ---------------------------------------------------------------------------
+
+// The field is controlled: it shows the draft it is given and emits what the
+// user asked for. Convention: no copy of the draft in its Model, so there is
+// nothing to reset when the applied filter changes.
+const FilterFieldMessage = UiSchema.TaggedEnum({
+  UpdatedText: { text: Schema.String },
+  SubmittedForm: {}
+})
+export const FilterFieldEvents = UiSchema.TaggedEnum({
+  Edited: { text: Schema.String },
+  Submitted: {}
+})
+
+export const FilterField = Html.component({
+  name: "FilterField",
+  props: Schema.Struct({ draft: Schema.String }),
+  model: Schema.Null,
+  message: FilterFieldMessage,
+  events: FilterFieldEvents
+}).make({
+  init: () => null,
+  update: ($, message) =>
+    FilterFieldMessage.match(message, {
+      UpdatedText: ({ text }) => $.emit(FilterFieldEvents.Edited({ text })),
+      SubmittedForm: () => $.emit(FilterFieldEvents.Submitted())
+    }),
+  view: (h) =>
+    h.form.on("submit", FilterFieldMessage.SubmittedForm()).children(
+      h.input.attr("aria-label", "Filter").value(h.props.draft).on(
+        "input",
+        ({ value }) => FilterFieldMessage.UpdatedText({ text: value })
+      ),
+      h.button.attr("type", "submit").children("Apply")
+    )
+})
+
+const FilteredListMessage = UiSchema.TaggedEnum({
+  EditedDraft: { text: Schema.String },
+  SubmittedDraft: {},
+  ClickedSaved: { filter: Schema.String }
+})
+
+// The list owns the applied filter, so it owns the draft too. A draft kept in
+// the field's Model would need a message when `filter` changes, and a prop
+// change dispatches none.
+export const FilteredList = Html.component({
+  name: "FilteredList",
+  model: Schema.Struct({ filter: Schema.String, draft: Schema.String }),
+  message: FilteredListMessage
+}).make({
+  init: () => ({ filter: "", draft: "" }),
+  update: ($, message) =>
+    FilteredListMessage.match(message, {
+      EditedDraft: ({ text }) => $.evolve({ draft: text }),
+      // Typing changes only the draft. The filter changes on submit.
+      SubmittedDraft: () => $.evolve({ filter: $.model.draft }),
+      // Guaranteed: one `update` sets both, so no view shows the new filter
+      // with the old draft. The field keeps its input node, and with it the
+      // focus.
+      ClickedSaved: ({ filter }) => ({ filter, draft: filter })
+    }),
+  view: (h, model) =>
+    h.div(
+      h.button.on("click", FilteredListMessage.ClickedSaved({ filter: "open" }))
+        .children("Open issues"),
+      FilterField(h, {
+        props: { draft: model.draft },
+        onEmit: {
+          Edited: ({ text }) => FilteredListMessage.EditedDraft({ text }),
+          Submitted: () => FilteredListMessage.SubmittedDraft()
+        }
+      }),
+      h.p.children(`Showing "${model.filter}"`)
     )
 })
 
