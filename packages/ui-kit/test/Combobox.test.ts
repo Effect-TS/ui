@@ -701,6 +701,11 @@ describe("Combobox", () => {
         edited("", "input-clear"),
         dismissed("item-press")
       )
+      scene.props({ ...base, multiple: true, value: [] })
+      // Empty, it stays a toolbar, so a consumer's aria-label stays valid.
+      assert.deepInclude(scene.get(Locator.attr("class", "chips")).attrs, {
+        role: "toolbar"
+      })
       scene.props({ ...base, multiple: true, value: ["apple", "grape"] })
       assert.deepInclude(scene.get(item("chip-apple")).attrs, {
         tabindex: "-1",
