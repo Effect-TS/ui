@@ -8,6 +8,7 @@ import * as NativeRouter from "@effect/ui-native/NativeRouter"
 import * as Renderer from "@effect/ui/Renderer"
 import * as Route from "@effect/ui/Route"
 import * as Router from "@effect/ui/Router"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -52,7 +53,7 @@ const Person = Native.component({
 })
 
 const AppMessage = UiSchema.TaggedEnum({
-  Navigated: { navigation: NativeRouter.Navigation(AppRoute) }
+  Navigated: { navigation: RouterStack.Navigation(AppRoute) }
 })
 
 const makeApp = (
@@ -60,17 +61,17 @@ const makeApp = (
 ) =>
   Native.component({
     name: "App",
-    props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
-    model: NativeRouter.Stack(AppRoute),
+    props: Schema.Struct({ stack: RouterStack.Stack(AppRoute) }),
+    model: RouterStack.Stack(AppRoute),
     message: AppMessage
   }).make({
     init: ($) => $.props.stack,
     update: {
       Navigated: ($, { navigation }) =>
-        $.set(NativeRouter.follow(AppRoute, $.model, navigation))
+        $.set(RouterStack.follow(AppRoute, $.model, navigation))
     },
     subscriptions: ({ model }) => [
-      NativeRouter.subscription(
+      RouterStack.subscription(
         AppRoute,
         model,
         (navigation) => AppMessage.Navigated({ navigation })
@@ -111,7 +112,7 @@ const start = async (
         )
         router = Context.get(context, Router.Router)
         return yield* Effect.flatMap(
-          NativeRouter.props(AppRoute),
+          RouterStack.props(AppRoute),
           (props) => Renderer.mount(options?.app ?? App, props, container)
         ).pipe(Effect.provide(context))
       }).pipe(Effect.provideService(Native.Device, fake.device)),

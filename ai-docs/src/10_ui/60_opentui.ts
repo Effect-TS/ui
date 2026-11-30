@@ -3,10 +3,10 @@
  *
  * Build Effect UI terminal applications with `@effect/ui-opentui`, using the
  * OpenTUI vocabulary, global key shortcuts, controlled inputs, imperative
- * commands, and both FFI-free and frame-rendered tests.
+ * commands, screens with Back, and both FFI-free and frame-rendered tests.
  */
 import { NodeRuntime } from "@effect/platform-node"
-import { Head, UiSchema } from "@effect/ui"
+import { Command, Head, Route, Router, RouterStack, UiSchema } from "@effect/ui"
 import {
   OpenTui,
   OpenTuiCommand,
@@ -141,6 +141,118 @@ export const TaskBoard = OpenTui.component({
 // renderer is destroyed (Ctrl+C, exit signal, or `OpenTuiCommand.quit()`).
 export const main = () =>
   OpenTuiHost.run(TaskBoard, {}).pipe(NodeRuntime.runMain)
+
+// ---------------------------------------------------------------------------
+// Screens and Back with `RouterStack`
+// ---------------------------------------------------------------------------
+
+// A terminal app drills down: Enter opens a row, Esc goes back. Routes work
+// as on the web, and `RouterStack` keeps each history entry as a screen.
+const IssueRoute = Route.union({
+  Issues: Route.make("/"),
+  Issue: Route.make("/issues/:id", { params: { id: Schema.Number } })
+})
+
+const IssueNavigation = Router.navigable(IssueRoute)
+
+const ListMessage = UiSchema.TaggedEnum({
+  OpenedIssue: { index: Schema.Number }
+})
+
+// A page navigates with the same Commands it would run in the browser.
+const IssueList = OpenTui.component({
+  name: "IssueList",
+  model: Schema.Null,
+  message: ListMessage
+}).make({
+  init: () => null,
+  update: {
+    OpenedIssue: ($, { index }) =>
+      $.run(
+        IssueNavigation.Issue.push({ params: { id: index + 1 } }).pipe(
+          Command.asNoop
+        )
+      )
+  },
+  view: (h) =>
+    h.select.style({ width: 30, height: 6 }).focused(true).options([
+      { name: "#1 Crash on start", description: "" },
+      { name: "#2 Slow search", description: "" }
+    ]).on("itemSelected", ({ index }) => ListMessage.OpenedIssue({ index }))
+})
+
+const IssuePage = OpenTui.component({
+  name: "IssuePage",
+  props: Schema.Struct({ id: Schema.Number }),
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  head: ($) => [Head.title(`Issue #${$.props.id}`)],
+  view: (h) => h.text(`Issue #${h.props.id}`)
+})
+
+const TrackerMessage = UiSchema.TaggedEnum({
+  Navigated: { navigation: RouterStack.Navigation(IssueRoute) },
+  PressedBack: {}
+})
+
+// The root's Model is the stack of entries up to the current one.
+// `RouterStack.subscription` reports each navigation and `RouterStack.follow`
+// applies it, so Back drops the top entry and a push adds one.
+export const IssueTracker = OpenTui.component({
+  name: "IssueTracker",
+  props: Schema.Struct({ stack: RouterStack.Stack(IssueRoute) }),
+  model: RouterStack.Stack(IssueRoute),
+  message: TrackerMessage
+}).make({
+  init: ($) => $.props.stack,
+  update: {
+    Navigated: ($, { navigation }) =>
+      $.set(RouterStack.follow(IssueRoute, $.model, navigation)),
+    // Esc goes back, and quits on the first screen.
+    PressedBack: ($) =>
+      $.run(
+        $.model.length > 1
+          ? Router.Back.make().pipe(Command.asNoop)
+          : OpenTuiCommand.quit()
+      )
+  },
+  subscriptions: ({ model }) => [
+    RouterStack.subscription(
+      IssueRoute,
+      model,
+      (navigation) => TrackerMessage.Navigated({ navigation })
+    ),
+    OpenTuiSubscription.shortcuts([
+      { key: "escape", message: TrackerMessage.PressedBack() }
+    ])
+  ],
+  // `Screens` draws the top entry and keeps the covered ones alive, off the
+  // tree: Back shows the list as it was left, with its focus, selected row
+  // and scroll offset. A covered screen's Subscriptions keep running, but it
+  // gets no keys or pastes, so its shortcuts don't fire under the top one.
+  view: (h, stack) =>
+    RouterStack.Screens(h, {
+      entries: stack,
+      screen: (s, { route }) =>
+        IssueRoute.match(route, {
+          Issues: () => IssueList(s, { key: "issues" }),
+          Issue: ({ params }) => IssuePage(s, { key: "issue", props: params })
+        })
+    })
+})
+
+// There's no address bar, so the first URL comes from the command line, as
+// in `issues /issues/2`. One the routes don't parse starts at `/`.
+export const mainTracker = () =>
+  OpenTuiHost.run(IssueTracker, RouterStack.props(IssueRoute)).pipe(
+    Effect.provide(
+      RouterStack.layer({ routes: IssueRoute, url: process.argv[2] })
+    ),
+    NodeRuntime.runMain
+  )
 
 // ---------------------------------------------------------------------------
 // Testing without FFI (`TestHost` + `TestOpenTuiEvents`)

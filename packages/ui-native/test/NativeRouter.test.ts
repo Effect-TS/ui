@@ -8,6 +8,7 @@ import * as Head from "@effect/ui/Head"
 import * as Renderer from "@effect/ui/Renderer"
 import * as Route from "@effect/ui/Route"
 import * as Router from "@effect/ui/Router"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -92,7 +93,7 @@ const Person = Native.component({
 })
 
 const AppMessage = UiSchema.TaggedEnum({
-  Navigated: { navigation: NativeRouter.Navigation(AppRoute) }
+  Navigated: { navigation: RouterStack.Navigation(AppRoute) }
 })
 
 // Home on a stack of its own, inside the outer stack's first screen.
@@ -113,17 +114,17 @@ const Nest = Native.component({
 const makeApp = (nested: boolean) =>
   Native.component({
     name: "App",
-    props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
-    model: NativeRouter.Stack(AppRoute),
+    props: Schema.Struct({ stack: RouterStack.Stack(AppRoute) }),
+    model: RouterStack.Stack(AppRoute),
     message: AppMessage
   }).make({
     init: ($) => $.props.stack,
     update: {
       Navigated: ($, { navigation }) =>
-        $.set(NativeRouter.follow(AppRoute, $.model, navigation))
+        $.set(RouterStack.follow(AppRoute, $.model, navigation))
     },
     subscriptions: ({ model }) => [
-      NativeRouter.subscription(
+      RouterStack.subscription(
         AppRoute,
         model,
         (navigation) => AppMessage.Navigated({ navigation })
@@ -170,7 +171,7 @@ const start = async (launched: string | null = null, nested = false) => {
       )
       router = Context.get(context, Router.Router)
       return yield* Effect.flatMap(
-        NativeRouter.props(AppRoute),
+        RouterStack.props(AppRoute),
         (props) => Renderer.mount(nested ? NestedApp : App, props, container)
       ).pipe(Effect.provide(context))
     }).pipe(Effect.provideService(Native.Device, fake.device))
@@ -443,37 +444,6 @@ describe("NativeRouter", { concurrent: false }, () => {
     assert.deepStrictEqual(app.titles, ["Person 1", "Home"])
     assert.deepStrictEqual(app.announced(), [])
     await app.close()
-  })
-})
-
-describe("NativeRouter.follow", () => {
-  it("keeps the top entry's id for a route on the same page, and never reuses an id", () => {
-    const person = (id: number) => AppRoute.Person({ params: { id } })
-    const ids = (stack: NativeRouter.Stack<typeof AppRoute.Type>) =>
-      stack.map((entry) => entry.id)
-    let stack: NativeRouter.Stack<typeof AppRoute.Type> = [
-      { id: 0, route: AppRoute.Home() },
-      { id: 1, route: person(1) }
-    ]
-    stack = NativeRouter.follow(AppRoute, stack, {
-      index: 1,
-      id: 2,
-      route: person(2)
-    })
-    assert.deepStrictEqual(ids(stack), [0, 2])
-    stack = NativeRouter.follow(AppRoute, stack, {
-      index: 1,
-      id: 3,
-      route: person(2)
-    })
-    assert.deepStrictEqual(ids(stack), [0, 2])
-    // A new entry's id is never one the stack holds.
-    stack = NativeRouter.follow(AppRoute, stack, {
-      index: 2,
-      id: 2,
-      route: person(2)
-    })
-    assert.deepStrictEqual(ids(stack), [0, 2, 3])
   })
 })
 

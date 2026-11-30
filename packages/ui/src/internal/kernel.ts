@@ -334,6 +334,8 @@ export class Instance {
     | {
       readonly done: () => void
       readonly parked: () => ReadonlyArray<Rec>
+      /** Whether a child the instance keeps is written by its view. */
+      readonly drawn: (child: Instance) => boolean
       readonly children: () => ReadonlyArray<
         { readonly inst: Instance; readonly rec: Rec | undefined }
       >

@@ -14,10 +14,10 @@ import {
   VirtualView
 } from "@effect/ui-native/kit"
 import * as Native from "@effect/ui-native/Native"
-import * as NativeRouter from "@effect/ui-native/NativeRouter"
 import * as Command from "@effect/ui/Command"
 import * as Component from "@effect/ui/Component"
 import * as Renderer from "@effect/ui/Renderer"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Effect from "effect/Effect"
 import { pipe } from "effect/Function"
@@ -385,23 +385,23 @@ export const About = Native.component({
 })
 
 const AppMessage = UiSchema.TaggedEnum({
-  Navigated: { navigation: NativeRouter.Navigation(AppRoute) }
+  Navigated: { navigation: RouterStack.Navigation(AppRoute) }
 })
 
 // The root: the stack of screens the Router has opened.
 export const App = Native.component({
   name: "App",
-  props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
-  model: NativeRouter.Stack(AppRoute),
+  props: Schema.Struct({ stack: RouterStack.Stack(AppRoute) }),
+  model: RouterStack.Stack(AppRoute),
   message: AppMessage
 }).make({
   init: ($) => $.props.stack,
   update: {
     Navigated: ($, { navigation }) =>
-      $.set(NativeRouter.follow(AppRoute, $.model, navigation))
+      $.set(RouterStack.follow(AppRoute, $.model, navigation))
   },
   subscriptions: ({ model }) => [
-    NativeRouter.subscription(
+    RouterStack.subscription(
       AppRoute,
       model,
       (navigation) => AppMessage.Navigated({ navigation })

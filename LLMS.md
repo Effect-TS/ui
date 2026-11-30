@@ -1307,4 +1307,4 @@ Known limits:
 - **[Terminal apps with OpenTUI](./ai-docs/src/10_ui/60_opentui.ts)**:
   Build Effect UI terminal applications with `@effect/ui-opentui`, using the
   OpenTUI vocabulary, global key shortcuts, controlled inputs, imperative
-  commands, and both FFI-free and frame-rendered tests.
+  commands, screens with Back, and both FFI-free and frame-rendered tests.
