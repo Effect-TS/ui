@@ -374,7 +374,9 @@ const hasKey = (o: object): boolean => {
  * elements that follow the scroll, in this component or another. Setting
  * `scrollEventThrottle` to 17 ms or more (or a negative value on iOS) on the
  * scroll view throttles the native driver too, because both platforms drop
- * throttled events before delivering them to animated nodes.
+ * throttled events before delivering them to animated nodes. On macOS,
+ * where react-native-macos 0.83 delivers no scroll events to animated nodes,
+ * the driver sets the values from `onScroll`, a frame behind the scroll.
  *
  * @stability experimental
  * @category combinators
@@ -750,6 +752,7 @@ const install = () => {
   props.set("animationSource", setSource)
   props.set("animationName", setName)
   commits.add(flush)
+  listeners.add(relay)
 }
 
 const installSticky = () => {
@@ -1271,6 +1274,21 @@ const mapping = (axis: "x" | "y", tag: number) => ({
   nativeEventPath: ["contentOffset", axis],
   animatedValueTag: tag
 })
+
+// react-native-macos 0.83 sends the scroll events for native animations
+// with the view's `NSView.tag`, which is -1, so none reach the values bound
+// to a scroll view. There the driver sets them from `onScroll`, a frame late.
+const relay = (n: NativeNode, type: string, payload: any) => {
+  if (type !== "topScroll" || n.host.os !== "macos") return
+  const d = drivers.get(n.host)
+  const offset = payload?.contentOffset
+  if (d == null || offset == null) return
+  for (const s of d.sources.values()) {
+    if (s.bound !== n.tag) continue
+    if (s.x !== undefined) d.module.setAnimatedNodeValue(s.x, offset.x)
+    if (s.y !== undefined) d.module.setAnimatedNodeValue(s.y, offset.y)
+  }
+}
 
 const bind = (d: Driver, s: Source, view: number, os: string) => {
   if (view === s.bound) return
