@@ -360,7 +360,7 @@ describe("Menu in a document", { concurrent: false }, () => {
       const { log } = yield* mountPage()
       const trigger = byId("trigger")
       trigger.focus()
-      // Only microtasks run between queued input events.
+      // Send input before the next task to expose delayed focus updates.
       const microtask = Effect.promise(() => Promise.resolve())
       keydown(trigger, "ArrowDown")
       yield* microtask
