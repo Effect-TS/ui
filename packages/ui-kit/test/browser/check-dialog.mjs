@@ -97,6 +97,37 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     typed
   )
 
+  // The same from an iframe in the popup: a move between two iframes'
+  // documents sends the dialog's document no event at all.
+  await page.evaluate(async () => {
+    const input = document.querySelector("[data-dialog-portal] input")
+    input.value = ""
+    const inside = document.createElement("iframe")
+    inside.srcdoc = "<input id=f>"
+    const loaded = new Promise((resolve) => (inside.onload = resolve))
+    input.after(inside)
+    await loaded
+    inside.contentDocument.getElementById("f").focus()
+  })
+  await page.keyboard.type("in")
+  await page.evaluate(() =>
+    document.querySelector("body > iframe").contentDocument.getElementById("f")
+      .focus()
+  )
+  await page.waitForTimeout(50)
+  await page.keyboard.type("test")
+  const moved = await page.evaluate(() => ({
+    frame: document.querySelector("body > iframe").contentDocument
+      .getElementById("f").value,
+    dialog: document.querySelector("[data-dialog-portal] input")?.value
+  }))
+  expect(
+    moved.frame === "" && moved.dialog === "test",
+    "Keys typed after focus moves from the popup's iframe to an iframe " +
+      "above a modal stay in the dialog",
+    moved
+  )
+
   // A closed root hides where an event came from, so these need its own tree.
   // A modal's page is inert, so the layer above can only take focus with
   // trap-focus.

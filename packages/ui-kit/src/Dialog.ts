@@ -100,10 +100,11 @@
  * inside a dialog with `modal: true` or `modal: "trap-focus"`. With `modal: true`,
  * the dialog also takes focus back when an outside press or script focuses
  * an ancestor of its portal. These ancestors can't be `inert` without
- * disabling the dialog too. Containment covers this document only: a modal
- * takes back focus moved from the page
- * into an iframe behind it, but not focus moved from one iframe's document
- * straight into another's.
+ * disabling the dialog too. A modal also
+ * takes back focus that a script moves into an iframe behind it, from the
+ * page or from an iframe in the popup. That focus goes to the element of the
+ * dialog's own document that had it last, or else to the popup. A field
+ * inside an iframe in the popup doesn't get it back.
  *
  * **Modes**
  *
@@ -888,8 +889,20 @@ const TrackDialog = Mount.makeStream(
         if (lastFocused === null || !takes(lastFocused)) handOff(popup())
         return true
       }
-      // Focus moving into an iframe's document sends this one only `blur`.
-      const onBlur = () => queueMicrotask(() => reclaim(focusedNow()))
+      // Focus moving into an iframe's document sends this one only `blur`,
+      // and from there into another iframe's nothing, so a modal checks each
+      // animation frame while focus is in one.
+      let following = false
+      const follow = () => {
+        reclaim(focusedNow())
+        following = !signal.aborted && current.open &&
+          current.modal === true && focusedNow()?.localName === "iframe"
+        if (following) frame(follow)
+      }
+      const onBlur = () =>
+        queueMicrotask(() => {
+          if (!following) follow()
+        })
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
         if (reclaim(target)) return
