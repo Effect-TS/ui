@@ -60,6 +60,10 @@ export interface MetroConfig {
     readonly babelTransformerPath?: string | undefined
     readonly [key: string]: unknown
   } | undefined
+  readonly server?: {
+    readonly unstable_serverRoot?: string | null | undefined
+    readonly [key: string]: unknown
+  } | undefined
   readonly [key: string]: unknown
 }
 
@@ -280,7 +284,8 @@ const release = async <Config extends MetroConfig>(
   const entry = options?.entry !== undefined
     ? Path.resolve(root, options.entry)
     : cli !== undefined
-    ? Path.resolve(cli)
+    // Metro resolves it from its server root, not the working directory.
+    ? Path.resolve(resolved.server?.unstable_serverRoot ?? root, cli)
     : Path.resolve(root, mainOf(root))
   // Metro reads its files when it starts, so every platform is built now.
   const bundles = Object.fromEntries(

@@ -207,7 +207,8 @@ export default ["cli entry", title]
       process.argv = [
         ...argv,
         "bundle",
-        `--entry-file=${Path.join(root, "src/cli.ts")}`,
+        // Relative to the project root, not the working directory.
+        "--entry-file=src/cli.ts",
         "--dev",
         "false"
       ]
