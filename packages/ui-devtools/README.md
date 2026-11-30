@@ -19,14 +19,14 @@ export default defineConfig({
 })
 ```
 
-The plugin applies to `vite dev` only, so builds, previews and Vitest runs carry no overlay. It attaches to the roots mounted with `BrowserHost.mount`, `mountEffect` or `HtmlHydrate.hydrate` that aren't given a `MessageLog` of their own. Its options:
+The plugin runs only during `vite dev`; it adds no overlay to builds, previews or Vitest runs. It attaches to roots mounted with `BrowserHost.mount`, `mountEffect` or `HtmlHydrate.hydrate` unless they have their own `MessageLog`. Configure it with these options:
 
-- `overlay`: `true` by default, `false` to mount none, or `{ position, exclude, webMcp }`, the `DevTools.layer` options of the same names
-- `hot`: `true` by default. A compatible edit to a component redraws it in place, and other edits reload the page with each root's Model and query results restored where they still decode. `false` turns it off
-- `dispatch`: lets agents send messages with the [MCP server](#the-mcp-server)'s `dispatch` tool, off by default
-- `port`, `size`, `keep` and `fields`: the `DevToolsServer` options. The overlay uses the same `size` and `fields`
+- `overlay`: defaults to `true`. Pass `false` to disable it, or an object with the `position`, `exclude` and `webMcp` options accepted by `DevTools.layer`.
+- `hot`: defaults to `true`. Compatible component edits redraw in place. Other edits reload the page, restoring each root's Model and query results if they still decode. Pass `false` to disable it.
+- `dispatch`: defaults to `false`. Pass `true` to let agents send messages with the [MCP server](#the-mcp-server)'s `dispatch` tool.
+- `port`, `size`, `keep` and `fields`: passed to `DevToolsServer`. The overlay also uses `size` and `fields`.
 
-Without Vite, or with `overlay: false`, provide `DevTools.layer`. It provides the app's `MessageLog` and mounts the overlay for as long as the Layer is built. Put it in an entry module that only development loads, such as `main.dev.ts`:
+Without Vite, or with `overlay: false`, provide `DevTools.layer`. It provides the app's `MessageLog` and mounts the overlay for the Layer's lifetime. Put it in an entry module loaded only in development, such as `main.dev.ts`:
 
 ```ts
 import { DevTools } from "@effect/ui-devtools"
@@ -43,7 +43,7 @@ Effect.runFork(Layer.launch(Main))
 
 An entry shared with production can choose between `DevTools.layer(...)` and `Layer.empty` with its build tool's development flag, such as `import.meta.env.DEV` in Vite.
 
-When the app provides `DevTools.layer()` while the plugin runs, the Layer's overlay and options take over from the plugin's, so only one mounts.
+If the app also provides `DevTools.layer()`, its overlay and options take over from the plugin's. Only one overlay mounts.
 
 The overlay starts as a button, with a count of the failures logged since the panel was last closed. Opened, it shows:
 
@@ -74,7 +74,9 @@ The overlay keeps the raw entries, alongside the Wire frames, to paint from. The
 
 It follows the latest entry until one is selected, and remembers whether the panel is open and its size in `localStorage`. **Clear** empties the timeline while keeping mounted instances, the next entry's diff, and Time travel accurate (disabled while the page is paused).
 
-`DevTools.layer` and the plugin's `overlay` accept `position` and `exclude`: message `_tag` strings or rules (`{ tag: "Ticked", component: "Kit" }`, `{ component: "Menu" }`, `{ path: "/LaunchPage/Kit[]" }` for an instance and everything below it). Tag rules also exclude the `PropsChanged` entries their updates cause. Excluded entries add no rows and take no slots, while Model diffs and Time travel stay accurate. `exclude` does not hide sensitive data, since later entries still carry what an excluded message changed in the Model; use `Schema.Redacted`. `size` sets how many entries are shown, 1,000 by default. With the plugin, pass it to `DevToolsVite.plugin`, so the server keeps as many.
+`DevTools.layer` and the plugin's `overlay` accept `position` and `exclude`: message `_tag` strings or rules (`{ tag: "Ticked", component: "Kit" }`, `{ component: "Menu" }`, `{ path: "/LaunchPage/Kit[]" }` for an instance and everything below it). Tag rules also exclude the `PropsChanged` entries their updates cause. Excluded entries add no rows and take no slots, while Model diffs and Time travel stay accurate. `exclude` does not hide sensitive data, since later entries still carry what an excluded message changed in the Model; use `Schema.Redacted`.
+
+Pass `size` to `DevTools.layer` to set how many entries the overlay shows (1,000 by default). With Vite, pass `size` to `DevToolsVite.plugin` to set both the overlay and server limits.
 
 Pass `fields: ["commandId"]` to `DevToolsVite.plugin` or `DevTools.layer` to show top-level message and Command argument values on timeline rows. Only string, number and boolean values are shown; redacted values are omitted. Click a value to filter by its field name and value across instances. Click it again, or click the chip under the filters, to clear the field filter. Other filters still apply.
 
@@ -86,7 +88,7 @@ It is mounted in an iframe with `MessageLog.noop`, so the page's styles don't re
 
 ## The MCP server
 
-`@effect/ui-devtools/node` runs a local server that agents connect to over MCP (Streamable HTTP). With Vite, the plugin starts it beside `vite dev`, and `dispatch: true` turns on the `dispatch` tool:
+`@effect/ui-devtools/node` runs a local server that agents connect to over MCP (Streamable HTTP). The Vite plugin starts the server during `vite dev`. Set `dispatch: true` to let agents send messages:
 
 ```ts
 import { DevToolsVite } from "@effect/ui-devtools/node"
@@ -107,7 +109,9 @@ Then point the agent at `http://127.0.0.1:4774/mcp`, for example in `.mcp.json`:
 }
 ```
 
-The plugin also adds a `<meta>` tag with the server's URL, `size` and `fields` to the page, which the overlay reads, whether the plugin or `DevTools.layer` mounts it. Without Vite, run `effect-ui-devtools [--port <n>] [--size <n>] [--dispatch] [--field <name>]...` or `DevToolsServer.layer`, and pass `DevTools.layer({ server: "http://127.0.0.1:4774" })`. A server process can add `MessageLog.socket("ws://127.0.0.1:4774/log", { host: "server" })` to show its renders as sessions.
+The plugin adds a `<meta>` tag with the server's URL, `size` and `fields`. Both the plugin's overlay and `DevTools.layer` read these settings.
+
+Without Vite, run `effect-ui-devtools [--port <n>] [--size <n>] [--dispatch] [--field <name>]...` or `DevToolsServer.layer`, and provide `DevTools.layer({ server: "http://127.0.0.1:4774" })`. A server process can add `MessageLog.socket("ws://127.0.0.1:4774/log", { host: "server" })` to show its renders as sessions.
 
 | Tool                 | Does                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------- |

@@ -19,8 +19,7 @@ const Main = Layer.effectDiscard(Effect.gen(function*() {
 })).pipe(
   Layer.provide([
     BrowserRouter.layer({ routes: AppRoute }),
-    // A build is static files with no `/api/domains`, so it searches the
-    // sample catalog in the browser.
+    // Static builds have no /api/domains endpoint; search the sample catalog.
     import.meta.env.PROD
       ? Domains.layerSample
       : Domains.layerHttp.pipe(Layer.provide(FetchHttpClient.layer))
