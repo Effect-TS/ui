@@ -12,7 +12,7 @@ import { Html } from "@effect/ui/html"
 import { ssr } from "@effect/ui/html/testing"
 import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option, Schema, Tracer } from "effect"
+import { Effect, Layer, Option, Queue, Schema, Stream, Tracer } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { TestClock } from "effect/testing"
 
@@ -840,4 +840,52 @@ describe("a query without onChange", { concurrent: false }, () => {
       Story.start(app.Note, { id: "1" }).loaded("note", "Note 1").current
     assert.deepStrictEqual(Story.head(story), [Head.title("Note 1")])
   })
+})
+
+describe("a query that follows another entry", { concurrent: false }, () => {
+  it.effect("reads the mount's cache from its stream and follows the entry's updates", () =>
+    Effect.gen(function*() {
+      class Items extends Query.StreamService<Items>()("follow/Items", {
+        success: Schema.Array(Schema.Int)
+      }) {}
+      class Evens extends Query.StreamService<Evens>()("follow/Evens", {
+        success: Schema.Array(Schema.Int)
+      }) {}
+      const Page = Html.component({
+        name: "Page",
+        model: Schema.Struct({}),
+        message: Schema.Never,
+        queries: { evens: { query: Evens, args: () => ({}) } }
+      }).make({
+        init: () => ({}),
+        update: {},
+        view: (h) =>
+          h.p(
+            AsyncResult.isSuccess(h.queries.evens)
+              ? h.queries.evens.value.join(",")
+              : "loading"
+          )
+      })
+      const items = yield* Queue.unbounded<ReadonlyArray<number>>()
+      Queue.offerUnsafe(items, [1, 2, 3, 4])
+      const layer = Evens.toLayer(() =>
+        Items.changes({}).pipe(
+          Stream.filter(AsyncResult.isSuccess),
+          Stream.map((result) => result.value.filter((n) => n % 2 === 0))
+        )
+      ).pipe(
+        Layer.provideMerge(Items.toLayer(() => Stream.fromQueue(items)))
+      )
+      yield* run(
+        layer,
+        Effect.gen(function*() {
+          const root = yield* TestHost.mount(Page, {})
+          yield* TestHost.settle
+          assert.strictEqual(root.text(), "2,4")
+          Queue.offerUnsafe(items, [6, 7, 8])
+          yield* TestHost.settle
+          assert.strictEqual(root.text(), "6,8")
+        })
+      )
+    }))
 })
