@@ -1950,15 +1950,14 @@ export const make = <P, E, V extends string = string>(
             "style",
             withStyle(node.elementAttrs.style, positionerStyle)
           )
-          return dismissable
-            ? styled.children(dismissPart(dismissSpan()))
-            : styled
+          // Both after the popup, so a change of `modal` keeps its place.
+          return styled.children(
+            modal && (open ? blocking.open : blocking.closed),
+            dismissable && dismissPart(dismissSpan())
+          )
         })
-      const blocked = modal
-        ? decorated.children(open ? blocking.open : blocking.closed)
-        : decorated
-      if (!shown) return blocked
-      return blocked.onMount(
+      if (!shown) return decorated
+      return decorated.onMount(
         TrackCombobox({
           position: tracked,
           open,

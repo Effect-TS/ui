@@ -281,22 +281,19 @@ const mountPage = Effect.fnUntraced(function*(
   yield* popovers
   yield* geometry
   const app = yield* into
-  const root = yield* BrowserHost.mountEffect(
-    Page,
-    {
-      multiple: false,
-      inputInPopup: false,
-      required: false,
-      dialog: false,
-      rtlPopup: false,
-      grid: false,
-      modal: false,
-      ...config
-    },
-    app
-  )
+  const props = {
+    multiple: false,
+    inputInPopup: false,
+    required: false,
+    dialog: false,
+    rtlPopup: false,
+    grid: false,
+    modal: false,
+    ...config
+  }
+  const root = yield* BrowserHost.mountEffect(Page, props, app)
   yield* tick
-  return { app, root, log: () => root.model()?.log ?? [] }
+  return { app, root, props, log: () => root.model()?.log ?? [] }
 })
 
 const input = () => document.querySelector<HTMLInputElement>(".input")!
@@ -603,6 +600,23 @@ describe("Combobox in a document", { concurrent: false }, () => {
         "RequestedClose item-press",
         "RequestedInputValue \"\" input-clear"
       ])
+    }).pipe(Effect.scoped))
+
+  it.effect("with the input in the popup, a change of modal while open keeps the input", () =>
+    Effect.gen(function*() {
+      const { props, root } = yield* mountPage({ inputInPopup: true })
+      keydown(byId("trigger"), "ArrowDown")
+      yield* tick
+      const field = input()
+      for (const modal of [true, false]) {
+        root.setProps({ ...props, modal })
+        yield* tick
+        assert.strictEqual(input(), field)
+        assert.strictEqual(
+          byId("positioner").querySelector("[data-combobox-blocker]") !== null,
+          modal
+        )
+      }
     }).pipe(Effect.scoped))
 
   it.effect("with the input in the popup and modal, the popup is a modal dialog that Tab doesn't leave", () =>

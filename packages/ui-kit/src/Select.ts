@@ -1772,15 +1772,18 @@ export const makeSelect = <V extends string>(
               "style",
               withStyle(node.elementAttrs.style, positionerStyle)
             )
-            return modal ? styled.children(dismissPart(dismissSpan())) : styled
+            // Both after the popup, so a change of `modal` keeps its place.
+            return modal
+              ? styled.children(
+                open ? blocking.open : blocking.closed,
+                dismissPart(dismissSpan())
+              )
+              : styled
           })
-        const blocked = modal
-          ? decorated.children(open ? blocking.open : blocking.closed)
-          : decorated
-        if (!shown) return blocked
+        if (!shown) return decorated
         const alignItem = props.items.find((item) => chosen.has(item.value)) ??
           props.items[0]
-        return blocked.onMount(
+        return decorated.onMount(
           TrackSelect({
             position,
             open,

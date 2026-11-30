@@ -148,7 +148,8 @@ const Config = Schema.Struct({
   dialog: Schema.Boolean,
   finalFocus: Schema.Boolean,
   holdExit: Schema.Boolean,
-  refuseFocusOut: Schema.Boolean
+  refuseFocusOut: Schema.Boolean,
+  modal: Schema.Boolean
 })
 type Config = typeof Config.Type
 
@@ -204,7 +205,8 @@ const Page = Html.component({
             name: "theme",
             required: h.props.required,
             alignItemWithTrigger: h.props.align,
-            holdExit: h.props.holdExit
+            holdExit: h.props.holdExit,
+            modal: h.props.modal
           },
           onEmit: {
             RequestedOpen: ({ reason }) => Message.RequestedOpen({ reason }),
@@ -281,21 +283,19 @@ const mountPage = Effect.fnUntraced(function*(
   )
   rects.set("value", { x: 110, y: 305, width: 60, height: 20 })
   const app = yield* into
-  const root = yield* BrowserHost.mountEffect(
-    Page,
-    {
-      align: false,
-      required: false,
-      dialog: false,
-      finalFocus: false,
-      holdExit: false,
-      refuseFocusOut: false,
-      ...config
-    },
-    app
-  )
+  const props = {
+    align: false,
+    required: false,
+    dialog: false,
+    finalFocus: false,
+    holdExit: false,
+    refuseFocusOut: false,
+    modal: true,
+    ...config
+  }
+  const root = yield* BrowserHost.mountEffect(Page, props, app)
   yield* tick
-  return { app, root, log: () => root.model()?.log ?? [] }
+  return { app, root, props, log: () => root.model()?.log ?? [] }
 })
 
 const style = (name: string) => byId("positioner").style.getPropertyValue(name)
@@ -750,6 +750,23 @@ describe("Select in a document", { concurrent: false }, () => {
         "RequestedOpen list-navigation",
         "RequestedClose outside-press"
       ])
+    }).pipe(Effect.scoped))
+
+  it.effect("a change of modal while open keeps the popup", () =>
+    Effect.gen(function*() {
+      const { props, root } = yield* mountPage()
+      keydown(byId("trigger"), "ArrowDown")
+      yield* tick
+      const popup = document.querySelector(".popup")
+      for (const modal of [false, true]) {
+        root.setProps({ ...props, modal })
+        yield* tick
+        assert.strictEqual(document.querySelector(".popup"), popup)
+        assert.strictEqual(
+          byId("positioner").querySelector("[data-select-blocker]") !== null,
+          modal
+        )
+      }
     }).pipe(Effect.scoped))
 
   it.effect("a modal select hides the page from screen readers, and its dismiss button closes it", () =>

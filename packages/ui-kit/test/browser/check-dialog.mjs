@@ -86,6 +86,45 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     typed
   )
 
+  // A mode switch adds or drops the blocker ahead of the popup, which stays
+  // the element it was, with what was typed into it.
+  await page.goto(url + "dialog.html?trapFocus")
+  await page.locator("[data-dialog-portal] input").waitFor()
+  await page.keyboard.type("typed")
+  await page.evaluate(() => {
+    globalThis.popup = document.querySelector("[role=dialog]")
+    globalThis.field = popup.querySelector("input")
+  })
+  for (const blocked of [true, false]) {
+    await page.evaluate(() =>
+      document.querySelector("[role=dialog] button").click()
+    )
+    await page.waitForFunction(
+      (blocked) =>
+        (document.querySelector("[data-dialog-blocker]") !== null) === blocked,
+      blocked,
+      { timeout: 2000 }
+    ).catch(() => undefined)
+    const kept = await page.evaluate(() => {
+      const now = document.querySelector("[role=dialog]")
+      return {
+        popup: now === popup,
+        field: now.querySelector("input") === field,
+        value: now.querySelector("input").value,
+        focused: document.activeElement === field,
+        // What a press beside the popup lands on.
+        outside: document.elementFromPoint(400, 300).getAttributeNames()
+      }
+    })
+    expect(
+      kept.popup && kept.field && kept.value === "typed" && kept.focused &&
+        kept.outside.includes("data-dialog-blocker") === blocked,
+      "A switch to modal: " + (blocked ? "true" : "\"trap-focus\"") +
+        " keeps the open popup and its field",
+      kept
+    )
+  }
+
   // A closed root hides where an event came from, so these need its own tree.
   // A modal's page is inert, so the layer above can only take focus with
   // trap-focus.
