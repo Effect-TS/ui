@@ -62,6 +62,7 @@ const portal = Locator.attr("data-dialog-portal")
 const popup = Locator.attr("class", "popup")
 const viewport = Locator.attr("class", "viewport")
 const backdrop = Locator.attr("class", "backdrop")
+const layer = Locator.attr("data-dialog-blocker")
 
 type TrackDialog = Mount.Issued<unknown, never, never, unknown>
 type Rendered = { readonly get: (locator: Locator.Locator) => Locator.Node }
@@ -173,13 +174,11 @@ describe("Dialog", () => {
         position: "fixed",
         inset: "0"
       })
-      const [layer] = (dialog as View.Element<unknown>)
-        .children as ReadonlyArray<View.Element<unknown>>
-      assert.deepInclude(layer!.attrs, { role: "presentation" })
-      assert.isUndefined(layer!.attrs.inert)
+      assert.deepInclude(scene.get(layer).attrs, { role: "presentation" })
+      assert.isUndefined(scene.get(layer).attrs?.inert)
       assert.match(
-        layer!.attrs.style ?? "",
-        /^position:fixed;inset:0;z-index:-1;user-select:none/
+        scene.get(layer).attrs?.style ?? "",
+        /^position:fixed;inset:0;z-index:-2;user-select:none/
       )
       assert.deepInclude(scene.get(backdrop).attrs, {
         role: "presentation",
@@ -347,9 +346,7 @@ describe("Dialog", () => {
         })
         assert.isUndefined(scene.get(part).attrs?.["data-open"])
       }
-      const [layer] = (scene.get(portal) as View.Element<unknown>)
-        .children as ReadonlyArray<View.Element<unknown>>
-      assert.strictEqual(layer!.attrs.inert, "")
+      assert.strictEqual(scene.get(layer).attrs?.inert, "")
       assert.match(
         scene.get(backdrop).attrs?.style ?? "",
         /pointer-events:none$/
@@ -381,10 +378,7 @@ describe("Dialog", () => {
       )
       assert.deepInclude(scene.get(portal).props, { popoverOpen: false })
       assert.deepInclude(scene.get(popup).attrs, { "data-closed": "" })
-      const [layer, child] = (scene.get(portal) as View.Element<unknown>)
-        .children as ReadonlyArray<View.Element<unknown>>
-      assert.strictEqual(layer!.attrs.inert, "")
-      assert.strictEqual(child!.attrs.class, "backdrop")
+      assert.strictEqual(scene.get(layer).attrs?.inert, "")
     }))
 
   it.effect("the other modes draw no layer, and a non-modal popup has no aria-modal", () =>
@@ -401,13 +395,7 @@ describe("Dialog", () => {
       assert.deepInclude(scene.get(portal).attrs, { popover: "manual" })
       assert.strictEqual(scene.get(popup).attrs?.["aria-modal"], "true")
       assert.deepInclude(scene.get(portal).props, { popoverOpen: true })
-      assert.strictEqual(
-        ((scene.get(portal) as View.Element<unknown>)
-          .children[0] as View.Element<
-            unknown
-          >).attrs.class,
-        "backdrop"
-      )
+      assert.isUndefined(scene.query(layer))
       scene.props({ open: true, modal: false, initialFocus: false })
       assert.isUndefined(scene.get(Locator.tag("input")).attrs?.autofocus)
       scene.expectMount(tracked(scene))

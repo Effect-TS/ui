@@ -3335,11 +3335,11 @@ export const Menu = Html.component({
                 : positionerStyle + ";pointer-events:none"
             )
           )
+            // Start inert so the blocker cannot cover the trigger before mount cuts it out.
+            .children(modal && blocker.closed)
         )
-      // The layer stays inert until the mount has cut the trigger out of it, as a frame can be painted in between.
-      const blocked = modal ? decorated.children(blocker.closed) : decorated
-      if (!shown) return blocked
-      return blocked.onMount(
+      if (!shown) return decorated
+      return decorated.onMount(
         TrackMenu({
           position: tracked,
           open,

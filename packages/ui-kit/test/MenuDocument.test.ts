@@ -780,15 +780,17 @@ describe("Menu in a document", { concurrent: false }, () => {
       assert.strictEqual(byId("positioner").style.pointerEvents, "")
     }))
 
-  it.effect("a menu that becomes modal while open blocks the page but for the trigger", () =>
+  it.effect("a menu that becomes modal while open keeps its popup and blocks the page but for the trigger", () =>
     Effect.gen(function*() {
       const { root } = yield* mountPage()
       root.send(Message.ChangedModal({ modal: false }))
       mousedown(byId("trigger"))
       yield* tick
       assert.isNull(byId("positioner").querySelector("[data-menu-blocker]"))
+      const popup = popupOf("positioner")
       root.send(Message.ChangedModal({ modal: true }))
       yield* tick
+      assert.strictEqual(popupOf("positioner"), popup)
       const blocker = byId("positioner").querySelector<HTMLElement>(
         "[data-menu-blocker]"
       )!

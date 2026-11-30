@@ -484,7 +484,8 @@ const tab = (shiftKey = false) => {
   document.dispatchEvent(event)
   return event.defaultPrevented
 }
-const layerOf = (dialog: Element) => dialog.firstElementChild!
+const layerOf = (dialog: Element) =>
+  dialog.querySelector(":scope > [data-dialog-blocker]")!
 // Whether the page would scroll, or zoom with two fingers, under a touch drag.
 const drag = (target: Element, fingers = 1) => {
   const event = new TouchEvent("touchmove", {
@@ -1460,9 +1461,10 @@ describe("Dialog in a document", { concurrent: false }, () => {
       ])
     }))
 
-  it.effect("switching modes while open takes and gives back the scroll lock and the inert page, locking without a layout probe and moving focus in", () =>
+  it.effect("switching modes while open keeps the popup, takes and gives back the scroll lock and the inert page, locking without a layout probe and moving focus in", () =>
     Effect.gen(function*() {
       yield* mountPage({ refuse: true })
+      const field = byId("first")
       const state = () => [
         byId("page").getAttribute("inert"),
         document.body.style.overflowY
@@ -1471,6 +1473,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
       byId("switch").click()
       yield* tick
       assert.deepStrictEqual(state(), [null, ""])
+      assert.strictEqual(byId("first"), field)
       // happy-dom shows a classic scrollbar: `innerWidth` exceeds `clientWidth`.
       const styles: Array<string | null> = []
       const observer = new MutationObserver((records) =>
@@ -1487,7 +1490,7 @@ describe("Dialog in a document", { concurrent: false }, () => {
       observer.disconnect()
       assert.deepStrictEqual(state(), ["", "hidden"])
       assert.notMatch(styles.join(), /overflow-y: scroll/)
-      assert.strictEqual(document.activeElement?.id, "first")
+      assert.strictEqual(document.activeElement, field)
     }))
 
   it.effect("a nested dialog gives its finalFocus focus as its close starts, and its exit ending takes none back", () =>
