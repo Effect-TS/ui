@@ -633,6 +633,7 @@ describe("Component", () => {
   describe("Definition.logic", () => {
     const LogicMessage = UiSchema.TaggedEnum({ Saved: {} })
     const HostMessage = UiSchema.TaggedEnum({ Closed: {} })
+    const view = (h: View.Helper<any, any>) => h.el("p")
     const CounterLogic = Component.define({
       name: "Counter",
       model: Schema.Struct({ n: Schema.Number }),
@@ -690,13 +691,11 @@ describe("Component", () => {
       const Open = Html.component(CounterLogic, {
         model: Schema.Struct({ open: Schema.Boolean })
       })
-      const view = (h: View.Helper<any, any>) => h.el("p")
       // @ts-expect-error Property 'init' is missing
       Open.make({ view })
     })
 
     it("needs an update function for messages without a tag", () => {
-      const view = (h: View.Helper<any, any>) => h.el("p")
       const Strings = Html.component(CounterLogic, { message: Schema.String })
       // @ts-expect-error Type '{}' is not assignable to type '($
       Strings.make({ update: {}, view })
@@ -710,7 +709,6 @@ describe("Component", () => {
         model: Schema.Null,
         message: LogicMessage
       }).logic({ init: () => null, update: { Saved: () => null } })
-      const view = (h: View.Helper<any, any>) => h.el("p")
       const Null = Html.component(NullLogic).make({ view })
       expect<Component.Model<typeof Null>>().type.toBe<null>()
       const Either = Schema.Union([
