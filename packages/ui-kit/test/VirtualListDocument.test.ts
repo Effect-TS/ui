@@ -806,7 +806,7 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), end(990) - 0.5)
     }))
 
-  it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>
+  it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, with reduced motion, and on a request that isn't smooth", () =>
     Effect.gen(function*() {
       const followEnd = { behavior: "smooth" } as const
       const scrollTo = { target: VirtualListScrollTarget.End() }
@@ -819,16 +819,28 @@ describe("VirtualList in a document", { concurrent: false }, () => {
         () => Effect.sync(() => (window.matchMedia = matchMedia))
       )
       yield* frames
-      const { next, scrollTop } = yield* Steps([
+      const { next, scrollTo: scrollToTop, scrollTop } = yield* Steps([
         { followEnd, scrollTo },
         { followEnd, scrollTo, count: 1004, dataset: "other" },
-        { followEnd, scrollTo, count: 1008, dataset: "other" }
+        { followEnd, scrollTo, count: 1008, dataset: "other" },
+        {
+          followEnd,
+          scrollTo: { ...scrollTo, id: "restore" },
+          count: 1008,
+          dataset: "other"
+        }
       ])
       assert.strictEqual(scrollTop(), 1000 * itemSize - 100)
       yield* next
       assert.strictEqual(scrollTop(), 1004 * itemSize - 100)
 
       reduced.matches = true
+      yield* next
+      assert.strictEqual(scrollTop(), 1008 * itemSize - 100)
+
+      reduced.matches = false
+      scrollToTop(0)
+      yield* tick
       yield* next
       assert.strictEqual(scrollTop(), 1008 * itemSize - 100)
     }))

@@ -964,7 +964,10 @@ const TrackVirtualList = Mount.makeStream(
             pinned = request
             // A fresh request takes precedence over a pending scroll event.
             look()
-            go(request, follow)
+            go(
+              request,
+              request.scrollTo.behavior === "smooth" ? follow : undefined
+            )
             capture()
             report(request.scrollTo)
           } else {
@@ -983,7 +986,8 @@ const TrackVirtualList = Mount.makeStream(
           measure()
         }
 
-        // Requests pass `follow` as `end`, so a smooth or followed end glides.
+        // Smooth and re-applied requests pass `follow` as `end`, so they glide
+        // as `follow` decides. Other new requests jump.
         const go = (
           { index, offset, scrollTo }: Virtualizer.ScrollRequest,
           end = () => scrollBy(toEnd())
