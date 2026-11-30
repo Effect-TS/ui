@@ -1,8 +1,8 @@
 # Native example for macOS
 
-The screens of `examples/native`, run as a macOS app on [react-native-macos](https://github.com/microsoft/react-native-macos) 0.83. It is a spike for checking `@effect/ui-native` on macOS: the JavaScript bundles and compiles on Linux, and nothing here has been built or run on a Mac yet.
+The screens of `examples/native`, run as a macOS app on [react-native-macos](https://github.com/microsoft/react-native-macos) 0.83. The Release build runs the pre-bundled example on macOS. Debug currently opens a blank window because Hermes lacks the `TextDecoder` global used during startup.
 
-It is a separate app because Expo has no macOS run target, and react-native-macos tracks React Native 0.83 while `examples/native` uses 0.88. The `macos` directory is react-native-macos's own template, with one change: the bundle build phase sets `NODE_ENV=production` outside Debug, which `withEffectUi` needs to pre-bundle a release.
+This example is separate from the Expo app because Expo has no macOS run target and the fork tracks React Native 0.83.
 
 ## Running
 
@@ -11,6 +11,13 @@ The commands run from this directory after `pnpm install` at the repository root
 ```sh
 pnpm pods     # pod install in macos/
 pnpm macos    # react-native run-macos: builds the Debug app, starts Metro and launches it
+```
+
+In the Nix development shell, put Apple's tools on the path and clear the compiler overrides before building:
+
+```sh
+export PATH="/usr/bin:$PATH"
+unset CC CXX LD AR NM RANLIB SDKROOT
 ```
 
 Or open `macos/EffectUi.xcworkspace` in Xcode and run the `EffectUi-macOS` scheme, with `pnpm start` in another terminal.
