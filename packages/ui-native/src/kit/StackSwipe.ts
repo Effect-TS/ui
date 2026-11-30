@@ -1,7 +1,7 @@
 /**
- * iOS swipe-back for a `StackTransition.slide` stack: a swipe from the left
- * edge drags the top screen to the right, and letting go goes back, or puts
- * it back.
+ * iOS swipe-back for `StackTransition.slide`. A swipe from the left edge
+ * drags the top screen right. Releasing it navigates back or returns the
+ * screen to its starting position.
  *
  * **Details**
  *
@@ -43,8 +43,7 @@ const Follow = Mount.makeStream(
 )
 
 /**
- * Makes the top screen of a `StackTransition.slide` stack take a swipe from
- * the left edge that goes back.
+ * Creates an iOS swipe-back gesture for `StackTransition.slide`.
  *
  * @stability experimental
  * @category gestures

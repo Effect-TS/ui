@@ -1,6 +1,5 @@
 /**
- * How a `Stack` moves screens on and off the top, and the transitions
- * that do it.
+ * Transitions for moving screens on and off a `Stack`.
  *
  * **Example** (A NativeRouter stack that slides, with swipe-back on iOS)
  *
@@ -34,15 +33,14 @@ import {
 import type { StackEntry } from "./Stack.ts"
 
 /**
- * How a stack moves screens on and off the top, such as `slide()`. `R` is
- * what it needs from the context.
+ * Controls how a stack draws and moves its screens. Create one with
+ * `slide()`. `R` lists the required context services.
  *
  * @stability experimental
  * @category models
  * @since 0.1.0
  */
 export interface StackTransition<R = never> {
-  /** Draws the stack. */
   readonly draw: (
     h: Native.H<any>,
     entries: ReadonlyArray<StackEntry<unknown>>,
@@ -246,19 +244,16 @@ const Slide = Native.component({
 })
 
 /**
- * Slides a pushed screen in from the trailing edge and a popped one out,
- * on the native driver, as UIKit's navigation stack does.
+ * Creates a transition that slides pushed screens in from the right and
+ * popped screens out to the right, using the native animation driver.
  *
- * **Details**
+ * The default animation is a spring; set `transition` to override it.
+ * The screen below moves 30% as far as the top screen. Covered screens
+ * become transparent when the transition ends. Popped screens stay
+ * mounted, with input disabled, until their exit animation ends.
  *
- * `transition` is a spring like UIKit's by default. The screen under the
- * top one moves a third of the way with it. Once a transition ends, the
- * covered screens are transparent, as in a stack without one. A popped
- * screen stays mounted, and covered, until it is off the stack.
- *
- * With `swipeBack`, such as `StackSwipe.swipeBack()`, a swipe from the
- * left edge drags the top screen off. A stack with a transition but no
- * swipe bundles `Animation` and not `Pan`.
+ * Pass `StackSwipe.swipeBack()` as `swipeBack` to enable iOS swipe-back.
+ * Without it, the slide transition bundles `Animation` but not `Pan`.
  *
  * @stability experimental
  * @category transitions

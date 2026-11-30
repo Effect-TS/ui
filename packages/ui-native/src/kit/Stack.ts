@@ -21,10 +21,10 @@
  * When a screen comes to the top after the first, the stack moves the
  * screen reader's focus to it.
  *
- * Screens switch at once. A `transition` moves them instead:
- * `StackTransition.slide` slides them in and out on the native driver, and
- * can add iOS swipe-back. A stack without one bundles neither `Animation`
- * nor `Pan`.
+ * Screens switch immediately unless a `transition` is provided.
+ * `StackTransition.slide` animates them on the native driver and supports
+ * optional iOS swipe-back. Without a transition, the stack bundles neither
+ * `Animation` nor `Pan`.
  *
  * **Example** (The screens of a NativeRouter)
  *
@@ -76,9 +76,7 @@ export interface StackOptions<A, R, T = never> {
     s: Native.H<never>,
     entry: StackEntry<A>
   ) => Native.NoTextInput<never, R>
-  /**
-   * Moves screens on and off the top, such as `StackTransition.slide()`.
-   */
+  /** Animates screen changes, for example with `StackTransition.slide()`. */
   readonly transition?: StackTransition<T> | undefined
 }
 
