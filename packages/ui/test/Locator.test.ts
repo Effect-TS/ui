@@ -58,4 +58,25 @@ describe("Locator", () => {
       .toEqual(["b"])
     expect(unselectedRow.description).toBe("<li> and .row and not .selected")
   })
+
+  it("locators pipe through and, not and inside, made ones included", () => {
+    const tree = el(
+      "form",
+      { id: "form" },
+      el("button", { id: "a", class: "primary" }),
+      el("button", { id: "b", class: "primary selected" })
+    )
+    const mine = Locator.make(
+      "mine",
+      (root) =>
+        Locator.elements(root).filter((node) => node.attrs?.id === "form")
+    )
+    const button = Locator.tag("button").pipe(
+      Locator.and(Locator.className("primary")),
+      Locator.and(Locator.not(Locator.className("selected"))),
+      Locator.inside(mine)
+    )
+    expect(ids(tree, button)).toEqual(["a"])
+    expect(ids(tree, mine.pipe(Locator.not))).toEqual(["a", "b"])
+  })
 })

@@ -10,6 +10,7 @@
  * to the subtree of another. `and` and `not` combine locators, so
  * `li.row:not(.selected) button` is
  * `inside(and(tag("li"), className("row"), not(className("selected"))), tag("button"))`.
+ * Locators are pipeable, and `inside` and `and` have pipe forms.
  *
  * **Example** (Finding a row's button)
  *
@@ -25,12 +26,17 @@
  *
  * const button = Locator.get(tree, Locator.inside(Locator.testId("row-2"), Locator.text("Save")))
  * console.log(button === tree.children[1].children[0]) // true
+ *
+ * const piped = Locator.text("Save").pipe(Locator.inside(Locator.testId("row-2")))
+ * console.log(Locator.get(tree, piped) === button) // true
  * ```
  *
  * @stability experimental
  * @since 0.1.0
  */
 
+import type { Pipeable } from "effect/Pipeable"
+import { pipeArguments } from "effect/Pipeable"
 import { matcher, own } from "../internal/attrs.ts"
 
 /**
@@ -62,7 +68,7 @@ export interface Node {
  * @category models
  * @since 0.1.0
  */
-export interface Locator {
+export interface Locator extends Pipeable {
   readonly description: string
   readonly all: <N extends Node>(root: N) => ReadonlyArray<N>
 }
@@ -132,13 +138,29 @@ const childElements = (node: Node): ReadonlyArray<Node> => {
   return out
 }
 
-const make = (
+const LocatorProto = {
+  pipe() {
+    return pipeArguments(this, arguments)
+  }
+}
+
+/**
+ * A locator from its description and the function that finds its elements
+ * under a root, in document order.
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const make = (
   description: string,
   all: <N extends Node>(root: N) => ReadonlyArray<N>
-): Locator => ({
-  description,
-  all
-})
+): Locator => {
+  const locator = Object.create(LocatorProto)
+  locator.description = description
+  locator.all = all
+  return locator
+}
 
 const where = (description: string, keep: (node: Node) => boolean): Locator =>
   make(description, (root) => elements(root).filter(keep))
@@ -234,8 +256,8 @@ export const tag = (tag: string): Locator =>
 
 /**
  * Matches of `locator` that are descendants of elements matched by `container`.
- * `pipe(button, Locator.inside(form))` scopes buttons to forms, just like
- * `Locator.inside(form, button)`.
+ * The container comes first in both forms: `button.pipe(Locator.inside(form))`
+ * is `Locator.inside(form, button)`.
  *
  * @stability experimental
  * @category locators
@@ -258,17 +280,18 @@ export const inside: {
     })
 
 /**
- * Elements every locator finds.
+ * Elements every locator finds. `self.pipe(Locator.and(that))` is
+ * `Locator.and(self, that)`.
  *
  * @stability experimental
  * @category combinators
  * @since 0.1.0
  */
-export const and = (
-  first: Locator,
-  ...rest: ReadonlyArray<Locator>
-): Locator =>
-  make(
+export const and: {
+  (that: Locator): (self: Locator) => Locator
+  (self: Locator, that: Locator, ...rest: ReadonlyArray<Locator>): Locator
+} = (first: Locator, ...rest: ReadonlyArray<Locator>): any =>
+  rest.length === 0 ? (self: Locator) => and(self, first) : make(
     [first, ...rest].map((locator) => locator.description).join(" and "),
     (root) => {
       const found = rest.map((locator) => new Set<Node>(locator.all(root)))

@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-Add pipe support to `Locator.inside`: `pipe(button, Locator.inside(form))` matches buttons inside forms, equivalent to `Locator.inside(form, button)`.
+Locators are now `Pipeable`, with pipe forms `Locator.inside(container)` and `Locator.and(that)`, so `button.pipe(Locator.inside(form))` is `Locator.inside(form, button)`. Build custom locators with the new `Locator.make(description, all)`, since a plain `{ description, all }` object no longer has `pipe`.

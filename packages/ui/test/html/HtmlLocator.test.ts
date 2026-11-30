@@ -3,7 +3,7 @@ import type { Html } from "@effect/ui/html"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator, Scene, TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, pipe } from "effect"
+import { Effect } from "effect"
 import { Confirm } from "./fixtures/confirm.ts"
 import { Menu } from "./fixtures/popover.ts"
 import { TodoApp, TodoAppMessage, TodoItem } from "./fixtures/todos.ts"
@@ -464,6 +464,13 @@ describe("HtmlLocator", () => {
         )
         expect(field.attrs?.value).toBeUndefined()
         expect(HtmlLocator.value(field)).toBe("Read")
+        expect(
+          scene.get(
+            HtmlLocator.label("New todo").pipe(
+              Locator.inside(Locator.tag("form"))
+            )
+          )
+        ).toBe(field)
         const item = yield* Scene.make(TodoItem, {
           todo: { id: "1", title: "Read", done: true }
         })
@@ -479,10 +486,7 @@ describe("HtmlLocator", () => {
         ).toBeDefined()
         expect(
           scene.all(
-            pipe(
-              HtmlLocator.role("button"),
-              Locator.inside(Locator.tag("form"))
-            )
+            HtmlLocator.role("button").pipe(Locator.inside(Locator.tag("form")))
           )
         ).toHaveLength(1)
       }))
