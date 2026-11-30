@@ -341,10 +341,10 @@ export type MountHint =
  * branch when the component's Model holds state that shouldn't carry over.
  *
  * A kept child costs what a shown one does. Its Subscriptions keep running,
- * so gate one on the Model when it should pause, but a host's input
- * Subscriptions, such as OpenTUI's keys and pastes, skip it. A dialog or
- * popover open inside it closes when it's kept. In the browser focus inside
- * it is lost, while OpenTUI gives it back when the child is written again.
+ * so gate one on the Model when it should pause, but OpenTUI's key and
+ * paste Subscriptions skip it. A dialog or popover open inside it closes
+ * when it's kept. In the browser focus inside it is lost, while OpenTUI
+ * gives it back when the child is written again.
  * A host without `createContainer` fails the author of a kept child. The
  * props and `onEmit` it has are those of the last render that placed it:
  * write it inside a `hidden` element instead when it needs fresh ones.

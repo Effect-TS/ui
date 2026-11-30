@@ -100,6 +100,8 @@ const listenFor = <K extends keyof TerminalEvents, Msg>(
     handler,
     preventDefault: options?.preventDefault
   }
+  // Input reaches only what's drawn; a resize reaches every instance.
+  const input = event !== "resize"
   return Subscription.direct<DeclaredListener, Msg>(
     "@effect/ui-opentui/terminal",
     event,
@@ -109,8 +111,7 @@ const listenFor = <K extends keyof TerminalEvents, Msg>(
         event,
         (payload, preventDefault) =>
           enter((latest) => {
-            // Input reaches only what's drawn; a resize reaches every instance.
-            if (event !== "resize" && !drawn()) return
+            if (input && !drawn()) return
             try {
               if (latest.preventDefault === "always") preventDefault()
               const message = invokeHandler(latest.handler, payload)

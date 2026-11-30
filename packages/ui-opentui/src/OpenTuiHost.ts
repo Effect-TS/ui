@@ -503,18 +503,6 @@ export const makeHost = (
   const wrap = (renderable: OT.BaseRenderable): HostNode =>
     slots.get(renderable) ?? renderable
 
-  const isAttachedToLiveTree = (node: OT.Renderable): boolean => {
-    let at: HostNode | undefined = node
-    while (at !== undefined) {
-      if (at === renderer.root) return true
-      if (at instanceof Container) return false
-      const parked = containerParent.get(at)
-      if (parked !== undefined) return false
-      at = at instanceof Slot ? at.parent : realParent(at)
-    }
-    return false
-  }
-
   const write = (node: Controlled, value: string | number): boolean => {
     const current = node instanceof OT.TextareaRenderable
       ? node.plainText
@@ -638,12 +626,14 @@ export const makeHost = (
     )
   }
 
-  const detachFromContainer = (node: HostNode): void => {
+  // Whether the node was parked in a container.
+  const detachFromContainer = (node: HostNode): boolean => {
     const container = containerParent.get(node)
-    if (container === undefined) return
+    if (container === undefined) return false
     const index = container.children.indexOf(node)
     if (index >= 0) container.children.splice(index, 1)
     containerParent.delete(node)
+    return true
   }
 
   return {
@@ -772,11 +762,12 @@ export const makeHost = (
 
     insertBefore(parent, node, ref) {
       detached.delete(node)
-      detachFromContainer(node)
-      const refocus = parkedFocus.get(node)
-      if (refocus !== undefined) {
-        parkedFocus.delete(node)
-        pendingFocus.set(refocus, true)
+      if (detachFromContainer(node)) {
+        const refocus = parkedFocus.get(node)
+        if (refocus !== undefined) {
+          parkedFocus.delete(node)
+          pendingFocus.set(refocus, true)
+        }
       }
       if (parent instanceof Container) {
         const child = real(node)
@@ -927,7 +918,7 @@ export const makeHost = (
           focused &&
           !node.isDestroyed &&
           !node.focused &&
-          isAttachedToLiveTree(node)
+          isWithin(node, renderer.root)
         ) {
           node.focus()
         }

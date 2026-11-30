@@ -153,15 +153,16 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
         pathOf(prefixes!, url),
         (path) => Option.isSome(options.routes.resolve(path))
       )
-    const base = options.routes.base()
-    const root = base === "#" ? "#/" : base || "/"
+    // `RouterStack.layer` starts at the root when this doesn't parse.
     const start = prefixes === undefined ?
-      root :
+      undefined :
       yield* Linking.initialURL.pipe(
         Effect.map((url) =>
-          Option.getOrElse(Option.flatMap(url, routed), () => root)
+          Option.getOrUndefined(
+            Option.flatMap(url, (url) => pathOf(prefixes, url))
+          )
         ),
-        Effect.orElseSucceed(() => root),
+        Effect.orElseSucceed(() => undefined),
         Effect.provideService(Native.Device, device)
       )
     const follow = Layer.effectDiscard(Effect.gen(function*() {

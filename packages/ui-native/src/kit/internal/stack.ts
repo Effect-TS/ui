@@ -1,7 +1,7 @@
 import * as Component from "@effect/ui/Component"
 import * as Head from "@effect/ui/Head"
 import * as Mount from "@effect/ui/Mount"
-import type * as RouterStack from "@effect/ui/RouterStack"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -27,10 +27,7 @@ export type Entry = RouterStack.Entry<unknown>
 export type Draw = Parameters<StackTransition["draw"]>[2]
 
 /** @internal */
-export const EntrySchema = Schema.Struct({
-  id: Schema.Number,
-  route: Schema.Unknown
-})
+export const EntrySchema = RouterStack.Entry(Schema.Unknown)
 
 /** @internal */
 export const DrawSchema = Schema.declare((u): u is Draw =>

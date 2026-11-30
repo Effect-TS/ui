@@ -13,9 +13,9 @@
  * turns the Router's restore off.
  *
  * A covered screen has no nodes, and gets no head entries. Its
- * Subscriptions keep running, but a host's input Subscriptions, such as
- * `OpenTuiSubscription.shortcuts`, skip it: keys go to the screen the
- * user sees. Forward after Back starts the page fresh.
+ * Subscriptions keep running, but OpenTUI's key and paste Subscriptions,
+ * such as `OpenTuiSubscription.shortcuts`, skip it: keys go to the screen
+ * the user sees. Forward after Back starts the page fresh.
  *
  * **Example** (A terminal issue tracker)
  *
@@ -94,6 +94,16 @@ export interface Entry<A> {
 }
 
 /**
+ * The Schema of an `Entry` whose route is `route`.
+ *
+ * @stability experimental
+ * @category schemas
+ * @since 0.1.0
+ */
+export const Entry = <S extends Schema.Top>(route: S) =>
+  Schema.Struct({ id: Schema.Number, route })
+
+/**
  * The entries up to the current one, the current one last. There's always
  * a current one.
  *
@@ -111,7 +121,7 @@ export type Stack<A> = readonly [Entry<A>, ...Array<Entry<A>>]
  * @since 0.1.0
  */
 export const Stack = <U extends Router.Routes & Schema.Top>(routes: U) =>
-  Schema.NonEmptyArray(Schema.Struct({ id: Schema.Number, route: routes }))
+  Schema.NonEmptyArray(Entry(routes))
 
 /**
  * A navigation `subscription` reports: the route it went to, the index of
@@ -270,10 +280,7 @@ type Draw = (
 // Built on the first `Screens`, so an app that only uses `layer`, such as
 // a native one, doesn't bundle them.
 const makeStacked = () => {
-  const EntrySchema = Schema.Struct({
-    id: Schema.Number,
-    route: Schema.Unknown
-  })
+  const EntrySchema = Entry(Schema.Unknown)
   const DrawSchema = Schema.declare((u): u is Draw => typeof u === "function")
 
   const Screen = Component.define({
@@ -304,8 +311,10 @@ const makeStacked = () => {
       const { draw, entries } = h.props
       const top = entries[entries.length - 1]!
       return h.keepAlive(
-        ({ key, props }) =>
-          props.entries.some((entry) => String(entry.id) === key),
+        ({ key, props }) => {
+          const id = Number(key)
+          return props.entries.some((entry) => entry.id === id)
+        },
         (s) => Screen(s, { key: String(top.id), props: { entry: top, draw } })
       )
     }
