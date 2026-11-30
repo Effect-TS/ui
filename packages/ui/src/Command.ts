@@ -1809,11 +1809,10 @@ type AwaitsRefetchOf<R, K> = [K] extends ["Effect"] ? [R] extends [never] ? {
  * either side of `match` and `map`. A Stream Command or a `make` Command
  * doesn't compile. A second application replaces the first.
  *
- * - The wait covers everything the run invalidated: declared targets plus
- *   those implied by patches, minus the entries its own `writes` stored
- *   fresh and the open streams it only patched. Of those, it waits for the
- *   entries that have a watcher, from any instance, when the success applies
- *   its invalidation. A watcher that comes later doesn't join.
+ * - The wait covers entries invalidated by the run that have a watcher,
+ *   from any instance, when success applies the invalidation. It excludes
+ *   entries stored fresh by the run's `writes` and open streams it only
+ *   patched. A watcher that comes later doesn't join.
  * - An entry's wait ends when it has no refetch in flight and none owed,
  *   whether the refetch succeeds, fails or dies. The wait ends on the
  *   slowest entry, and the budget is the upper bound.

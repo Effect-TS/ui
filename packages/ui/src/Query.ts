@@ -1289,14 +1289,14 @@ export interface StreamService<
   /**
    * An optimistic patch of one entry, applied over each element while the
    * run that declares it is queued or running. It implies invalidation of
-   * the entry, unless its stream is open: then the stream's next element
-   * confirms it.
+   * the entry unless its stream is open. After success, the next element
+   * confirms the patch; failure drops it immediately.
    */
   patch(
     args: Args["Type"],
     f: (value: Success["Type"]) => Success["Type"]
   ): Patch<Query<Args["Type"], Success["Type"], Error["Type"]>>
-  /** An optimistic patch of every entry of the query that holds a Success, as `patch` is of one. */
+  /** Like `patch`, but applies to every entry of the query that holds a Success. */
   patchAll(
     f: (value: Success["Type"], args: Args["Type"]) => Success["Type"]
   ): Patch<Query<Args["Type"], Success["Type"], Error["Type"]>>
@@ -1331,11 +1331,10 @@ export interface StreamService<
  *   (such as a session or filter change); to rerun a read on publication
  *   instead, return `reactivity.stream(keys, read)` without declaring
  *   `reactivityKeys`.
- * - A typed failure is stored over the last value and closes the stream,
- *   and nothing reopens it until the entry is asked for again.
- * - Completion keeps the last value, and nothing reopens the stream until
- *   the entry is asked for again, unless it holds a patch: then a watched
- *   entry reopens at once.
+ * - A typed failure is stored over the last value and closes the stream.
+ *   It reopens when the entry is requested again.
+ * - Completion keeps the last value. The stream reopens when the entry is
+ *   requested again, or immediately if the entry is watched and has a patch.
  * - A stream that ends before its first element is a defect.
  * - A server render stores the first element and closes the stream. The
  *   client opens it once the fetch-free window closes.
@@ -1347,16 +1346,14 @@ export interface StreamService<
  * - Under the default `idleTimeToLive` of 5 minutes, a subscription stays
  *   open 5 minutes after its last watcher leaves.
  * - A run that only patches an entry with an open stream doesn't reopen it:
- *   the stream reports the write. A failure drops the patch, and after a
- *   success the next element drops it, even one that predates the write,
- *   such as a change to another row. To keep the write on screen, have the
- *   command record what it wrote with its version, and have the stream
- *   function show each record newer than its own row and forget it once the
- *   stream catches up. Clear the records if the source resets its versions.
- *   For a source that can't see the write, list the entry in `invalidates`,
- *   which reopens the stream.
- * - A stream that ends while it holds a patch reopens, if watched, and its
- *   first element confirms the patch.
+ *   failure drops the patch; success holds it until the next element. That
+ *   element can predate the write or describe another row. To keep the write
+ *   visible, record the written row and its version, then overlay it on older
+ *   rows in the stream function until the stream catches up. Clear these
+ *   records if the source resets its versions. See the keyed-row recipe in
+ *   `LLMS.md`, including its same-row queue.
+ *   For a source that can't observe the write, list the entry in
+ *   `invalidates` to reopen the stream.
  * - An element that already holds the change can arrive while the patch is
  *   live, so write idempotent patches, such as setting a title rather than
  *   adding to a count.
@@ -4960,7 +4957,6 @@ const emptyStream = (def: QueryDef, logKey: string): Error =>
       " ended before its first element"
   )
 
-/** Confirms the patches held after their runs succeeded: they go. */
 const confirmHeld = (entry: Entry): void => {
   if (entry.patches.length > 0) {
     entry.patches = entry.patches.filter((patch) => patch.live)
@@ -6539,8 +6535,7 @@ const buildCache = (
     const targets = optimistic.length === 0
       ? declared
       : compileTargets(runOptions.invalidates, optimistic)
-    // The entries the run's end invalidates. An open stream reports the run's write itself: a patch alone doesn't
-    // reopen it.
+    // Open streams need explicit invalidation; a patch alone doesn't reopen them.
     const reopened = (): Set<Entry> => {
       const hit = resolve(targets)
       if (declared === targets) return hit

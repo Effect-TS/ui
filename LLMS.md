@@ -611,23 +611,28 @@ collected, `idleTimeToLive` after its last watcher leaves. A server render
 ships the first element, and the client opens the stream once hydration's
 fetch-free window closes.
 
-For a collection of rows, such as a sync engine's, use one stream entry and
-filter and sort its rows in each view. One patch of that entry then reaches
-every view, and a server render ships the rows once. Fold the changes into a
-map that replaces only the changed row, so `h.lazy` skips unchanged rows. A
-run that only patches an open stream doesn't reopen it, and the stream's next
-element confirms the patch, even an element for another row. To keep a write
-on screen until its own echo arrives, the command records what it wrote, and
-the stream shows each record newer than its row. Keep the records in a
-service, so each client has its own, and by team, so a stream reads only its
-own team's records. Queue a row's renames with `mode: "queue"` and
-`group: ["id"]`. When two renames of a row overlap, a push that confirms the
-later one leaves the earlier one's patch applied over it, which shows the older
-title. A queue only orders the runs of one instance, so issue a row's renames
-from one component:
+For a collection of rows, use one stream entry and filter and sort its rows
+in each view. One patch then reaches every view, and a server render ships
+the rows once. Preserve unchanged row objects when folding changes into a
+map so `h.lazy` can skip those rows.
+
+A run that only patches an open stream doesn't reopen it. Failure drops the
+patch; success holds it until the next element, even one for another row.
+To keep the write visible until the stream catches up, record the written
+row and its version, then overlay it on older rows. Scope these records to
+each client and team, and clear them if the source resets its versions.
+
+Queue same-row renames with `mode: "queue"` and `group: ["id"]`. Otherwise,
+a push can confirm a later rename while an earlier rename's live patch still
+overwrites its title. The queue orders runs only within one component
+instance, so send a row's renames from that instance.
+
+The following example adds the record and overlay to a row stream.
+`changes(teamId)` emits `Snapshot | Upsert | Delete`; `applyChange` folds
+each change into a map, preserving unchanged row objects. `rename` returns
+the server's written row, including its version.
 
 ```ts
-// What this client wrote, by team and id, until that team's stream holds the version.
 class Written extends Context.Service<Written, {
   readonly record: (teamId: string, row: Issue) => void
   readonly overlay: (
@@ -641,7 +646,6 @@ class Written extends Context.Service<Written, {
       record: (teamId, row) => {
         let mine = teams.get(teamId)
         if (mine === undefined) teams.set(teamId, mine = new Map())
-        // Responses can arrive out of order: keep the newest.
         if ((mine.get(row.id)?.version ?? -1) < row.version) {
           mine.set(row.id, row)
         }
@@ -669,7 +673,6 @@ class Issues extends Query.StreamService<Issues>()("issues/Issues", {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const written = yield* Written
     return ({ teamId }) =>
-      // `changes` streams Snapshot | Upsert | Delete, and `applyChange` folds one into the map.
       changes(teamId).pipe(
         Stream.mapAccum(
           () => new Map() as ReadonlyMap<string, Issue>,
