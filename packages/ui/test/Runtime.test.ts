@@ -1593,69 +1593,54 @@ describe("Runtime", () => {
 
     it.effect("a row's teardown names the update whose query patch removed it, a close that shares the render, and nothing when two patches share it", () =>
       Effect.gen(function*() {
-        const Todo = Schema.Struct({ id: Schema.String, title: Schema.String })
-        type Todos = ReadonlyArray<typeof Todo.Type>
-        class GetTodos extends Query.Service<GetTodos>()("todos/GetTodos", {
-          success: Schema.Array(Todo),
-          staleTime: "1 minute"
+        class GetIds extends Query.Service<GetIds>()("ids/GetIds", {
+          success: Schema.Array(Schema.String),
+          staleTime: "Infinity"
         }) {}
-        const without = (id: string) => (todos: Todos) =>
-          todos.filter((t) => t.id !== id)
-        class DeleteTodo extends Command.Service<DeleteTodo>()(
-          "todos/DeleteTodo",
-          {
-            args: { id: Schema.String },
-            optimistic: ({ id }) => [GetTodos.patch({}, without(id))]
-          }
-        ) {}
-        const renamed = (id: string) => (todos: Todos) =>
-          todos.map((t) => t.id === id ? { id, title: "z" } : t)
-        class RenameTodo extends Command.Service<RenameTodo>()(
-          "todos/RenameTodo",
-          {
-            args: { id: Schema.String },
-            optimistic: ({ id }) => [GetTodos.patch({}, renamed(id))]
-          }
-        ) {}
+        // Never-ending writes: only their optimistic patches matter here.
+        class Remove extends Command.Service<Remove>()("ids/Remove", {
+          args: { id: Schema.String },
+          optimistic: ({ id }) => [
+            GetIds.patch({}, (ids) => ids.filter((x) => x !== id))
+          ]
+        }) {}
+        class Append extends Command.Service<Append>()("ids/Append", {
+          args: {},
+          optimistic: () => [GetIds.patch({}, (ids) => [...ids, "c"])]
+        }) {}
         const Row = Component.define({
           name: "Row",
-          props: Todo,
+          props: Schema.Struct({ id: Schema.String }),
           model: Schema.Null,
           message: Schema.Null
         }).make({
           init: () => null,
-          update: ($) => $.run(DeleteTodo.make({ id: $.props.id })),
+          update: ($) => $.run(Remove.make({ id: $.props.id })),
           view: (h) =>
             h.el("button").on("click", null).children("delete " + h.props.id)
         })
-        const ToolbarMessage = UiSchema.TaggedEnum({ Rename: {}, Remove: {} })
         // A sibling of the list, so its updates don't render the list early.
         const Toolbar = Component.define({
           name: "Toolbar",
           model: Schema.Null,
-          message: ToolbarMessage
+          message: Schema.Literals(["Append", "Remove"])
         }).make({
           init: () => null,
           update: ($, message) =>
-            ToolbarMessage.match(message, {
-              Rename: () => $.run(RenameTodo.make({ id: "b" })),
-              Remove: () => $.run(DeleteTodo.make({ id: "a" }))
-            }),
+            $.run(
+              message === "Append" ? Append.make() : Remove.make({ id: "a" })
+            ),
           view: (h) =>
             h.el("div", [
-              h.el("button").on("click", ToolbarMessage.Rename()).children(
-                "rename b"
-              ),
-              h.el("button").on("click", ToolbarMessage.Remove()).children(
-                "remove a"
-              )
+              h.el("button").on("click", "Append").children("append"),
+              h.el("button").on("click", "Remove").children("remove a")
             ])
         })
         const List = Component.define({
           name: "List",
           model: Schema.Boolean,
           message: Schema.Literal("Close"),
-          queries: { todos: { query: GetTodos, args: () => ({}) } }
+          queries: { ids: { query: GetIds, args: () => ({}) } }
         }).make({
           init: () => true,
           update: () => false,
@@ -1663,8 +1648,8 @@ describe("Runtime", () => {
             h.el("div", [
               h.el("button").on("click", "Close").children("close"),
               ...(open
-                ? AsyncResult.getOrElse(h.queries.todos, () => []).map((todo) =>
-                  Row(h, { key: todo.id, props: todo })
+                ? AsyncResult.getOrElse(h.queries.ids, () => []).map((id) =>
+                  Row(h, { key: id, props: { id } })
                 )
                 : [])
             ])
@@ -1680,21 +1665,15 @@ describe("Runtime", () => {
             h.el("main", [Toolbar(h, { props: {} }), List(h, { props: {} })])
         })
         // The causedBy of row a's Unmounted and CommandInterrupted, and the seq
-        // of the update with the given path.
-        const teardown = (by: string, ...clicks: ReadonlyArray<string>) => {
-          let server: Todos = [{ id: "a", title: "x" }, { id: "b", title: "y" }]
-          const write = (f: (todos: Todos) => Todos) =>
-            Effect.sleep("50 millis").pipe(Effect.andThen(Effect.sync(() => {
-              server = f(server)
-            })))
-          return Effect.gen(function*() {
+        // of the update at `by`.
+        const teardown = Effect.fnUntraced(
+          function*(by: string, ...clicks: ReadonlyArray<string>) {
             const root = yield* TestHost.mount(App, {})
             yield* TestHost.settle
             for (const text of clicks) click(root, text)
             yield* TestHost.settle
-            const log = root.log()
             const at = (tag: string, path: string) =>
-              log.find((entry) =>
+              root.log().find((entry) =>
                 entry._tag === tag && "path" in entry && entry.path === path
               )
             const unmounted = at("Unmounted", "/App/List[]/Row[a]")
@@ -1704,35 +1683,34 @@ describe("Runtime", () => {
               at("CommandInterrupted", "/App/List[]/Row[a]")?.causedBy,
               at("Update", by)?.seq
             ]
-          }).pipe(
-            Effect.provide(
-              Layer.mergeAll(
-                DeleteTodo.toLayer(({ id }) => write(without(id))),
-                RenameTodo.toLayer(({ id }) => write(renamed(id)))
-              ).pipe(
-                Layer.provideMerge(
-                  GetTodos.toLayer(() => Effect.sync(() => server))
-                )
+          },
+          Effect.provide(
+            Layer.mergeAll(
+              Remove.toLayer(() => Effect.never),
+              Append.toLayer(() => Effect.never)
+            ).pipe(
+              Layer.provideMerge(
+                GetIds.toLayer(() => Effect.succeed(["a", "b"]))
               )
             )
           )
-        }
+        )
         // The row's own delete patches the list, which unmounts the row.
         const [unmounted, interrupted, own] = yield* teardown(
           "/App/List[]/Row[a]",
           "delete a"
         )
-        assert.deepStrictEqual([unmounted, interrupted], [own, own])
         assert.isDefined(own)
-        // The later rename's patch doesn't replace the close's cause.
+        assert.deepStrictEqual([unmounted, interrupted], [own, own])
+        // The later append's patch doesn't replace the close's cause.
         const [byClose, , close] = yield* teardown(
           "/App/List[]",
           "close",
-          "rename b"
+          "append"
         )
         assert.strictEqual(byClose, close)
         // Distinct query origins share this render, so teardown stays unattributed.
-        const [byRemove] = yield* teardown("", "rename b", "remove a")
+        const [byRemove] = yield* teardown("", "append", "remove a")
         assert.strictEqual(byRemove, undefined)
       }).pipe(provideHost))
 
