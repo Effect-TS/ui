@@ -135,7 +135,7 @@ export const mountEffect = <
   component:
     & Component.Members<Name, Props, Model, Msg, Events, R, V, any>
     & NativeRoot<V>,
-  props: Props | Effect.Effect<Props, never, RP>,
+  props: Component.PropsInput<Props, never, RP>,
   options?: MountOptions<V, RF, Events> | undefined
 ): Effect.Effect<
   Renderer.Root<Model, Msg, Props>,
@@ -230,7 +230,7 @@ export const mount = <
   component:
     & Component.Members<Name, Props, Model, Msg, Events, R, V, any>
     & NativeRoot<V>,
-  props: Props | Effect.Effect<Props, never, RP>,
+  props: Component.PropsInput<Props, never, RP>,
   options?: MountOptions<V, RF, Events> | undefined
 ): Layer.Layer<never, never, Exclude<R | RF | RP, Native.Host> | Surface> =>
   Layer.effectDiscard(mountEffect(component, props, options))

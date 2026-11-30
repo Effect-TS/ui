@@ -59,6 +59,7 @@
  * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
+import type * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import type * as Option from "effect/Option"
 import * as Pipeable from "effect/Pipeable"
@@ -2142,6 +2143,19 @@ export type Any = Mountable<any, any, any>
  */
 export type Props<C> = C extends
   Mountable.Members<infer P, infer _Events, infer _R> ? P : never
+
+/**
+ * The `props` a mount takes: the props, or an Effect that produces them.
+ * Plain props can't be an Effect, so a failing Effect can't pass as a
+ * component's `{}` props.
+ *
+ * @stability experimental
+ * @category utility types
+ * @since 0.1.0
+ */
+export type PropsInput<Props, E = never, R = never> =
+  | (Props & { readonly [Effect.TypeId]?: never })
+  | Effect.Effect<Props, E, R>
 
 /**
  * The events of a component.

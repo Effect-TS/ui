@@ -340,7 +340,7 @@ export const custom = <Steps extends object>(
     const testHost = yield* TestHost.TestHost
     const root: TestHost.TestRoot<any, any, any, any> = yield* caseRun.mount(
       c,
-      TestHost.mount(c.component as any, c.props, {
+      TestHost.mount(c.component as any, c.props as any, {
         hot: caseRun.session(c)
       } as {})
     )

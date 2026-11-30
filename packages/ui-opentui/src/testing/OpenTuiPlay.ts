@@ -691,7 +691,7 @@ export const make = <
   component:
     & Component.Members<Name, Props, Model, Msg, Events, R, V, any>
     & OpenTuiHost.OpenTuiRoot<V>,
-  props: Props | Effect.Effect<Props, never, RP>
+  props: Component.PropsInput<Props, never, RP>
 ): Effect.Effect<
   OpenTuiPlay<Model, Msg, Events, Props>,
   Play.StepError,
