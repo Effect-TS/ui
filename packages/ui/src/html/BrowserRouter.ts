@@ -41,7 +41,9 @@
  *
  * While a `Router.blocked` block is held, `BrowserRouter` requests a browser
  * warning before the page unloads unless `warnOnUnload` is `false`. See
- * `Router.blocked` for the warning's limits.
+ * `Router.blocked` for the warning's limits. While a block with a mapper is
+ * held, it also stops http(s) links and GET forms the routes don't parse,
+ * other sites' included, and reports them to the block.
  *
  * **Example** (A two-page app)
  *
@@ -488,8 +490,18 @@ const make = (
         ? url.hash
         : undefined
     }
+    const parsed = (href: string | undefined) =>
+      href !== undefined && Option.isSome(routes.parse(href)) ? href : undefined
+    /** The href a link or GET form to `url` follows, or undefined when the browser keeps it. */
+    const destination = (url: URL | undefined): string | undefined =>
+      url === undefined ? undefined : parsed(local(url)) ??
+        // A block that reports attempts hears links that leave the routes too.
+        (router.reporting() &&
+            (url.protocol === "http:" || url.protocol === "https:")
+          ? url.href
+          : undefined)
     const follow = (event: Event, href: string | undefined) => {
-      if (href === undefined || Option.isNone(routes.parse(href))) return
+      if (href === undefined) return
       event.preventDefault()
       Effect.runSync(router.navigate(href))
     }
@@ -499,20 +511,20 @@ const make = (
         "localName" in node && (node as Element).localName === "a" &&
         (node as Element).hasAttribute("href")
       )
-    /** The href a click on `anchor` would follow, or undefined when the browser keeps it. */
-    const hrefOf = (anchor: Element): string | undefined => {
+    /** The URL a click on `anchor` opens in this page, or undefined when it opens elsewhere. */
+    const urlOf = (anchor: Element): URL | undefined => {
       const targetAttribute = anchor.getAttribute("target")
       if (
         (targetAttribute !== null && targetAttribute !== "" &&
           targetAttribute !== "_self") ||
         anchor.hasAttribute("download")
       ) return undefined
-      const href = local(
-        new URL(anchor.getAttribute("href")!, document.baseURI)
-      )
-      return href === undefined || Option.isNone(routes.parse(href))
-        ? undefined
-        : href
+      return new URL(anchor.getAttribute("href")!, document.baseURI)
+    }
+    /** The href of a route a click on `anchor` would follow. */
+    const hrefOf = (anchor: Element): string | undefined => {
+      const url = urlOf(anchor)
+      return url && parsed(local(url))
     }
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0) return
@@ -523,7 +535,7 @@ const make = (
       if (anchor === undefined) return
       flushHistory()
       const seq = router.location().seq
-      follow(event, hrefOf(anchor))
+      follow(event, destination(urlOf(anchor)))
       const next = router.location().seq
       // A click that starts no navigation must not replace a pending navigation's link.
       if (next !== seq) followed = { link: anchor, seq: next }
@@ -595,7 +607,7 @@ const make = (
       }
       url.search = search.toString()
       url.hash = ""
-      follow(event, local(url))
+      follow(event, destination(url))
     }
     const handled = new WeakSet<Event>()
     const begin = (event: Event) => {

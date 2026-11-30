@@ -171,8 +171,10 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
       yield* Effect.acquireRelease(
         Effect.sync(() =>
           handle(device)(() => {
-            if (router.blocked()) return true
-            if (router.location().index === 0) return false
+            // A block hears Back, even on the first screen.
+            if (!router.blocked() && router.location().index === 0) {
+              return false
+            }
             Effect.runSync(router.back)
             return true
           }, true)
