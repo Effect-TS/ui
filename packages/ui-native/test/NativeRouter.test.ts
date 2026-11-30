@@ -56,7 +56,8 @@ const Home = Native.component({
 const PersonMessage = UiSchema.TaggedEnum({
   Toggled: {},
   Dirtied: {},
-  Backed: {}
+  Backed: {},
+  Asked: {}
 })
 
 const Person = Native.component({
@@ -65,24 +66,27 @@ const Person = Native.component({
   model: Schema.Struct({
     taking: Schema.Boolean,
     dirty: Schema.Boolean,
-    backs: Schema.Number
+    backs: Schema.Number,
+    asks: Schema.Number
   }),
   message: PersonMessage
 }).make({
-  init: () => ({ taking: false, dirty: false, backs: 0 }),
+  init: () => ({ taking: false, dirty: false, backs: 0, asks: 0 }),
   update: {
     Toggled: ($) => $.evolve({ taking: (taking) => !taking }),
     Dirtied: ($) => $.evolve({ dirty: (dirty) => !dirty }),
-    Backed: ($) => $.evolve({ backs: (backs) => backs + 1 })
+    Backed: ($) => $.evolve({ backs: (backs) => backs + 1 }),
+    Asked: ($) => $.evolve({ asks: (asks) => asks + 1 })
   },
   subscriptions: ({ model }) => [
     model.taking && BackHandler.onPress(PersonMessage.Backed()),
-    model.dirty && Router.blocked("form")
+    model.dirty && Router.blocked("form", () => PersonMessage.Asked())
   ],
   head: ($) => [Head.title(`Person ${$.props.id}`)],
   view: (h, model) =>
     h.view.children(
       h.text(`person ${h.props.id} backs ${model.backs}`),
+      h.text(`asks ${model.asks}`),
       Pressable(h, { onPress: PersonMessage.Toggled() }).children(
         h.text("take back")
       ),
@@ -346,12 +350,13 @@ describe("NativeRouter", { concurrent: false }, () => {
     await app.close()
   })
 
-  it("does nothing on Back while a block is held", async () => {
+  it("reports Back to the block while one is held, and stays", async () => {
     const app = await start()
     await app.press("Ada")
     await app.press("dirty")
     await app.back()
     assert.isTrue(app.shown("person 1 backs 0"))
+    assert.isTrue(app.shown("asks 1"))
     assert.strictEqual(app.exits(), 0)
     await app.press("dirty")
     await app.back()
