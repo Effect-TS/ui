@@ -53,9 +53,8 @@ import * as HtmlServer from "./HtmlServer.ts"
  * `document(rendered)` as `text/html`.
  *
  * The status is 404 for the catch-all `"/*"` route and 200 otherwise.
- * `status` replaces that default, for what the route can't know, such as a
- * record that doesn't exist, or a 500 when `rendered.failures` isn't
- * empty. `budget` and `static` are `renderToHtml`'s options.
+ * `status(route, rendered)` overrides it, for example to return 500 when
+ * `rendered.failures` is nonempty. `budget` and `static` are `renderToHtml`'s options.
  *
  * The Layer captures the component's services when it is built, so provide
  * them with `Layer.provide`. It needs no request service.

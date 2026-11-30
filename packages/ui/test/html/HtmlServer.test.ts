@@ -1296,7 +1296,6 @@ describe("HtmlServer", { concurrent: false }, () => {
         "/Parent/Broken[b]",
         "/Parent/Live[c]"
       ])
-      // Only the thrown view is a failure, not the intentional deferral.
       expect(result.failures).toEqual([
         expect.objectContaining({ path: "/Parent/Broken[b]", in: "view" })
       ])

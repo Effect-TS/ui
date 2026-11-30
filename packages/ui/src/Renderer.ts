@@ -417,8 +417,7 @@ export type ServerNode =
   }
 
 /**
- * The result of `prerender`: the tree to serialise, the state the client
- * adopts, the root's Model, the folded head and the instances that failed.
+ * The server render result, including state for hydration and reported failures.
  *
  * @stability experimental
  * @category models
@@ -431,15 +430,14 @@ export interface Prerendered<out Model, out H = unknown> {
   readonly model: Model | undefined
   /** The head folded with the root vocabulary's merge: an `HtmlHead` for `Html`. */
   readonly head: H
-  /** Each failure the render logged, in order: `[]` for a clean render. */
+  /** Failures in reporting order; empty if none were reported. */
   readonly failures: ReadonlyArray<ServerFailure>
 }
 
 /**
- * A failure reported during a server render. The failed instance renders
- * its `fallback` and the client builds it fresh, as it does an instance
- * deferred on purpose, so only this entry tells them apart. The cause never
- * reaches the state.
+ * A server render failure, excluded from serialized state. `path` identifies
+ * the failed instance; `~deferred` may instead list an ancestor whose subtree
+ * hydration rebuilds. Intentional deferrals do not produce failures.
  *
  * @stability experimental
  * @category models

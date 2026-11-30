@@ -2,4 +2,4 @@
 "@effect/ui": minor
 ---
 
-Server renders now list the instances that failed: `HtmlServer.Rendered` and `Renderer.Prerendered` have a `failures` array, so a handler or test can tell a view defect from an intentional deferral. `HtmlServerHttp.layerHttp`'s `status` callback now takes `(route, rendered)` instead of `(route, model)`. `MessageLog.FailedIn` now lists `"event"`, which handler failures report, in place of the unused `"content"` and `"domEvent"`.
+Add `failures` to `HtmlServer.Rendered` and `Renderer.Prerendered` to distinguish failures from intentional deferrals, and pass the render result instead of the model to `HtmlServerHttp.layerHttp`'s `status` callback. Replace the unused `MessageLog.FailedIn` values `"content"` and `"domEvent"` with `"event"` for handler failures.
