@@ -12,7 +12,9 @@
  * observed. The layer also provides `Native.Host`. Use `setMeasure` to
  * stub measurements and `log()` to inspect view commands and accessibility
  * events. Focus and blur commands do not fire events or show the keyboard;
- * fire those events explicitly and use `showKeyboard` when needed.
+ * fire those events explicitly and use `showKeyboard` when needed. Its
+ * `Networking` module sends `NativeHttpClient`'s requests with `fetch`,
+ * which `setFetch` replaces, and reports them as the platform does.
  *
  * A control sends its event at once. Run `TestHost.settle`, or a Play step,
  * to see the app's update. An alert, prompt or iOS share sheet the app
@@ -85,6 +87,7 @@ import type { TestHost } from "@effect/ui/testing"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as networking from "../internal/networking.ts"
 import { operations } from "../internal/operations.ts"
 import type * as AccessibilityInfo from "../kit/AccessibilityInfo.ts"
 import type * as Alert from "../kit/Alert.ts"
@@ -254,6 +257,12 @@ export interface TestDevice {
   /** Sets which URLs `Linking.openURL` and `Linking.canOpenURL` can open. */
   readonly setOpenable: (canOpen: (url: string) => boolean) => void
   /**
+   * Sets the `fetch` that the `Networking` module, which
+   * `NativeHttpClient` uses, sends requests with. Without one it uses the
+   * global `fetch`.
+   */
+  readonly setFetch: (fetch: typeof globalThis.fetch) => void
+  /**
    * Presses a button on an open alert: by text on the first one, or by a
    * `Choice` on the first shown with its `buttons`. Throws when there's no
    * such alert or button, or when several buttons have the text.
@@ -374,6 +383,7 @@ const build = (
   let initialURL: string | undefined
   let canOpen = (_url: string) => true
   let measure = (_node: TestHost.TestNode): Native.Rect | undefined => undefined
+  let fetch: typeof globalThis.fetch | undefined
 
   const log = (entry: Entry) => {
     entries.push(entry)
@@ -549,6 +559,7 @@ const build = (
   }
 
   const shared: Record<string, unknown> = {
+    Networking: networking.make(ios, emit, () => fetch ?? globalThis.fetch),
     Appearance: {
       getColorScheme: colorScheme,
       setColorScheme: (value: Appearance.ColorScheme | "auto") => {
@@ -822,6 +833,9 @@ const build = (
     },
     setOpenable: (f) => {
       canOpen = f
+    },
+    setFetch: (f) => {
+      fetch = f
     },
     answerAlert: (button) => press("Alert", button),
     dismissAlert: () =>

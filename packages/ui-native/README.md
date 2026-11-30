@@ -15,6 +15,7 @@ React Native vocabulary and Fabric host for `@effect/ui`. Apps render native vie
 - `NativeHost`: `make`, the `Renderer.Host` that builds Fabric shadow trees and commits them to a surface
 - `NativeApp`: `mount`, `mountEffect`, and `register`, which runs an app on every surface native starts; the `Surface` service, whose `props` follow the surface's props as native updates them
 - `NativeRouter`: `layer`, which provides `@effect/ui`'s `Router` on a history in memory, with Android Back and deep links. A root holds its screens with `@effect/ui`'s `RouterStack`
+- `NativeHttpClient`: `layer`, an `HttpClient` on React Native's `Networking` module whose responses stream, and `ResponseType`, which picks text or exact bytes
 - `@effect/ui-native/networking`: opt-in side-effect entry that installs React Native's networking globals (`fetch`, `XMLHttpRequest`, `WebSocket`, `URL`, `AbortController`)
 - `@effect/ui-native/node`: `NativeMetro.withEffectUi`, the Metro configuration, and `NativeVitest.plugin`, the Vitest configuration
 - `@effect/ui-native/testing`: `TestDevice`, a fake `Native.Device` for Play tests
@@ -77,7 +78,7 @@ On Android, Back closes the app when nothing handles it. The kit's `BackHandler.
 
 React Native doesn't load the `expo` package itself: an app that doesn't import it saves about 1 MB of Hermes bytecode.
 
-Networking globals are opt-in, so apps that don't make requests don't bundle React Native's XHR stack. If your app uses `fetch` or `FetchHttpClient`, add `import "@effect/ui-native/networking"` to the entry module.
+For `HttpClient`, provide `NativeHttpClient.layer` rather than `FetchHttpClient.layer`. React Native's `fetch` can't stream a response, so `FetchHttpClient` fails to read `response.stream`, which NDJSON RPC over HTTP reads, and `NativeHttpClient` doesn't need React Native's XHR stack. Networking globals are opt-in: add `import "@effect/ui-native/networking"` to the entry module only if your app uses `fetch`, `XMLHttpRequest` or `WebSocket` directly.
 
 ## Storage and third-party native modules
 

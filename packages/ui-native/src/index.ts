@@ -29,4 +29,10 @@ export * as NativeHost from "./NativeHost.ts"
  * @stability experimental
  * @since 0.1.0
  */
+export * as NativeHttpClient from "./NativeHttpClient.ts"
+
+/**
+ * @stability experimental
+ * @since 0.1.0
+ */
 export * as NativeRouter from "./NativeRouter.ts"

@@ -94,7 +94,7 @@ export default [Platform, title, flavor, topping]
   )
 
   it(
-    "drops unused definitions, kit modules and Css helpers, and keeps opt-in networking",
+    "drops unused definitions, kit modules and Css helpers, and keeps opt-in networking and NativeHttpClient's URL",
     async () => {
       const link = (name: string, target: string) => {
         Fs.mkdirSync(Path.join(root, "node_modules", Path.dirname(name)), {
@@ -150,6 +150,14 @@ NativeApp.register(NativeApp.mount(App, {}))
         "src/networking.ts",
         app(`import "@effect/ui-native/networking"`, "")
       )
+      write(
+        "src/http.ts",
+        app(
+          `import * as NativeHttpClient from "@effect/ui-native/NativeHttpClient"
+;(globalThis as any).http = NativeHttpClient.layer`,
+          ""
+        )
+      )
       const bundle = async (entry: string) => {
         const config = await NativeMetro.withEffectUi<NativeMetro.MetroConfig>(
           { projectRoot: root, resolver: { sourceExts: ["ts", "js"] } },
@@ -170,6 +178,10 @@ NativeApp.register(NativeApp.mount(App, {}))
       assert.notInclude(css, "activityIndicator")
       const networking = await bundle("src/networking.ts")
       assert.include(networking, "react-native/Libraries/Core/setUpXHR")
+      // An HttpClient needs only React Native's URL, not its XHR stack.
+      const http = await bundle("src/http.ts")
+      assert.include(http, "react-native/Libraries/Blob/URL")
+      assert.notInclude(http, "react-native/Libraries/Core/setUpXHR")
     },
     30_000
   )

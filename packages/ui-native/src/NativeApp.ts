@@ -8,8 +8,9 @@
  * `queueMicrotask`, and in development the Fast Refresh client.
  *
  * Networking globals such as `fetch` are not installed by {@link register}.
- * Import `@effect/ui-native/networking` from the entry module if your app
- * makes network requests.
+ * Provide `NativeHttpClient.layer` for `HttpClient`, and import
+ * `@effect/ui-native/networking` from the entry module if your app uses
+ * `fetch` or `WebSocket` directly.
  *
  * @example
  * ```ts

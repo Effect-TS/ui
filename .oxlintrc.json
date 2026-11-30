@@ -62,6 +62,7 @@
   }, {
     "files": [
       "packages/ui-native/src/NativeApp.ts",
+      "packages/ui-native/src/NativeHttpClient.ts",
       "packages/ui-native/src/internal/devOn.ts",
       "packages/ui-native/src/networking/index.ts",
       "packages/ui-native/src/kit/internal/asset.ts",
