@@ -2100,7 +2100,8 @@ const watch = (
             Stream.runForEach(changes, (next) =>
               Effect.sync(() =>
                 onChange(next)
-              ))
+              )),
+            { startImmediately: true }
           )
         )
       ),
