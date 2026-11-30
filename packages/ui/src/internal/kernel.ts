@@ -13,6 +13,7 @@ import * as Context from "effect/Context"
 import type * as Fiber from "effect/Fiber"
 import * as AsyncResult from "effect/reactivity/AsyncResult"
 import { TypeId as FeatureId } from "../Feature.ts"
+import type * as MessageLog from "../MessageLog.ts"
 import type * as Renderer from "../Renderer.ts"
 import * as View from "../View.ts"
 import { propsEqual } from "./equal.ts"
@@ -160,22 +161,7 @@ export interface Next {
 }
 
 /** @internal */
-export type FailedIn =
-  | "init"
-  | "update"
-  | "view"
-  | "event"
-  | "onEmit"
-  | "onFailure"
-  | "fallback"
-  | "layer"
-  | "command"
-  | "subscription"
-  | "mount"
-  | "head"
-  | "send"
-  | "shares"
-  | "shared"
+export type FailedIn = MessageLog.FailedIn
 
 /** @internal */
 export interface Env {

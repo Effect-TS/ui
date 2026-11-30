@@ -84,7 +84,8 @@ import * as server from "./internal/server.ts"
  * `~props` with `includeProps`;
  * pass it to `HtmlHydrate.hydrate`. `model` is the root's Model
  * after the server run, for app code that sets the status (a 404 for a
- * missing record), or `undefined` if the root failed. `head` holds the
+ * missing record), or `undefined` if the root failed. `failures` lists reported
+ * failures, including the root's (see `Renderer.ServerFailure`). `head` holds the
  * `<title>`, meta, link and JSON-LD tags, and `htmlAttributes` and
  * `bodyAttributes` the attributes for `<html ${htmlAttributes}>` and
  * `<body ${bodyAttributes}>`. All of them are escaped.
@@ -97,6 +98,7 @@ export interface Rendered<out Model> {
   readonly html: string
   readonly state: Renderer.State
   readonly model: Model | undefined
+  readonly failures: ReadonlyArray<Renderer.ServerFailure>
   readonly head: string
   readonly htmlAttributes: string
   readonly bodyAttributes: string
@@ -156,8 +158,8 @@ const serverHtmlHost: Context.Service.Shape<typeof Html.Host> = {
  * it, or that `Component.provide(..., { server: false })` keeps off the
  * server, renders its feature children's `fallback`, and the client builds
  * that instance fresh. A fetch that misses it isn't shipped, and the client
- * fetches it after hydration. A defect renders the child's `fallback`, and
- * the client builds the child fresh.
+ * fetches it after hydration. A child view defect is listed in `failures`,
+ * renders the child's `fallback`, and causes the client to rebuild the child.
  *
  * `props` may be an Effect, such as `Router.props(AppRoute)` under
  * `Router.static`, run once before `init`. Its requirements are added to the
@@ -239,6 +241,7 @@ export const renderToHtml = <
           html: writer.html(),
           state: rendered.state,
           model: rendered.model,
+          failures: rendered.failures,
           head: server.headTags(head),
           htmlAttributes: server.attributes(server.htmlOwned(head)),
           bodyAttributes: server.attributes(server.bodyOwned(head))
@@ -294,6 +297,7 @@ export const serializeState = (state: Renderer.State): string =>
  *   html: "<h1>Home</h1>",
  *   state: {},
  *   model: undefined,
+ *   failures: [],
  *   head: "<title>Home</title>",
  *   htmlAttributes: "lang=\"en\"",
  *   bodyAttributes: ""

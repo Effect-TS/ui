@@ -1296,6 +1296,9 @@ describe("HtmlServer", { concurrent: false }, () => {
         "/Parent/Broken[b]",
         "/Parent/Live[c]"
       ])
+      expect(result.failures).toEqual([
+        expect.objectContaining({ path: "/Parent/Broken[b]", in: "view" })
+      ])
       expect(builds).toBe(0)
       // Only update's Commands are logged and reported, its interrupt included. init's was dropped silently.
       const dropped = log.entries().filter((entry) =>
@@ -4280,6 +4283,7 @@ describe("HtmlServer.document", () => {
     html: "<h1>Home</h1>",
     state: { "~static": true, note: "</script>" },
     model: undefined,
+    failures: [],
     head: "<title>Home</title>",
     htmlAttributes: "lang=\"en\"",
     bodyAttributes: ""

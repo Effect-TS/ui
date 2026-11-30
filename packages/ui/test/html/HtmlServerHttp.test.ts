@@ -122,13 +122,13 @@ describe("HtmlServerHttp.layerHttp", { concurrent: false }, () => {
     assert.strictEqual(normalised.headers.get("location"), "/list")
   })
 
-  it("lets status replace the default, from the route and the root's Model", async () => {
+  it("lets status replace the default, from the route and the render", async () => {
     const seen: Array<unknown> = []
     const withStatus = layerHttp(App, {
       routes: AppRoute,
       document,
-      status: (route, model) => {
-        seen.push(model?.route)
+      status: (route, rendered) => {
+        seen.push(rendered.model?.route)
         return route._tag === "Person" && route.params.id === 9 ? 410 : 200
       }
     }).pipe(Layer.provide(People.layer))

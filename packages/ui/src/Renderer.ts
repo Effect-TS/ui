@@ -37,6 +37,7 @@ import type * as Kernel from "./internal/kernel.ts"
 import * as owners from "./internal/owners.ts"
 import * as runtime from "./internal/runtime.ts"
 import * as services from "./internal/services.ts"
+import type * as MessageLog from "./MessageLog.ts"
 import type * as Mount from "./Mount.ts"
 import type * as View from "./View.ts"
 
@@ -416,8 +417,7 @@ export type ServerNode =
   }
 
 /**
- * The result of `prerender`: the tree to serialise, the state the client
- * adopts, the root's Model and the folded head.
+ * The server render result, including state for hydration and reported failures.
  *
  * @stability experimental
  * @category models
@@ -430,6 +430,23 @@ export interface Prerendered<out Model, out H = unknown> {
   readonly model: Model | undefined
   /** The head folded with the root vocabulary's merge: an `HtmlHead` for `Html`. */
   readonly head: H
+  /** Failures in reporting order; empty if none were reported. */
+  readonly failures: ReadonlyArray<ServerFailure>
+}
+
+/**
+ * A server render failure, excluded from serialized state. `path` identifies
+ * the failed instance; `~deferred` may instead list an ancestor whose subtree
+ * hydration rebuilds. Intentional deferrals do not produce failures.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ServerFailure {
+  readonly path: string
+  readonly in: MessageLog.FailedIn
+  readonly cause: Cause.Cause<unknown>
 }
 
 /**

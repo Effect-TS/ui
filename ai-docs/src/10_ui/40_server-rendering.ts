@@ -71,8 +71,8 @@ const Pages = layerHttp(App, {
     <script type="module" src="/client.js"></script>
   </body>
 </html>`
-  // `status: (route, model) => number` replaces the default status, for what
-  // the route can't know, such as a note id that doesn't exist.
+  // Use `status: (route, rendered) => number` to override the HTTP status,
+  // for example to return 500 when `rendered.failures` is nonempty.
 }).pipe(
   // The Layer captures the render's services when the server starts, so
   // they are shared by every request. For a service that belongs to the
