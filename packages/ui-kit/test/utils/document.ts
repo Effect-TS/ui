@@ -1,9 +1,30 @@
 import { Effect } from "effect"
 
-/** Long enough for a mount, its first frame and the messages they send. */
-export const tick = Effect.promise(() =>
-  new Promise<void>((resolve) => setTimeout(resolve, 60))
-)
+const wait = (millis: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, millis))
+
+/**
+ * Extra turns let frame callbacks and their follow-up tasks run when load
+ * delays them past the initial timer.
+ */
+export const tick = Effect.promise(async () => {
+  await wait(60)
+  let changed = false
+  const observer = new MutationObserver(() => (changed = true))
+  observer.observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true
+  })
+  for (let turns = 0, still = 0; still < 5 && turns < 200; turns++) {
+    const focused = document.activeElement
+    changed = false
+    await wait(0)
+    still = changed || document.activeElement !== focused ? 0 : still + 1
+  }
+  observer.disconnect()
+})
 
 /** An element in the document to mount in, removed as the scope closes. */
 export const container = Effect.acquireRelease(
