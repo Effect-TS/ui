@@ -209,8 +209,9 @@ export type SearchPatch<R> = [R] extends [{ readonly search: infer Q }] ?
  * forward to another entry of the same route emit the current location
  * again too, with that entry's `index`.
  *
- * `settled` starts with the latest `Settled`, if any, then emits each
- * navigation as it settles: see `Settled`.
+ * `settled` replays the latest `Settled`, if any, then emits new settles
+ * after the host handles scroll, announcements and focus. See `Settled`
+ * for initial-load and superseded-navigation behavior.
  *
  * @stability experimental
  * @category models
@@ -1450,45 +1451,42 @@ export interface History {
 }
 
 /**
- * A navigation the Router has finished: the first flush, from the one in
- * which the root received it, in which no provided Layer build begun since is
- * still pending.
- * The browser Router scrolls, announces and moves focus then.
+ * A page load or navigation whose DOM has committed, before browser paint.
+ * Queries may still be loading.
  *
  * **Details**
  *
- * Settled is the flush that commits the new page's DOM, before it is painted.
- * It doesn't wait for queries: a page showing its loading state has settled.
+ * A navigation settles when the first attached root flushes after receiving
+ * it, with no provided Layer build begun since still pending and no child
+ * waiting for hydrated or restored state to decode.
  *
- * The initial location settles too, quietly and without scroll, at the first
- * flush of the first root in which no Layer build is pending, hydration
- * included. Its `seq` is `0` and `from` is `""`, so it ends a page-load
- * span. A navigation that starts before then supersedes it, and it never
- * settles.
+ * The initial location settles once that root flushes with no pending Layer
+ * builds or state decoding. It has `location.seq: 0`, `from: ""`,
+ * `quiet: true` and `scroll: false`. Use it to end a page-load span.
+ * If a navigation starts first, the initial location never settles.
  *
- * Navigations and settles don't pair one to one: a superseded navigation
- * never settles, and a quiet one that supersedes a loud one settles under its
- * own `seq`. A span for the navigation with `seq` `n` ends at the first
- * `Settled` whose `location.seq` is `n` or more, or at the next change.
+ * Superseded navigations never settle. To avoid leaving a span open, end
+ * the span for sequence `n` at the first settle with `location.seq >= n`,
+ * or at the next value from `changes`.
  *
- * A quiet navigation stays on the page, and the host
- * neither announces it nor moves focus. These are quiet:
+ * A quiet navigation stays on the page; the host neither announces it nor
+ * moves focus. These navigations are quiet:
  *
  * - a `patchSearch`, replace or push;
  * - a replace to the same page: the same tag and pathname;
  * - back and forward between entries of the same page.
  *
  * A push to the same page, such as a `?page=2` link or a GET form, is loud.
- * A quiet navigation that supersedes a loud one before it settles is
- * settled loud, with it.
+ * A quiet navigation that supersedes a loud one settles loud, under its
+ * own `location.seq`.
  *
- * **Example** (Logging each page load and navigation)
+ * **Example** (Logging settled page loads and navigations)
  *
  * ```ts
  * import { Effect, Stream } from "effect"
  * import { Router } from "@effect/ui"
  *
- * const traceNavigations = Effect.gen(function*() {
+ * const logSettled = Effect.gen(function*() {
  *   const router = yield* Router.Router
  *   yield* Stream.runForEach(router.settled, (settled) =>
  *     Effect.log(
@@ -1504,7 +1502,7 @@ export interface History {
  */
 export interface Settled {
   readonly location: Location
-  /** The pathname before the navigation. */
+  /** The pathname before the navigation, or `""` for the initial load. */
   readonly from: string
   /** The history entry's index. */
   readonly index: number
@@ -1533,8 +1531,8 @@ export interface Options {
   readonly routes: Route.AnyUnion
   readonly history: History
   /**
-   * Called once per navigation when it settles, before `Router.settled`
-   * emits it. Hosts use it for scroll, announcements and focus.
+   * Called when the initial load or a navigation settles, before
+   * `Router.settled` emits it. Hosts use it for scroll, announcements and focus.
    */
   readonly onSettled?: ((settled: Settled) => void) | undefined
   /**
@@ -2049,7 +2047,6 @@ const build = (
         publishing = false
       }
     }
-    /** A stream that starts with `first()`, if any, then emits what `set`'s listeners receive. */
     const feed = <A>(
       set: Set<(value: A) => void>,
       first: () => A | undefined
@@ -2112,11 +2109,10 @@ const build = (
     const changes = feed(listeners, () => current)
     const settledListeners = new Set<(settled: Settled) => void>()
     let lastSettled: Settled | undefined
-    // Set before the host hook runs, so a flush it causes doesn't settle the initial location again.
     let loaded = false
     const settled = feed(settledListeners, () => lastSettled)
     const settle = (done: Settled) => {
-      // After the host hook, so a subscriber it starts sees `done` once, after the host handled it.
+      // Publish after the hook so a subscriber it starts receives this settle only once.
       options.onSettled?.(done)
       lastSettled = done
       for (const listener of settledListeners) listener(done)
@@ -2437,10 +2433,10 @@ const build = (
       afterFlush: (root, info) => {
         if (info.buildsPendingSince(0) === 0) {
           forgetRestoring(root)
-          // The initial location settles once, unless a navigation superseded it first.
           if (
             !loaded && root === primary() && !info.decoding()
           ) {
+            // Prevent a flush in the host hook from settling the initial load again.
             loaded = true
             if (current.seq === 0) {
               settle({

@@ -1056,7 +1056,6 @@ describe("Router", { concurrent: false }, () => {
           ]),
           [[0, "initial", "", "Slow · App", true, false]]
         )
-        // A subscriber that starts late sees the latest settle, then each new one.
         const seen = yield* router.settled.pipe(
           Stream.take(2),
           Stream.runCollect,
@@ -1491,7 +1490,7 @@ describe("Router.patchSearch", { concurrent: false }, () => {
         )
         // The page keyed by its path stayed mounted.
         assert.strictEqual(mounts(root), 1)
-        // Every navigation settles, quietly. The first of the two writers was superseded before it settled.
+        // The first writer was superseded; the remaining navigations settle quietly.
         assert.deepStrictEqual(quietness(settled), [
           "initial /search?utm_source=news&q=z quiet",
           "replace /search?q=a&utm_source=news quiet",

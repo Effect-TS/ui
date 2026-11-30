@@ -454,7 +454,7 @@ describe("NativeRouter", { concurrent: false }, () => {
 
   it("settles with the top screen's title, and announces nothing", async () => {
     const app = await start()
-    // Subscribed after the first screen settled, which it still sees.
+    // Replay includes the first screen, which has already settled.
     const titles = Effect.runPromise(
       app.router.settled.pipe(
         Stream.map(({ title }) => title),

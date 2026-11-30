@@ -442,7 +442,7 @@ export const make = (options: Options): StateRestore => {
     restored: (inst) => restored.has(inst),
     hold,
     holding: () => {
-      // As `Kernel.settle`: a child replaced or closed before it decodes never shows.
+      // Ignore replaced or closed children, as in `Kernel.settle`.
       for (const { owner, rec } of waitingFor.values()) {
         if (rec.inst === owner && !owner.closed) return true
       }

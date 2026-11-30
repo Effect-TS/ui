@@ -702,7 +702,6 @@ describe("history restore of a page whose hydration hasn't settled", {
 
   it.effect("the initial location and a Back settle once the form's state decodes", () => {
     const history = Router.memoryHistory("/")
-    // Whether the form was on screen at each settle.
     const settled: Array<[string, boolean]> = []
     return Effect.gen(function*() {
       const { open, root } = yield* visit("late form")
@@ -883,7 +882,7 @@ describe("history restore of a page whose hydration hasn't settled", {
       yield* tick
       root.send(Msg.Go())
       yield* tick
-      // The push settles on its own page while the Back it superseded still decodes, which never settles.
+      // The push settles without waiting for the superseded Back to decode.
       const pushed = ["initial 0", "push 1", "push 3"]
       assert.deepStrictEqual(settled, pushed)
       yield* Deferred.succeed(latch, undefined)

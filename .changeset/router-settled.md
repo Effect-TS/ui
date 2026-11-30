@@ -3,4 +3,4 @@
 "@effect/ui-native": minor
 ---
 
-Add `Router.settled`, a stream of settled navigations that now includes the initial page load, so apps can end a span per page load and navigation. `NativeRouter` and `RouterStack` drop their `onSettled` option in favour of it.
+Add `Router.settled` to observe initial page loads and settled navigations, with replay of the latest settle. Remove `NativeRouter.Options.onSettled` and `RouterStack.Options.onSettled`; use `router.settled` instead.
