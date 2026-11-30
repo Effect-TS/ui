@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import type * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
-import { isElement } from "./dom.ts"
+import { composedParent, isElement } from "./dom.ts"
 
 type Provider = { readonly direction: string } | undefined
 
@@ -30,9 +30,6 @@ const watchers = new WeakMap<
   }
 >()
 
-const above = (node: Node): Node | null =>
-  node.parentNode ?? (node as Partial<ShadowRoot>).host ?? null
-
 const observeIn = (
   root: Node,
   Observer: typeof MutationObserver,
@@ -49,7 +46,11 @@ const observeIn = (
       const changed = new Set<Node>()
       for (const record of records) changed.add(record.target)
       for (const [element, read] of reads) {
-        for (let at: Node | null = element; at !== null; at = above(at)) {
+        for (
+          let at: Node | null = element;
+          at !== null;
+          at = composedParent(at)
+        ) {
           if (changed.has(at)) {
             read()
             break

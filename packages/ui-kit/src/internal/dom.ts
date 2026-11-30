@@ -1,6 +1,9 @@
 export const isElement = (node: unknown): node is Element =>
   (node as Node | null)?.nodeType === 1
 
+export const composedParent = (node: Node): Node | null =>
+  node.parentNode ?? (node as Partial<ShadowRoot>).host ?? null
+
 export const rootOf = (node: Element): Document | ShadowRoot =>
   node.isConnected
     ? node.getRootNode() as Document | ShadowRoot

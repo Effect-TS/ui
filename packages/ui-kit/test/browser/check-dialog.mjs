@@ -57,9 +57,40 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     openAfterEscape
   )
 
+  // Keys typed after an iframe shown above the modal takes focus stay in the
+  // dialog, as the iframe's own document sends the dialog no focus events.
+  await page.goto(url + "dialog.html")
+  await page.locator("[data-dialog-portal] input").waitFor()
+  await page.evaluate(async () => {
+    const frame = document.createElement("iframe")
+    frame.popover = "manual"
+    frame.srcdoc = "<input id=f>"
+    const loaded = new Promise((resolve) => (frame.onload = resolve))
+    document.body.append(frame)
+    await loaded
+    frame.showPopover()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    document.querySelector("[data-dialog-portal] input").focus()
+    frame.contentDocument.getElementById("f").focus()
+  })
+  await page.waitForTimeout(50)
+  await page.keyboard.type("test")
+  const typed = await page.evaluate(() => ({
+    frame: document.querySelector("iframe").contentDocument.getElementById("f")
+      .value,
+    dialog: document.querySelector("[data-dialog-portal] input").value
+  }))
+  expect(
+    typed.frame === "" && typed.dialog === "test",
+    "Keys typed after an iframe above a modal takes focus stay in the dialog",
+    typed
+  )
+
   // A closed root hides where an event came from, so these need its own tree.
+  // A modal's page is inert, so the layer above can only take focus with
+  // trap-focus.
   const aboveInClosedRoot = async () => {
-    await page.goto(url + "dialog.html?shadow=closed")
+    await page.goto(url + "dialog.html?shadow=closed&trapFocus")
     await page.waitForFunction(() =>
       shadow.querySelector("[data-dialog-portal] input") !== null
     )

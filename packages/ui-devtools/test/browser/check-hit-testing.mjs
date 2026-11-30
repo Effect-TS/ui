@@ -26,8 +26,10 @@ await run("hit testing", async ({ browser, failures, url }) => {
     await page.waitForTimeout(100)
     const box = await shape.boundingBox()
     const name = position + (open ? " panel" : " launcher")
-    const host = await page.locator("iframe[data-effect-ui-devtools]").boundingBox()
-    const content = await frame.locator(open ? ".panel" : ".launch").boundingBox()
+    const host = await page.locator("iframe[data-effect-ui-devtools]")
+      .boundingBox()
+    const content = await frame.locator(open ? ".panel" : ".launch")
+      .boundingBox()
     if (Math.abs(host.height - content.height) > 1) {
       failures.push(name + ": frame taller than its visible content")
     }

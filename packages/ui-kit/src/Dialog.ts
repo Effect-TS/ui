@@ -84,8 +84,9 @@
  * Focus already inside the popup stays. Opened by touch, it focuses the popup
  * instead of the first field, so the on-screen keyboard doesn't open, but
  * still focuses an `initialFocus` element. `initialFocus: false` leaves focus
- * where it is. When the focused element inside is removed or hidden, focus
- * moves to the popup.
+ * where it is unless `modal: true`, which focuses the popup because the
+ * background is inert. When the focused element inside is removed or hidden,
+ * focus moves to the popup.
  *
  * As soon as the close starts, focus moves to the `finalFocus` element,
  * unless the dialog closed because focus left it, or because a press outside
@@ -97,25 +98,33 @@
  * once the finger lifts, so a tap on a field of the page keeps the field
  * focused. The popup is `inert` while the dialog closes, so during the exit
  * transition Tab skips it and screen readers don't reach it. Tab stays
- * inside a dialog with `modal: true` or `modal: "trap-focus"`.
+ * inside a dialog with `modal: true` or `modal: "trap-focus"`. Containment
+ * covers this document only: a modal takes back focus moved from the page
+ * into an iframe behind it, but not focus moved from one iframe's document
+ * straight into another's.
  *
  * **Modes**
  *
- * - `modal: true`, the default: the page behind takes no presses, the page
- *   doesn't scroll, focus stays inside, and the page is hidden from screen
- *   readers.
+ * - `modal: true`, the default: the page behind is `inert`, so it takes no
+ *   presses or focus and is hidden from screen readers and find-in-page, and
+ *   it doesn't scroll. Focus stays inside.
  * - `modal: "trap-focus"`: focus stays inside and the page is hidden from
- *   screen readers, but the page behind still scrolls and takes clicks.
+ *   screen readers with `aria-hidden`, but the page behind still scrolls and
+ *   takes clicks.
  * - `modal: false`: the page stays usable, and the dialog asks to close when
  *   focus leaves it.
  *
- * The popup has `aria-modal="true"` in the first two modes.
- *
- * The page is hidden with `aria-hidden` on everything outside the dialog,
- * except live regions such as the toasts. The scroll lock keeps the space of
- * the scrollbar, so the page doesn't shift, and leaves a lock the page
- * already has alone. Both end as soon as the close starts, so the page takes
- * presses and scrolls during the exit transition.
+ * The popup has `aria-modal="true"` in the first two modes. Live regions, such
+ * as the toasts, are never hidden, and what the page adds while the dialog is
+ * open is hidden too. So is a popover shown above it, except the DevTools
+ * inspector. A dialog opened later with `modal: false` stays usable above a
+ * modal one. The scroll lock keeps the space of the scrollbar, so the page
+ * doesn't shift, and leaves a lock the page already has alone. It also stops
+ * one-finger drags outside the popup, which scroll the page on iOS Safari
+ * otherwise. Give a scrolling popup `overscroll-behavior: contain` so its
+ * scroll doesn't carry on to the page there. Background hiding and scroll
+ * locking end as soon as the close starts, so the page takes presses and
+ * scrolls during the exit transition.
  *
  * A press outside the popup asks the topmost dialog to close: a click with
  * the main mouse button that starts and ends outside, or one finger. A press
@@ -137,13 +146,11 @@
  * viewport, a finger closes the dialog as it touches and the tap's click is
  * dropped, so it doesn't land on the page behind it.
  *
- * The modal is the kit's, not the browser's: find-in-page and a script's
- * `focus()` still reach the page behind it. On Android, in a browser with
- * `CloseWatcher` such as Chrome, the back gesture asks the topmost open
- * dialog to close, with `close-watcher`, and a refused close keeps it open as
- * often as back is used. Firefox on Android has no `CloseWatcher`, so back
- * doesn't reach the dialog there. On desktop and iOS, close requests other
- * than Escape don't reach it.
+ * On Android, in a browser with `CloseWatcher` such as Chrome, the back
+ * gesture asks the topmost open dialog to close, with `close-watcher`, and a
+ * refused close keeps it open as often as back is used. Firefox on Android
+ * has no `CloseWatcher`, so back doesn't reach the dialog there. On desktop
+ * and iOS, close requests other than Escape don't reach it.
  *
  * **In place**
  *
@@ -158,8 +165,8 @@
  * card. Popups in the top layer, such as the toasts, stay above it.
  *
  * A dialog in place is never modal, whatever `modal` says: no scroll lock,
- * no `aria-hidden` and no layer over the viewport. It still asks to close
- * on Escape, a press outside and focus leaving it.
+ * nothing hidden or inert and no layer over the viewport. It still asks to
+ * close on Escape, a press outside and focus leaving it.
  *
  * **Nesting**
  *
@@ -287,8 +294,8 @@ import {
   topFor
 } from "./internal/layers.ts"
 import {
-  hideOthers,
-  lockScroll,
+  blocked,
+  holdLayer,
   modalOf,
   nextLayerOrder
 } from "./internal/modal.ts"
@@ -375,8 +382,9 @@ export type DialogInteraction = typeof DialogInteraction.Type
  *   attributes, and its backdrop draws. It is still on top, so only it hears
  *   Escape and outside presses. For a popup that isn't a second dialog to
  *   the user, such as a date picker in a form.
- * - `initialFocus`: `false` leaves focus where it is when the dialog opens.
- *   Clearing it while the dialog is open moves focus in as an open does.
+ * - `initialFocus`: `false` leaves focus where it is when the dialog opens,
+ *   or with `modal: true` focuses the popup. Clearing it while the dialog is
+ *   open moves focus in as an open does.
  * - `finalFocus`: `false` leaves focus where it is when the dialog closes.
  * - `id`: the popup's `id`, generated when left out. Set it to pair the
  *   dialog with a `DialogTrigger` drawn somewhere else, as its `popupId`.
@@ -677,8 +685,10 @@ const TrackDialog = Mount.makeStream(
 
       const focusFirst = (from: Element | null) => {
         const root = popup()
-        if (root.contains(from)) return
+        if (from !== root && root.contains(from)) return
         if (!current.initialFocus) {
+          // The page behind a modal is inert, so focus can't stay there.
+          if (current.modal === true) return handOff(root)
           const focused = focusedNow()
           if (focused === null || !node.contains(focused)) return
           if (
@@ -698,16 +708,32 @@ const TrackDialog = Mount.makeStream(
         handOff(marked ?? root, visible)
       }
 
+      // iOS Safari scrolls the page under `overflow: hidden`, so a modal
+      // cancels drags on the kit's layer, the backdrop or the viewport, but
+      // not a pinch zoom.
+      const onTouchMove = (event: TouchEvent) => {
+        if (
+          event.touches.length < 2 && !popup().contains(event.target as Node)
+        ) event.preventDefault()
+      }
       let release: (() => void) | undefined
       const hold = () => {
         release?.()
         release = undefined
-        if (!current.open || current.modal === false) return
-        const shown = hideOthers(node, order)
-        const unlock = current.modal === true ? lockScroll(document) : undefined
+        if (!current.open) return
+        const modal = current.modal === true
+        const held = holdLayer(node, order, {
+          scroll: modal,
+          touch: false,
+          hide: [],
+          mode: modal ? "inert" : current.modal === false ? "keep" : "hide"
+        })
+        if (modal) {
+          node.addEventListener("touchmove", onTouchMove, { passive: false })
+        }
         release = () => {
-          shown()
-          unlock?.()
+          held()
+          node.removeEventListener("touchmove", onTouchMove)
         }
       }
 
@@ -852,8 +878,19 @@ const TrackDialog = Mount.makeStream(
         handoff = true
         queueMicrotask(() => (handoff = false))
       }
+      // Takes focus back from what `inert` misses, and reports whether it did.
+      const reclaim = (target: Node | null): boolean => {
+        if (!current.open || target === null || !blocked(node, target)) {
+          return false
+        }
+        if (lastFocused === null || !takes(lastFocused)) handOff(popup())
+        return true
+      }
+      // Focus moving into an iframe's document sends this one only `blur`.
+      const onBlur = () => queueMicrotask(() => reclaim(focusedNow()))
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
+        if (reclaim(target)) return
         focusInside = target !== null && node.contains(target)
         if (focusInside) lastFocused = target as HTMLElement
         else if (isHTMLElement(target) && visited.push(target) > 20) {
@@ -971,9 +1008,12 @@ const TrackDialog = Mount.makeStream(
         if (next.open && next.triggerId !== previous.triggerId) {
           trigger = findTrigger() ?? trigger
         }
+        // Focus left on the page moves in once the page turns inert.
         if (
-          next.open && previous.open && next.initialFocus &&
-          !previous.initialFocus
+          next.open && previous.open &&
+          (next.initialFocus && !previous.initialFocus ||
+            next.modal === true && previous.modal !== true &&
+              !node.contains(focusedNow()))
         ) opening(focusedNow())
         if (next.open !== previous.open || next.modal !== previous.modal) hold()
         if (next.open !== previous.open) rewatch(stack)
@@ -1018,6 +1058,7 @@ const TrackDialog = Mount.makeStream(
           listenTrees(node, "focusin", onFocusIn, captured)
           node.addEventListener("beforetoggle", onBeforeToggle, { signal })
           node.addEventListener("focusout", onFocusOut, { signal })
+          document.defaultView?.addEventListener("blur", onBlur, { signal })
           if (document.body !== null) {
             page.observe(document.body, { subtree: true, childList: true })
           }
