@@ -897,6 +897,8 @@ export type ClickPayload = PointerPayload | { readonly pointerId?: undefined }
  * @since 0.1.0
  */
 export interface ScrollPayload {
+  /** @internal The platform delivering the scroll event. */
+  readonly platform?: string | undefined
   readonly x: number
   readonly y: number
   readonly contentWidth: number
@@ -1189,7 +1191,7 @@ export class Host extends Context.Service<Host, {
  * @since 0.1.0
  */
 export interface Device {
-  /** `Platform.OS`: `"android"` or `"ios"`, and `"unknown"` off a device. */
+  /** `Platform.OS`: `"android"`, `"ios"`, or `"macos"` under react-native-macos, and `"unknown"` off a device. */
   readonly os: string
   /** Listens for an event native sends the app, such as `keyboardDidShow`, until the returned function is called. */
   readonly on: (event: string, listener: (payload: any) => void) => () => void

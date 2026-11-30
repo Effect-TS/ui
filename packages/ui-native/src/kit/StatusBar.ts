@@ -67,7 +67,8 @@ export type Animation = "none" | "fade" | "slide"
 
 const name = "StatusBarManager"
 
-const ios = (d: Native.Device) => d.os === "ios"
+// Only Android's setters lack the animation argument.
+const android = (d: Native.Device) => d.os === "android"
 
 /**
  * The status bar's height in points, 0 off a device.
@@ -81,14 +82,14 @@ export const height: Effect.Effect<number> = Native.Device.useSync((d) =>
 )
 
 const style = (d: Native.Device, value: Style, animated: boolean) =>
-  ios(d)
-    ? d.module(name)?.setStyle(value, animated)
-    : d.module(name)?.setStyle(value)
+  android(d)
+    ? d.module(name)?.setStyle(value)
+    : d.module(name)?.setStyle(value, animated)
 
 const hide = (d: Native.Device, value: boolean, animation: Animation) =>
-  ios(d)
-    ? d.module(name)?.setHidden(value, animation)
-    : d.module(name)?.setHidden(value)
+  android(d)
+    ? d.module(name)?.setHidden(value)
+    : d.module(name)?.setHidden(value, animation)
 
 /**
  * What a `configure` sets. A field it leaves out is the one before's.

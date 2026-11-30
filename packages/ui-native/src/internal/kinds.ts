@@ -27,6 +27,7 @@ const relay = (name: string) => (n: NativeNode, event: any, host: ViewHost) =>
     n,
     name,
     {
+      ...(host.os === "macos" ? { platform: host.os } : {}),
       x: event?.contentOffset?.x ?? 0,
       y: event?.contentOffset?.y ?? 0,
       contentWidth: event?.contentSize?.width ?? 0,
@@ -49,7 +50,7 @@ const momentum =
 
 // React Native's rates for the presets; Fabric takes only a number.
 const decelerationRate = (n: NativeNode, value: unknown, host: ViewHost) => {
-  const ios = host.os === "ios"
+  const ios = host.os !== "android"
   host.set(
     n,
     "decelerationRate",
@@ -121,7 +122,7 @@ const iosTextDefaults = { ...textDefaults, accessible: true }
 const text: ViewKind = {
   // Fabric represents text nested inside text as virtual text.
   viewName: (n) => n.parent?.kind.text === true ? "RCTVirtualText" : "RCTText",
-  defaults: (host) => host.os === "ios" ? iosTextDefaults : textDefaults,
+  defaults: (host) => host.os === "android" ? textDefaults : iosTextDefaults,
   text: true
 }
 
@@ -166,7 +167,7 @@ const input: ViewKind = {
   // Fabric maps both iOS text input names to one `TextInput` component,
   // which swaps `UITextField` for `UITextView` when `multiline` changes.
   viewName: (_, host) =>
-    host.os === "ios" ? "RCTSinglelineTextInputView" : "AndroidTextInput",
+    host.os === "android" ? "AndroidTextInput" : "RCTSinglelineTextInputView",
   defaults: {
     accessible: true,
     autoCapitalize: "sentences",
@@ -237,6 +238,7 @@ export const layouts = new Map<string, object>()
  */
 export const kinds = new Map<string, ViewKind>([
   ["view", { viewName: "RCTView" }],
+  ["virtualListStickyHeader", { viewName: "EffectUIStickyHeader" }],
   ["scroll", scroll],
   ["text", text],
   ["input", input]

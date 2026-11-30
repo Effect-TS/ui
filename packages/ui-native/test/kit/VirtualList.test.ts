@@ -13,7 +13,7 @@ import * as FakeFabric from "../utils/FakeFabric.ts"
 
 const Message = UiSchema.TaggedEnum({ Set: { props: Schema.Unknown } })
 
-const setup = async (initial: VirtualListProps) => {
+const setup = async (initial: VirtualListProps, nativeDock = false) => {
   const Screen = Native.component({
     name: "Screen",
     model: Schema.Struct({ props: Schema.Unknown }),
@@ -41,8 +41,9 @@ const setup = async (initial: VirtualListProps) => {
       })
   })
   const events: Array<VirtualListEvents> = []
-  const mounted = await FakeFabric.mount((root) =>
-    Renderer.mount(Screen, {}, root)
+  const mounted = await FakeFabric.mount(
+    (root) => Renderer.mount(Screen, {}, root),
+    { os: nativeDock ? "macos" : "ios" }
   )
   const settle = async () => {
     for (let i = 0; i < 4; i++) await mounted.settle()
@@ -162,6 +163,8 @@ describe("VirtualList", () => {
         [30, 39, false, false]
       ]
     )
+    await list.scrollTo(2420, 4020)
+    assert.include(list.children(), " 60 ")
     await list.close()
   })
 
@@ -195,43 +198,86 @@ describe("VirtualList", () => {
     await list.close()
   })
 
-  it("keeps the active sticky row with spacers, holds rows when content grows, and anchors scroll on the window's first row", async () => {
-    const keys = Array.from({ length: 1000 }, (_, i) => "k" + i)
-    const list = await setup({ keys, itemSize: 40, sticky: [0, 100, 400] })
+  it("uses the last layout when a row returns to its measured size within a batch", async () => {
+    const props = { count: 100, itemSize: 40 }
+    const list = await setup(props)
     await list.layOut()
-    await list.scrollTo(20 + 300 * 40)
-    assert.strictEqual(
-      list.children(),
-      "header s4000 100 s7840 " + span(297, 312) + " s27480"
-    )
-
-    // Rows 100 and 297 to 312 grow to 80 around the spacers native still has.
-    const rows = [100, ...Array.from({ length: 16 }, (_, i) => 297 + i)]
-    rows.map(list.row).forEach((row, i) =>
-      list.fabric.emit(row, "topLayout", {
-        layout: {
-          x: 0,
-          y: i === 0 ? 4020 : 11940 + (i - 1) * 80,
-          width: 300,
-          height: 80
-        }
+    await list.measure(1, 60, 40)
+    for (const height of [80, 40]) {
+      list.fabric.emit(list.row(1), "topLayout", {
+        layout: { x: 0, y: 60, width: 300, height }
       })
-    )
+    }
     await list.settle()
-    const grown = 40020 + 17 * 40
-    await list.emit(list.content(), "topLayout", {
-      layout: { x: 0, y: 0, width: 300, height: grown }
+    await list.setProps({
+      ...props,
+      scrollTo: { target: Virtualizer.ScrollTarget.Index({ index: 3 }) }
     })
-    assert.include(list.children(), " 300 ")
-    assert.strictEqual(list.events[list.events.length - 1]!.first, 300)
-
-    // Native keeps row 300 in place, then a scroll moves to row 301.
-    await list.scrollTo(11940 + 3 * 80, grown)
-    assert.strictEqual(list.events[list.events.length - 1]!.first, 300)
-    await list.scrollTo(11940 + 4 * 80, grown)
-    assert.strictEqual(list.events[list.events.length - 1]!.first, 301)
+    assert.deepStrictEqual(list.scrolls(), [140])
     await list.close()
   })
+
+  it.each([false, true])(
+    "pins and hands off headers and anchors a resizing list (macOS: %s)",
+    async (nativeDock) => {
+      const keys = Array.from({ length: 1000 }, (_, i) => "k" + i)
+      const list = await setup(
+        { keys, itemSize: 40, sticky: [0, 100, 400] },
+        nativeDock
+      )
+      await list.layOut()
+      assert.deepStrictEqual(list.scrolls(), [])
+      await list.scrollTo(20 + 300 * 40)
+      assert.strictEqual(
+        list.children(),
+        "header s4000 100 s7840 " + span(297, 312) + " s27480"
+      )
+
+      // Rows 100 and 297 to 312 grow to 80 around the spacers native still has.
+      const rows = [100, ...Array.from({ length: 16 }, (_, i) => 297 + i)]
+      rows.map(list.row).forEach((row, i) =>
+        list.fabric.emit(row, "topLayout", {
+          layout: {
+            x: 0,
+            y: i === 0 ? 4020 : 11940 + (i - 1) * 80,
+            width: 300,
+            height: 80
+          }
+        })
+      )
+      await list.settle()
+      const grown = 40020 + 17 * 40
+      await list.emit(list.content(), "topLayout", {
+        layout: { x: 0, y: 0, width: 300, height: grown }
+      })
+      assert.include(list.children(), " 300 ")
+      assert.strictEqual(list.events[list.events.length - 1]!.first, 300)
+
+      assert.strictEqual(list.scrolls().at(-1), 24020)
+      await list.scrollTo(24020, grown)
+      assert.strictEqual(list.events[list.events.length - 1]!.first, 300)
+      await list.scrollTo(24100, grown)
+      assert.strictEqual(list.events[list.events.length - 1]!.first, 301)
+
+      await list.scrollTo(20 + 400 * 80 - 16)
+      if (nativeDock) {
+        assert.strictEqual(list.row(100).viewName, "EffectUIStickyHeader")
+        assert.strictEqual(list.row(400).viewName, "EffectUIStickyHeader")
+        assert.strictEqual(list.row(399).viewName, "RCTView")
+      } else {
+        assert.strictEqual(list.row(100).props.top, 23920)
+      }
+      await list.scrollTo(20 + 400 * 80 + 8)
+      if (!nativeDock) assert.strictEqual(list.row(400).props.top, 8)
+      await list.setProps({
+        keys: ["prepended", ...keys],
+        itemSize: 40,
+        sticky: [1, 101, 401]
+      })
+      assert.strictEqual(list.scrolls().at(-1), 32108)
+      await list.close()
+    }
+  )
 
   it("corrects scroll filtering by where native placed the first row, and falls back when that row is gone", async () => {
     const list = await setup({ count: 1000, itemSize: 40 })

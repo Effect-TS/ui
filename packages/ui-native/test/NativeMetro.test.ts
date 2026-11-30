@@ -38,31 +38,35 @@ export default [Platform, title, flavor, topping]
   write("src/custom.ts", `export const flavor = "custom flavor"\n`)
   write("src/topping.ts", `export const topping = "plain topping"\n`)
   write("src/sauce.ts", `export const topping = "sauce topping"\n`)
+  // The app's Babel transformer, which hands back what it's given.
+  write("transformer.cjs", `module.exports = { transform: (args) => args }\n`)
+  const transformer = {
+    babelTransformerPath: Path.join(root, "transformer.cjs")
+  }
 
-  const readBundle = (
+  // The pre-bundle Metro's transformer swaps the entry for.
+  const readBundle = async (
     config: NativeMetro.MetroConfig,
     entry: string,
     platform: string
   ) => {
-    const found = config.resolver!.resolveRequest!(
-      {
-        dev: false,
-        resolveRequest: () => ({
-          type: "sourceFile",
-          filePath: Path.join(root, entry)
-        })
-      },
-      "./" + entry,
-      platform
+    const { transform } = await import(
+      config.transformer!.babelTransformerPath!
     )
-    return Fs.readFileSync(found.filePath!, "utf8")
+    const { src } = transform({
+      filename: entry,
+      src: "",
+      options: { dev: false, platform, projectRoot: root }
+    })
+    return Fs.readFileSync(JSON.parse(/require\((.+)\)/.exec(src)![1]!), "utf8")
   }
 
   it(
-    "swaps the resolved entry for a pre-bundle that resolves as Metro does",
+    "swaps the entry for a pre-bundle that resolves as Metro does",
     async () => {
       const config = await NativeMetro.withEffectUi({
         projectRoot: root,
+        transformer,
         resolver: {
           sourceExts: ["ts", "js"],
           // One alias returns a file, the other renames the import.
@@ -79,8 +83,13 @@ export default [Platform, title, flavor, topping]
               )
         }
       })
-      const android = readBundle(config, "src/main.ts", "android")
-      const ios = readBundle(config, "src/main.ts", "ios")
+      // Another app's config in the same process leaves this one's alone.
+      await NativeMetro.withEffectUi({
+        projectRoot: Path.join(root, "other"),
+        transformer
+      }, { entry: "main.ts", platforms: [] })
+      const android = await readBundle(config, "src/main.ts", "android")
+      const ios = await readBundle(config, "src/main.ts", "ios")
       assert.include(android, "android title")
       assert.include(ios, "native title")
       assert.notInclude(ios, "plain title")
@@ -160,10 +169,14 @@ NativeApp.register(NativeApp.mount(App, {}))
       )
       const bundle = async (entry: string) => {
         const config = await NativeMetro.withEffectUi<NativeMetro.MetroConfig>(
-          { projectRoot: root, resolver: { sourceExts: ["ts", "js"] } },
+          {
+            projectRoot: root,
+            transformer,
+            resolver: { sourceExts: ["ts", "js"] }
+          },
           { entry, platforms: ["android"] }
         )
-        return readBundle(config, entry, "android")
+        return await readBundle(config, entry, "android")
       }
       const plain = await bundle("src/plain.ts")
       assert.strictEqual(await bundle("src/unused.ts"), plain)
@@ -185,9 +198,83 @@ NativeApp.register(NativeApp.mount(App, {}))
     30_000
   )
 
+  it(
+    "pre-bundles the `--entry-file` of `react-native bundle --dev false`, and keys the cache on the app's transformer",
+    async () => {
+      vi.stubEnv("NODE_ENV", undefined)
+      const argv = process.argv
+      write(
+        "src/cli.ts",
+        `import { title } from "./title"
+export default ["cli entry", title]
+`
+      )
+      process.argv = [
+        ...argv,
+        "bundle",
+        // Relative to the project root, not the working directory.
+        "--entry-file=src/cli.ts",
+        "--dev",
+        "false"
+      ]
+      try {
+        const config = await NativeMetro.withEffectUi({
+          projectRoot: root,
+          transformer,
+          resolver: { sourceExts: ["ts", "js"] }
+        }, { platforms: ["ios"] })
+        assert.include(
+          await readBundle(config, "src/cli.ts", "ios"),
+          "cli entry"
+        )
+        const { transform, getCacheKey } = await import(
+          config.transformer!.babelTransformerPath!
+        )
+        // Other files go to the app's transformer as they are.
+        const { src } = transform({
+          filename: "src/title.ts",
+          src: "source",
+          options: { dev: false, platform: "ios", projectRoot: root }
+        })
+        assert.strictEqual(src, "source")
+        const key = getCacheKey()
+        write("transformer.cjs", `module.exports = { transform: (a) => a }\n`)
+        assert.notStrictEqual(getCacheKey(), key)
+      } finally {
+        process.argv = argv
+        vi.stubEnv("NODE_ENV", "production")
+      }
+    },
+    30_000
+  )
+
+  it("falls back to the asset registry file before React Native 0.87", async () => {
+    const config = await NativeMetro.withEffectUi<NativeMetro.MetroConfig>(
+      { projectRoot: root },
+      { prebundle: false }
+    )
+    const found = config.resolver!.resolveRequest!(
+      {
+        resolveRequest: (_: unknown, moduleName: string) => {
+          if (moduleName.endsWith("/asset-registry")) {
+            throw new Error("not found")
+          }
+          return { type: "sourceFile", filePath: moduleName }
+        }
+      },
+      "react-native/asset-registry",
+      "ios"
+    )
+    assert.strictEqual(
+      found.filePath,
+      "react-native/Libraries/Image/AssetRegistry"
+    )
+  })
+
   it("fails rather than resolve an import for another platform", async () => {
     const error = await NativeMetro.withEffectUi({
       projectRoot: root,
+      transformer,
       resolver: {
         sourceExts: ["ts", "js"],
         resolveRequest: (context, moduleName, platform) =>
@@ -248,6 +335,7 @@ export default [mark, badge, nestedIcons]
       const config = await NativeMetro.withEffectUi(
         {
           projectRoot: root,
+          transformer,
           resolver: {
             sourceExts: ["ts", "js"],
             assetExts: ["png"],
@@ -266,7 +354,7 @@ export default [mark, badge, nestedIcons]
           external: ["private-images"]
         }
       )
-      const bundle = readBundle(config, "src/assets-entry.ts", "android")
+      const bundle = await readBundle(config, "src/assets-entry.ts", "android")
       assert.notInclude(bundle, "data:image")
       const imports = [...bundle.matchAll(/from "([^"]+)"/g)].map((m) => m[1]!)
       assert.include(imports, Path.join(root, "src/mark.png"))
@@ -313,6 +401,7 @@ export default require("${target}")
         )
         const error = await NativeMetro.withEffectUi({
           projectRoot: root,
+          transformer,
           resolver: { sourceExts: ["ts", "js"], assetExts: ["png"] }
         }, { entry: "src/require-asset.ts", platforms: ["android"] }).then(
           () => undefined,

@@ -479,6 +479,25 @@ describe("Animation", { concurrent: false }, () => {
     await close()
   })
 
+  it("drives scroll values from onScroll on macOS, whose native events miss them", async () => {
+    animated.ios(true)
+    try {
+      const { close, fabric, find } = await mount(
+        (root) => Renderer.mount(Sticky, {}, root),
+        "macos"
+      )
+      const header = () => find((n) => n.props.height === 80)
+      const scroller = () => find((n) => n.viewName.endsWith("ScrollView"))
+      fabric.emit(scroller(), "topScroll", { contentOffset: { x: 0, y: 40 } })
+      assert.deepStrictEqual(animated.view(header().tag), {
+        transform: [{ translateY: -40 }]
+      })
+      await close()
+    } finally {
+      animated.ios(false)
+    }
+  })
+
   for (const os of ["ios", "android"]) {
     it(`docks sticky headers on the native driver, one pushing the other, on ${os}`, async () => {
       animated.ios(os === "ios")
