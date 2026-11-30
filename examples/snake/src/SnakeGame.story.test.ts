@@ -3,12 +3,13 @@ import { Head } from "@effect/ui"
 import { Story } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
+import { SnakeGame } from "./SnakeGame.ts"
 import {
   GenerateApplePosition,
-  SnakeGame,
+  SnakeGameLogic,
   SnakeGameMessage,
   type SnakeGameModel
-} from "./SnakeGame.ts"
+} from "./SnakeGameLogic.ts"
 
 const initialSnake = Snake.create({ x: 10, y: 10 })
 
@@ -30,13 +31,11 @@ const notStartedModel: SnakeGameModel = {
 const keyboard = "@effect/ui/html/document:\"keydown\""
 const gameClock = "gameClock:150"
 
-const pressedKey = (key: string) => SnakeGameMessage.PressedKey({ key })
-
 describe("SnakeGame", () => {
   describe("init", () => {
     it.effect("starts NotStarted and generates the first apple", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
+        const story = yield* Story.make(SnakeGameLogic, {})
         assert.strictEqual(story.model.gameState, "NotStarted")
         assert.deepStrictEqual(story.model.snake, initialSnake)
         story.expectExact(GenerateApplePosition.make({ snake: initialSnake }))
@@ -66,69 +65,66 @@ describe("SnakeGame", () => {
 
     it.effect("the clock speeds up as the score grows, down to the minimum interval", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
+        const story = yield* Story.make(SnakeGameLogic, {})
         story.given({ ...playingModel, points: 30 })
-        assert.deepStrictEqual(story.subscriptions, ["gameClock:120", keyboard])
+        assert.deepStrictEqual(story.subscriptions, ["gameClock:120"])
         story.given({ ...playingModel, points: 500 })
-        assert.deepStrictEqual(story.subscriptions, ["gameClock:80", keyboard])
+        assert.deepStrictEqual(story.subscriptions, ["gameClock:80"])
       }))
   })
 
-  describe("movement controls", () => {
-    it.effect("arrow key updates nextDirection while playing", () =>
+  describe("turning", () => {
+    it.effect("a turn updates nextDirection while playing", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
-        story.given(playingModel).send(pressedKey("ArrowUp"))
+        const story = yield* Story.make(SnakeGameLogic, {})
+        story.given(playingModel).send(
+          SnakeGameMessage.RequestedTurn({ direction: "Up" })
+        )
         assert.strictEqual(story.model.nextDirection, "Up")
       }))
 
-    it.effect("WASD key updates nextDirection while playing", () =>
+    it.effect("a turn is ignored while the game is paused", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
-        story.given(playingModel).send(pressedKey("a"))
-        assert.strictEqual(story.model.nextDirection, "Left")
-      }))
-
-    it.effect("arrow keys are ignored while the game is paused", () =>
-      Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
+        const story = yield* Story.make(SnakeGameLogic, {})
         story.given({ ...playingModel, gameState: "Paused" }).send(
-          pressedKey("ArrowDown")
+          SnakeGameMessage.RequestedTurn({ direction: "Down" })
         )
         assert.strictEqual(story.model.nextDirection, "Right")
       }))
   })
 
-  describe("space key", () => {
-    it.effect("SPACE starts the game from NotStarted", () =>
+  describe("toggle", () => {
+    it.effect("starts the game from NotStarted", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
-        story.given(notStartedModel).send(pressedKey(" "))
+        const story = yield* Story.make(SnakeGameLogic, {})
+        story.given(notStartedModel).send(SnakeGameMessage.RequestedToggle())
         assert.strictEqual(story.model.gameState, "Playing")
       }))
 
-    it.effect("SPACE pauses the game when Playing", () =>
+    it.effect("pauses the game when Playing", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
-        story.given(playingModel).send(pressedKey(" "))
+        const story = yield* Story.make(SnakeGameLogic, {})
+        story.given(playingModel).send(SnakeGameMessage.RequestedToggle())
         assert.strictEqual(story.model.gameState, "Paused")
       }))
 
-    it.effect("SPACE on GameOver does nothing", () =>
+    it.effect("does nothing on GameOver", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
+        const story = yield* Story.make(SnakeGameLogic, {})
         story.given({ ...playingModel, gameState: "GameOver" }).send(
-          pressedKey(" ")
+          SnakeGameMessage.RequestedToggle()
         )
         assert.strictEqual(story.model.gameState, "GameOver")
       }))
   })
 
   describe("restart", () => {
-    it.effect("R fires GenerateApplePosition and resets the snake", () =>
+    it.effect("fires GenerateApplePosition and resets the snake", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
-        story.given({ ...playingModel, points: 100 }).send(pressedKey("r"))
+        const story = yield* Story.make(SnakeGameLogic, {})
+        story.given({ ...playingModel, points: 100 }).send(
+          SnakeGameMessage.RequestedRestart()
+        )
         assert.strictEqual(story.model.gameState, "NotStarted")
         assert.strictEqual(story.model.points, 0)
         assert.strictEqual(story.model.direction, "Right")
@@ -146,7 +142,7 @@ describe("SnakeGame", () => {
   describe("TickedClock", () => {
     it.effect("moves the snake one cell while Playing", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
+        const story = yield* Story.make(SnakeGameLogic, {})
         story.given(playingModel).subscription(
           gameClock,
           SnakeGameMessage.TickedClock()
@@ -156,7 +152,7 @@ describe("SnakeGame", () => {
 
     it.effect("does nothing when not Playing", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
+        const story = yield* Story.make(SnakeGameLogic, {})
         story.given(notStartedModel).send(SnakeGameMessage.TickedClock())
         assert.deepStrictEqual(story.model.snake, initialSnake)
       }))
@@ -167,7 +163,7 @@ describe("SnakeGame", () => {
           ...playingModel,
           apple: { x: 11, y: 10 }
         }
-        const story = yield* Story.make(SnakeGame, {})
+        const story = yield* Story.make(SnakeGameLogic, {})
         story.given(aboutToEatModel)
           .subscription(gameClock, SnakeGameMessage.TickedClock())
           .resolve(
@@ -188,7 +184,7 @@ describe("SnakeGame", () => {
   describe("head", () => {
     it.effect("the title shows the score", () =>
       Effect.gen(function*() {
-        const story = yield* Story.make(SnakeGame, {})
+        const story = yield* Story.make(SnakeGameLogic, {})
         story.given({ ...playingModel, points: 40 })
         assert.deepStrictEqual(Story.head(story.current), [
           Head.title("Snake | 40 pts")

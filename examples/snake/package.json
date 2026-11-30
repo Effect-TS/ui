@@ -9,6 +9,7 @@
   "exports": {
     "./constants": "./src/constants.ts",
     "./SnakeGame": "./src/SnakeGame.ts",
+    "./SnakeGameLogic": "./src/SnakeGameLogic.ts",
     "./domain/*": "./src/domain/*.ts"
   },
   "scripts": {

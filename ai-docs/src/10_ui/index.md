@@ -1131,6 +1131,44 @@ platform Layers such as the Router, the HTTP client and logging. Domain Layers
 are never provided there. The server and a test of the whole app swap the HTTP
 client, not the services.
 
+### Sharing a component across hosts
+
+Write a component's logic once and give each host (the browser, the
+terminal, React Native) only a view and what that host alone has. Keep the
+definition and its logic in a package or folder that imports no host:
+`Component.define(...)` with its Schemas, then `CartDef.logic({ init, update,
+subscriptions, head })`. The result, `CartLogic`, is a component with an empty
+view, so `Story.make(CartLogic, props)` tests the logic once for every host.
+
+Each host finishes it with its own component function:
+
+```ts
+export const Cart = Html.component(CartLogic, {
+  message: WebMessage, // optional: messages only this host has
+  model: Schema.Struct({ helpOpen: Schema.Boolean }) // optional: its own fields
+}).make({ init, update: { FailedPlace, ToggledHelp }, subscriptions, view })
+
+export const TuiCart = OpenTui.component(CartLogic).make({ view })
+```
+
+A host adds and never replaces. Its `update` must handle every tag of its
+own `message`. A handler for one of the logic's tags is optional and runs
+after the logic's, as `$.combine` would, so a host can focus an element or
+vibrate after a failure the logic recorded. Its `subscriptions` and `head`
+are appended to the logic's. Its `init` returns only its own Model fields,
+and its Commands run after the logic's. A field that repeats one of the
+logic's is a type error, and a host with fields needs the logic's Model to
+be a `Schema.Struct`. When the logic or `restore` returns a whole new Model,
+the host's fields are kept.
+
+Name the logic's messages after what the user asked for, such as
+`RequestedPlace` or `RequestedTurn`, not after a key or a click: each host
+maps its own gestures onto them. Put behaviour only one host has in that
+host, as its own messages, or in a `Command.Service` whose Layer each app
+provides. A logic can't have `shares` or `parts`, and a host can't add
+props, queries, `reads`, slots or events. `examples/snake` and
+`examples/snake-tui` share `SnakeGameLogic` this way.
+
 ### Code splitting
 
 Load a page that most visits never show from a chunk of its own with

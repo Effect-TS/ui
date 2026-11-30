@@ -1,0 +1,265 @@
+import {
+  Command,
+  Component,
+  Head,
+  Query,
+  Subscription,
+  UiSchema
+} from "@effect/ui"
+import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
+import { HtmlPlay } from "@effect/ui/html/testing"
+import { Locator, Story, TestHost } from "@effect/ui/testing"
+import { assert, describe, it } from "@effect/vitest"
+import { Effect, Layer, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+
+const Line = Schema.Struct({
+  sku: Schema.String,
+  quantity: Schema.Number,
+  stock: Schema.Number
+})
+const tea = { sku: "tea", quantity: 1, stock: 3 }
+
+const CartMessage = UiSchema.TaggedEnum({
+  ChangedQuantity: { sku: Schema.String, quantity: Schema.Number },
+  RequestedPlace: {},
+  FailedPlaceOrder: { reason: Schema.String }
+})
+
+class PlaceOrder
+  extends Command.Service<PlaceOrder>()("test/logic/PlaceOrder", {
+    args: { lines: Schema.Array(Line) },
+    success: CartMessage,
+    invalidates: () => []
+  })
+{
+  static readonly layer = this.toLayer(() =>
+    Effect.succeed(CartMessage.FailedPlaceOrder({ reason: "Sold out" }))
+  )
+}
+
+const CartDef = Component.define({
+  name: "Cart",
+  props: Schema.Struct({ lines: Schema.Array(Line) }),
+  model: Schema.Struct({
+    lines: Schema.Array(Line),
+    placing: Schema.Boolean,
+    error: Schema.NullOr(Schema.String)
+  }),
+  message: CartMessage,
+  // A whole new Model, so a host's fields must survive it.
+  restore: (model) => ({ lines: model.lines, placing: false, error: null })
+})
+
+// No host import: a quantity is clamped to stock, and one order is in flight at a time.
+const CartLogic = CartDef.logic({
+  init: ($) => ({ lines: $.props.lines, placing: false, error: null }),
+  update: {
+    ChangedQuantity: ($, { quantity, sku }) =>
+      $.evolve({
+        lines: (lines) =>
+          lines.map((line) =>
+            line.sku === sku
+              ? { ...line, quantity: Math.min(line.stock, quantity) }
+              : line
+          )
+      }),
+    RequestedPlace: ($) =>
+      $.model.placing
+        ? $.model
+        : $.evolve({ placing: true }).run(
+          PlaceOrder.make({ lines: $.model.lines })
+        ),
+    // A whole new Model, so a host's fields must survive it.
+    FailedPlaceOrder: ($, { reason }) => ({
+      lines: $.model.lines,
+      placing: false,
+      error: reason
+    })
+  },
+  subscriptions: (
+    { model }
+  ) => [model.placing && Subscription.make("placing", 0, () => Stream.never)],
+  head: ({ model }) => [Head.title(`Cart (${model.lines.length})`)]
+})
+
+const WebMessage = UiSchema.TaggedEnum({ PressedEscape: {}, ToggledHelp: {} })
+const PlaceButton = Html.ref("Cart.place", "button")
+const ErrorBox = Html.ref("Cart.error", "p")
+
+const WebCart = Html.component(CartLogic, {
+  message: WebMessage,
+  model: Schema.Struct({ helpOpen: Schema.Boolean })
+}).make({
+  init: ($) =>
+    $.set({ helpOpen: false }).run(
+      HtmlCommand.focus(PlaceButton, () => Component.noop)
+    ),
+  update: {
+    FailedPlaceOrder: ($) =>
+      $.run(HtmlCommand.focus(ErrorBox, () => Component.noop)),
+    PressedEscape: ($) => $.evolve({ error: null, helpOpen: false }),
+    ToggledHelp: ($) => $.evolve({ helpOpen: (open) => !open })
+  },
+  subscriptions: ({ model }) => [
+    (model.error !== null || model.helpOpen) &&
+    HtmlSubscription.onDocument(
+      "keydown",
+      ({ key }) => key === "Escape" ? WebMessage.PressedEscape() : undefined
+    )
+  ],
+  view: (h, model) =>
+    h.div(
+      h.button.ref(PlaceButton).on("click", CartMessage.RequestedPlace())
+        .children("Place"),
+      h.button.on("click", WebMessage.ToggledHelp()).children("Help"),
+      model.helpOpen && h.p("Help text"),
+      model.error !== null &&
+        h.p.ref(ErrorBox).attr("tabindex", "-1").children(model.error)
+    )
+})
+
+class GetName extends Query.Service<GetName>()("test/logic/GetName", {
+  args: { id: Schema.String },
+  success: Schema.String,
+  error: Schema.Never,
+  staleTime: "1 minute"
+}) {
+  static readonly layer = this.toLayer(({ id }) => Effect.succeed(`Ada ${id}`))
+}
+
+describe("Definition.logic", () => {
+  it.effect("tests the logic alone, with no host", () =>
+    Effect.gen(function*() {
+      const story = yield* Story.make(CartLogic, { lines: [tea] })
+      story.send(CartMessage.ChangedQuantity({ sku: "tea", quantity: 9 }))
+      assert.strictEqual(story.model.lines[0].quantity, 3)
+      story.send(CartMessage.RequestedPlace())
+        .resolve(
+          PlaceOrder,
+          CartMessage.FailedPlaceOrder({ reason: "Sold out" })
+        )
+      assert.strictEqual(story.model.error, "Sold out")
+      assert.deepStrictEqual(Story.head(story.current), [
+        Head.title("Cart (1)")
+      ])
+    }))
+
+  it.effect("a host adds Model fields, a mount command, its own messages and a command after a shared handler", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(WebCart, { lines: [tea] })
+      yield* play.expect(Locator.text("Place")).toBeFocused()
+      yield* play.click("Help")
+      yield* play.press("Escape")
+      yield* play.expect(Locator.text("Help text")).toBeAbsent()
+      yield* play.click("Place")
+      yield* play.expect(Locator.text("Sold out")).toBeFocused()
+      assert.deepStrictEqual(play.root.model(), {
+        lines: [tea],
+        placing: false,
+        error: "Sold out",
+        helpOpen: false
+      })
+      assert.deepStrictEqual(
+        WebCart.definition.restore &&
+          WebCart.definition.restore(play.root.model(), { lines: [tea] }),
+        { lines: [tea], placing: false, error: null, helpOpen: false }
+      )
+      yield* play.press("Escape")
+      yield* play.expect(Locator.text("Sold out")).toBeAbsent()
+    }).pipe(Effect.provide(Layer.merge(TestHost.layer(), PlaceOrder.layer))))
+
+  it.effect("a host's update function runs after the logic's for a shared message", () =>
+    Effect.gen(function*() {
+      const Cart = Html.component(CartLogic, { message: WebMessage }).make({
+        update: ($, msg) =>
+          msg._tag === "FailedPlaceOrder"
+            ? $.evolve({ error: (error) => `${error}!` })
+            : msg._tag === "PressedEscape"
+            ? $.evolve({ error: null })
+            : $.model,
+        view: (h) => h.div()
+      })
+      const story = yield* Story.make(Cart, { lines: [tea] })
+      story.send(CartMessage.FailedPlaceOrder({ reason: "Sold out" }))
+      assert.strictEqual(story.model.error, "Sold out!")
+      story.send(WebMessage.PressedEscape())
+      assert.strictEqual(story.model.error, null)
+    }))
+
+  it.effect("a hosted logic keeps its query, slot, optional owner and event under a parent", () =>
+    Effect.gen(function*() {
+      const Theme = Component.define({
+        name: "Theme",
+        model: Schema.String,
+        message: Schema.Never,
+        shares: ({ model }) => model
+      }).make({ init: () => "dark", update: ($) => $.model })
+
+      const ProfileMessage = UiSchema.TaggedEnum({ ClickedSave: {} })
+      const ProfileEvents = UiSchema.TaggedEnum({
+        Saved: { text: Schema.String }
+      })
+      const ProfileLogic = Component.define({
+        name: "Profile",
+        props: Schema.Struct({ id: Schema.String }),
+        model: Schema.Null,
+        message: ProfileMessage,
+        events: ProfileEvents,
+        queries: {
+          name: { query: GetName, args: ({ props }) => ({ id: props.id }) }
+        },
+        slots: ["footer"],
+        reads: { theme: { owner: Theme, optional: true } }
+      }).logic({
+        init: () => null,
+        update: ($) =>
+          $.emit(ProfileEvents.Saved({
+            text: `${
+              AsyncResult.isSuccess($.queries.name) ? $.queries.name.value : ""
+            } ${$.reads.theme}`
+          }))
+      })
+      const Profile = Html.component(ProfileLogic).make({
+        view: (h) =>
+          h.div(
+            h.button.on("click", ProfileMessage.ClickedSave()).children(
+              AsyncResult.isSuccess(h.queries.name) ? h.queries.name.value : "…"
+            ),
+            h.slots.footer
+          )
+      })
+
+      const PageMessage = UiSchema.TaggedEnum({
+        Saved: { text: Schema.String }
+      })
+      const Page = Html.component({
+        name: "Page",
+        model: Schema.String,
+        message: PageMessage
+      }).make({
+        init: () => "",
+        update: (_, { text }) => text,
+        view: (h, saved) =>
+          Theme(h, {
+            key: "theme",
+            view: () =>
+              Profile(h, {
+                key: "profile",
+                props: { id: "1" },
+                slots: { footer: h.p(`saved: ${saved}`) },
+                onEmit: { Saved: ({ text }) => PageMessage.Saved({ text }) }
+              })
+          })
+      })
+
+      const root = yield* TestHost.mount(Page, {})
+      yield* TestHost.settle
+      Locator.fire(root.get(Locator.text("Ada 1")), "click")
+      yield* TestHost.settle
+      assert.strictEqual(root.text(), "Ada 1saved: Ada 1 dark")
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(TestHost.layer(), GetName.layer))
+    ))
+})
