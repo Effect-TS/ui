@@ -390,7 +390,7 @@ export const DateField = Html.component({
       ...TextField.parts(
         p,
         model,
-        formatDate(value, locale),
+        () => formatDate(value, locale),
         value === null ? "" : dateKey(value)
       )
     }

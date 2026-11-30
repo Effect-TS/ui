@@ -221,19 +221,23 @@
  *   const earlier = at("earlier")
  *   const later = at("later")
  *   if (DateTime.Equivalence(earlier, later)) return { _tag: "Exact", at: earlier }
+ *   // A skipped time, or a skipped day, gives a reading with another wall-clock date or time.
  *   const wall = DateTime.toParts(earlier)
- *   return wall.hour === hour && wall.minute === minute
+ *   return wall.year === year && wall.month === month && wall.day === date &&
+ *       wall.hour === hour && wall.minute === minute && wall.second === second
  *     ? { _tag: "Repeated", earlier, later }
  *     : { _tag: "Skipped", before: earlier, after: later }
  * }
  *
- * const day = (month: number, date: number) => DateTime.makeUnsafe({ year: 2025, month, day: date })
+ * const day = (month: number, date: number, year = 2025) => DateTime.makeUnsafe({ year, month, day: date })
  * const time = TimeOfDay.make("01:30")
  * if (momentOf(day(6, 1), time, "America/New_York")._tag !== "Exact") throw new Error("not exact")
  * if (momentOf(day(11, 2), time, "America/New_York")._tag !== "Repeated") throw new Error("not repeated")
  * const skipped = momentOf(day(3, 9), TimeOfDay.make("02:30"), "America/New_York")
  * if (skipped._tag !== "Skipped") throw new Error("not skipped")
  * if (DateTime.formatIsoOffset(skipped.after) !== "2025-03-09T03:30:00.000-04:00") throw new Error("wrong reading")
+ * // Samoa skipped all of 2011-12-30.
+ * if (momentOf(day(12, 30, 2011), TimeOfDay.make("12:00"), "Pacific/Apia")._tag !== "Skipped") throw new Error("skipped day")
  * ```
  *
  * @stability experimental
@@ -539,7 +543,7 @@ export const TimeField = Html.component({
       ...TextField.parts(
         p,
         model,
-        value === null ? "" : format(clock, value),
+        () => value === null ? "" : format(clock, value),
         value ?? ""
       )
     }

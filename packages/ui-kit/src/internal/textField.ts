@@ -103,7 +103,8 @@ export const subscriptions = (
 export const parts = (
   p: Component.PartsHelper<Message, Props, Html.Elements>,
   model: Model,
-  formatted: string,
+  // Called only when no draft is shown, so typing doesn't format the value.
+  formatted: () => string,
   formValue: string
 ) => {
   const props = p.props
@@ -111,7 +112,9 @@ export const parts = (
   const readOnly = props.readOnly === true
   const required = props.required === true
   const locked = disabled || readOnly
-  const inputValue = model.draft !== null && !disabled ? model.draft : formatted
+  const inputValue = model.draft !== null && !disabled
+    ? model.draft
+    : formatted()
   const hidden = props.name === undefined ? undefined : View.toNode(
     hiddenInput()
       .attrs({
