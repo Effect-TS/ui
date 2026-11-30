@@ -105,7 +105,7 @@
     "@effect/ui": "workspace:^",
     "effect": "^4.1.4",
     "flow-remove-types": "^2.343.0",
-    "react-native": ">=0.88.0",
+    "react-native": ">=0.83.0",
     "sucrase": "^3.35.1",
     "vite": "^8.0.0"
   },

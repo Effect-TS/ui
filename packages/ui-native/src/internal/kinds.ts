@@ -49,7 +49,7 @@ const momentum =
 
 // React Native's rates for the presets; Fabric takes only a number.
 const decelerationRate = (n: NativeNode, value: unknown, host: ViewHost) => {
-  const ios = host.os === "ios"
+  const ios = host.os !== "android"
   host.set(
     n,
     "decelerationRate",
@@ -121,7 +121,7 @@ const iosTextDefaults = { ...textDefaults, accessible: true }
 const text: ViewKind = {
   // Fabric represents text nested inside text as virtual text.
   viewName: (n) => n.parent?.kind.text === true ? "RCTVirtualText" : "RCTText",
-  defaults: (host) => host.os === "ios" ? iosTextDefaults : textDefaults,
+  defaults: (host) => host.os === "android" ? textDefaults : iosTextDefaults,
   text: true
 }
 
@@ -166,7 +166,7 @@ const input: ViewKind = {
   // Fabric maps both iOS text input names to one `TextInput` component,
   // which swaps `UITextField` for `UITextView` when `multiline` changes.
   viewName: (_, host) =>
-    host.os === "ios" ? "RCTSinglelineTextInputView" : "AndroidTextInput",
+    host.os === "android" ? "AndroidTextInput" : "RCTSinglelineTextInputView",
   defaults: {
     accessible: true,
     autoCapitalize: "sentences",

@@ -113,7 +113,7 @@ const iosStyles = /* @__PURE__ */ new WeakMap<
 
 const iosStyle =
   (name: string) => (n: NativeNode, value: unknown, host: Native.ViewHost) => {
-    if (host.os !== "ios") {
+    if (host.os === "android") {
       if (name !== "iosBackgroundColor") host.set(n, name, value)
       return
     }
@@ -132,11 +132,12 @@ const iosStyle =
 const switchBase = Native.defineView(
   () => new Native.Element<any, never, SwitchEvents, "switch">("switch"),
   {
-    viewName: (_, host) => host.os === "ios" ? "RCTSwitch" : "AndroidSwitch",
-    defaults: (host) => host.os === "ios" ? iosDefaults : defaults,
+    viewName: (_, host) =>
+      host.os !== "android" ? "RCTSwitch" : "AndroidSwitch",
+    defaults: (host) => host.os !== "android" ? iosDefaults : defaults,
     props: {
       value(n, value, host) {
-        const ios = host.os === "ios"
+        const ios = host.os !== "android"
         // An accepted toggle has to be committed: iOS reports only a change
         // from the committed value, and Android locks the switch until `on`
         // is set.
@@ -148,7 +149,7 @@ const switchBase = Native.defineView(
         toggled.delete(n)
       },
       disabled(n, value, host) {
-        if (host.os === "ios") host.set(n, "disabled", value)
+        if (host.os !== "android") host.set(n, "disabled", value)
         else host.set(n, "enabled", !value)
       },
       thumbColor(n, value, host) {
@@ -156,7 +157,7 @@ const switchBase = Native.defineView(
       },
       trackColor(n, value, host) {
         const track = value as SwitchProps["trackColor"]
-        if (host.os === "ios") {
+        if (host.os !== "android") {
           host.set(n, "tintColor", track?.false)
           host.set(n, "onTintColor", track?.true)
         } else {

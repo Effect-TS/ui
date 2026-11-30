@@ -816,7 +816,7 @@ const driverOf = (host: Native.ViewHost): Driver | null => {
   let d = drivers.get(host)
   if (d === undefined) {
     // Bridgeless iOS registers the module under its TurboModule name.
-    const module: AnimatedModule | undefined = (host.os === "ios"
+    const module: AnimatedModule | undefined = (host.os !== "android"
       ? host.device.module("NativeAnimatedTurboModule")
       : null) ?? host.device.module("NativeAnimatedModule")
     drivers.set(
@@ -1263,7 +1263,7 @@ const finish = (d: Driver, host: Native.ViewHost) => {
   // iOS runs graph operations at the next mount, which a commit that only
   // changes the graph doesn't make. Stopping an animation that doesn't
   // exist runs them now.
-  if (host.os === "ios") d.module.stopAnimation(0)
+  if (host.os !== "android") d.module.stopAnimation(0)
   d.module.finishOperationBatch?.()
 }
 
@@ -1282,7 +1282,7 @@ const bind = (d: Driver, s: Source, view: number, os: string) => {
       m.removeAnimatedEventFromView(s.bound, "onScroll", tag)
       // Both platforms bind `onScrollEnded` with `onScroll`, but only
       // Android removes it with `onScroll`.
-      if (os === "ios") {
+      if (os !== "android") {
         m.removeAnimatedEventFromView(s.bound, "onScrollEnded", tag)
       }
     }
@@ -1462,7 +1462,7 @@ const listen = (d: Driver, tag: number, n: NativeNode) => {
   if (!listening.has(device)) {
     listening.add(device)
     // iOS sends the events only while the module counts a listener.
-    if (n.host.os === "ios") m.addListener?.("onAnimatedValueUpdate")
+    if (n.host.os !== "android") m.addListener?.("onAnimatedValueUpdate")
     device.on("onAnimatedValueUpdate", (data: any) => {
       const n = heard.get(data?.tag)
       const header = n === undefined ? undefined : headers.get(n)
