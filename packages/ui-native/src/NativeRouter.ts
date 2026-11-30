@@ -14,8 +14,8 @@
  * Back goes back one entry while there is one, and otherwise runs Android's
  * default, which closes the app. A `BackHandler.onPress` on the top screen
  * gets the press first. While a `Router.blocked` block is held, Back does
- * nothing, and a block with a mapper hears it as an attempt. Retrying one on
- * the first screen closes the app.
+ * nothing, and a block with a mapper hears it as an attempt. Retrying a Back
+ * from the first screen closes the app.
  *
  * Deep links need `prefixes`. A URL that starts with one is routed, with
  * the rest as its path: with `"myapp://"`, `myapp://people/1?tab=a` opens
@@ -172,7 +172,7 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
       yield* Effect.acquireRelease(
         Effect.sync(() =>
           handle(device)(() => {
-            // On the first screen, Back exits through the history, so a block can stop it and retry it.
+            // Back on the first screen exits through the history, so a block can stop it.
             Effect.runSync(router.back)
             return true
           }, true)

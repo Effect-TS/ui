@@ -783,7 +783,7 @@ export const blocked = <Msg = never>(
     "@effect/ui/Router/blocked",
     key,
     (key) =>
-      // Mapped in the Stream, so a defect in `f` fails the Subscription, not the navigation.
+      // Mapped in the Stream, so a throwing `f` fails the Subscription, not the navigation.
       Stream.map(
         Stream.callback<Attempt, never, Router>((queue) =>
           Router.use((router) =>
@@ -1730,7 +1730,7 @@ const build = (
       readonly key: string
       readonly onAttempt: ((attempt: Attempt) => void) | undefined
     }> = []
-    /** Reports `attempt` to the newest block that listens, and returns `"blocked"`. */
+    /** Reports `attempt` to the newest block with `onAttempt`. */
     const stopped = (attempt: Attempt): Outcome => {
       for (let i = holds.length - 1; i >= 0; i--) {
         const onAttempt = holds[i]!.onAttempt
@@ -2196,7 +2196,7 @@ const build = (
       return "navigated"
     }
 
-    /** Moves through history to the entry at `target`. */
+    /** `target` is an entry index, not a delta. */
     const move = (target: number): Outcome => {
       if (holds.length > 0) return stopped({ _tag: "Go", index: target })
       flush()

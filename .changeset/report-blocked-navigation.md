@@ -3,4 +3,4 @@
 "@effect/ui-native": minor
 ---
 
-`Router.blocked(key, f)` sends each navigation the block stops to the app as `f(attempt)`, and `Router.Retry` runs it once the user confirms, so an app can show its own "Leave without saving?" dialog.
+`Router.blocked(key, f)` reports each navigation it stops as `f(attempt)`, and `Router.Retry` runs that attempt. Together they let an app show its own "Leave without saving?" dialog.

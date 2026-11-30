@@ -492,11 +492,11 @@ const make = (
     }
     const parsed = (href: string | undefined) =>
       href !== undefined && Option.isSome(routes.parse(href)) ? href : undefined
-    /** Navigates to a link or GET form's `url` in place of the browser, unless the browser keeps it. */
+    /** Navigates to a link or GET form's `url` in place of the browser, when the Router takes it. */
     const follow = (event: Event, url: URL | undefined) => {
       if (url === undefined) return
       const href = parsed(local(url)) ??
-        // A block that reports attempts hears links that leave the routes too.
+        // A reporting block also hears links the routes don't parse.
         (router.reporting() &&
             (url.protocol === "http:" || url.protocol === "https:")
           ? url.href
