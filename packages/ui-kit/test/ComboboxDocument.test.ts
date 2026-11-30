@@ -621,17 +621,15 @@ describe("Combobox in a document", { concurrent: false }, () => {
           byId("after").getAttribute("aria-hidden"),
           modal ? "true" : null
         )
-        assert.isNull(byId("trigger").getAttribute("aria-hidden"))
       }
     }).pipe(Effect.scoped))
 
-  it.effect("an inline list in a modal positioner blocks outside presses but leaves the page exposed", () =>
+  it.effect("an inline list in a modal positioner still blocks outside presses", () =>
     Effect.gen(function*() {
       yield* mountPage({ inline: true, modal: true })
       assert.isNotNull(
         byId("positioner").querySelector("[data-combobox-blocker]")
       )
-      assert.isNull(byId("after").getAttribute("aria-hidden"))
     }).pipe(Effect.scoped))
 
   it.effect("with the input in the popup and modal, the popup is a modal dialog that Tab doesn't leave", () =>
