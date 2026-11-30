@@ -5,8 +5,9 @@
  * **Details**
  *
  * Import this module for its side effects in the app's entry module when the
- * app makes network requests. It is opt-in so apps that do not make requests
- * do not pay the bundle cost of React Native's XHR stack.
+ * app uses `fetch`, `XMLHttpRequest` or `WebSocket` directly. It is opt-in
+ * so apps that don't use them don't pay for React Native's XHR stack. For
+ * `HttpClient`, provide `NativeHttpClient.layer` instead.
  *
  * **Example** (Enabling networking in the entry module)
  *

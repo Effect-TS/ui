@@ -7,9 +7,8 @@
  * emitters native sends device events through, `performance`,
  * `queueMicrotask`, and in development the Fast Refresh client.
  *
- * Networking globals such as `fetch` are not installed by {@link register}.
- * Import `@effect/ui-native/networking` from the entry module if your app
- * makes network requests.
+ * Use `NativeHttpClient.layer` for HTTP requests. For networking globals
+ * such as `fetch`, import `@effect/ui-native/networking` in the entry module.
  *
  * @example
  * ```ts

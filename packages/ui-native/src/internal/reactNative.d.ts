@@ -34,6 +34,16 @@ declare module "react-native/Libraries/Core/Devtools/getDevServer" {
 
 declare module "react-native/Libraries/Core/setUpXHR" {}
 
+declare module "react-native/Libraries/Blob/URL" {
+  export const URL: typeof globalThis.URL
+  export const URLSearchParams: typeof globalThis.URLSearchParams
+}
+
+declare module "react-native/Libraries/Network/FormData" {
+  const FormData: typeof globalThis.FormData
+  export default FormData
+}
+
 declare module "react-native/Libraries/Utilities/DevSettings" {
   const DevSettings: {
     readonly reload: (reason?: string) => void

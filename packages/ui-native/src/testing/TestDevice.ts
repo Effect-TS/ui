@@ -14,6 +14,10 @@
  * events. Focus and blur commands do not fire events or show the keyboard;
  * fire those events explicitly and use `showKeyboard` when needed.
  *
+ * `NativeHttpClient` requests use global `fetch`; override it with
+ * `setFetch`. The layer installs a fake React Native `FormData`.
+ * Requests with file URI parts fail because the fake cannot read them.
+ *
  * A control sends its event at once. Run `TestHost.settle`, or a Play step,
  * to see the app's update. An alert, prompt or iOS share sheet the app
  * shows stays open, and in `log`, until the test answers it, as a real one
@@ -85,6 +89,7 @@ import type { TestHost } from "@effect/ui/testing"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as networking from "../internal/networking.ts"
 import { operations } from "../internal/operations.ts"
 import type * as AccessibilityInfo from "../kit/AccessibilityInfo.ts"
 import type * as Alert from "../kit/Alert.ts"
@@ -254,6 +259,10 @@ export interface TestDevice {
   /** Sets which URLs `Linking.openURL` and `Linking.canOpenURL` can open. */
   readonly setOpenable: (canOpen: (url: string) => boolean) => void
   /**
+   * Overrides global `fetch` for this device's `NativeHttpClient` requests.
+   */
+  readonly setFetch: (fetch: typeof globalThis.fetch) => void
+  /**
    * Presses a button on an open alert: by text on the first one, or by a
    * `Choice` on the first shown with its `buttons`. Throws when there's no
    * such alert or button, or when several buttons have the text.
@@ -374,6 +383,7 @@ const build = (
   let initialURL: string | undefined
   let canOpen = (_url: string) => true
   let measure = (_node: TestHost.TestNode): Native.Rect | undefined => undefined
+  let fetch: typeof globalThis.fetch | undefined
 
   const log = (entry: Entry) => {
     entries.push(entry)
@@ -549,6 +559,7 @@ const build = (
   }
 
   const shared: Record<string, unknown> = {
+    Networking: networking.make(ios, emit, () => fetch ?? globalThis.fetch),
     Appearance: {
       getColorScheme: colorScheme,
       setColorScheme: (value: Appearance.ColorScheme | "auto") => {
@@ -823,6 +834,9 @@ const build = (
     setOpenable: (f) => {
       canOpen = f
     },
+    setFetch: (f) => {
+      fetch = f
+    },
     answerAlert: (button) => press("Alert", button),
     dismissAlert: () =>
       dismiss(
@@ -869,7 +883,7 @@ export const layer = (
   platform: Platform
 ): Layer.Layer<TestDevice | Native.Host> =>
   Layer.effectContext(
-    Effect.sync(() => {
+    Effect.map(networking.installFormData, () => {
       const [device, host] = build(platform)
       return Context.make(TestDevice, device).pipe(
         Context.add(Device, device),
