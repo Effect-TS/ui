@@ -13,6 +13,8 @@ const AppRoute = Route.union({
   Issue: Route.make("/issues/:id", { params: { id: Schema.Number } })
 })
 
+const AppNavigation = Router.navigable(AppRoute)
+
 // What each page received, by page.
 const log: Array<string> = []
 
@@ -36,8 +38,9 @@ const IssueList = OpenTui.component({
   update: {
     Selected: ($, { index }) =>
       $.run(
-        Router.push(AppRoute, AppRoute.Issue({ params: { id: index + 1 } }))
-          .pipe(Command.asNoop)
+        AppNavigation.Issue.push({ params: { id: index + 1 } }).pipe(
+          Command.asNoop
+        )
       ),
     ScrolledDown: ($) =>
       $.run(

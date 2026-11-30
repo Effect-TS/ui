@@ -8,6 +8,8 @@ import { Schema } from "effect"
 import { issues } from "./issues.ts"
 import { AppRoute } from "./routes.ts"
 
+const AppNavigation = Router.navigable(AppRoute)
+
 const ListMessage = UiSchema.TaggedEnum({
   Opened: { index: Schema.Number }
 })
@@ -23,11 +25,9 @@ const IssueList = OpenTui.component({
   update: {
     Opened: ($, { index }) =>
       $.run(
-        Router.push(
-          AppRoute,
-          AppRoute.Issue({ params: { id: issues[index]!.id } })
+        AppNavigation.Issue.push({ params: { id: issues[index]!.id } }).pipe(
+          Command.asNoop
         )
-          .pipe(Command.asNoop)
       )
   },
   head: () => [Head.title("Issues")],

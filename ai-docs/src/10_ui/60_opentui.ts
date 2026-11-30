@@ -153,6 +153,8 @@ const IssueRoute = Route.union({
   Issue: Route.make("/issues/:id", { params: { id: Schema.Number } })
 })
 
+const IssueNavigation = Router.navigable(IssueRoute)
+
 const ListMessage = UiSchema.TaggedEnum({
   OpenedIssue: { index: Schema.Number }
 })
@@ -167,8 +169,9 @@ const IssueList = OpenTui.component({
   update: {
     OpenedIssue: ($, { index }) =>
       $.run(
-        Router.push(IssueRoute, IssueRoute.Issue({ params: { id: index + 1 } }))
-          .pipe(Command.asNoop)
+        IssueNavigation.Issue.push({ params: { id: index + 1 } }).pipe(
+          Command.asNoop
+        )
       )
   },
   view: (h) =>

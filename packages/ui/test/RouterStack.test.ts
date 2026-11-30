@@ -40,7 +40,10 @@ describe("RouterStack.follow", () => {
 
 describe("RouterStack.layer", () => {
   it("starts each build at `url`, on a history of its own", async () => {
-    const layer = RouterStack.layer({ routes: AppRoute, url: "/people/2" })
+    const layer = RouterStack.layer({
+      routes: AppRoute,
+      url: AppRoute.Person.href({ params: { id: 2 } })
+    })
     const visit = Effect.gen(function*() {
       const router = yield* Router.Router
       const start = router.location().route
