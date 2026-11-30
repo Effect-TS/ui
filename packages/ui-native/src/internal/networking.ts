@@ -26,11 +26,12 @@ export const make = (
     responseType: string,
     incremental: boolean
   ) => {
-    const controller = new AbortController()
+    const controller = controllers.get(id) ?? new AbortController()
     controllers.set(id, controller)
     const complete = (error: string | null) =>
       emit("didCompleteNetworkResponse", ios ? [id, error, false] : [id, error])
     try {
+      controller.signal.throwIfAborted()
       const response = await fetch()(url, {
         method,
         headers,
@@ -86,6 +87,8 @@ export const make = (
       sendRequest: (query: any, callback: (id: number) => void) => {
         const id = nextId++
         queueMicrotask(() => {
+          // Native can cancel the request from the callback, before it starts.
+          controllers.set(id, new AbortController())
           callback(id)
           send(
             id,

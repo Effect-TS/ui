@@ -1,10 +1,12 @@
 import * as NativeHttpClient from "@effect/ui-native/NativeHttpClient"
 import { TestDevice } from "@effect/ui-native/testing"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
+import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import { assert, describe, it } from "vitest"
 
@@ -53,15 +55,41 @@ describe("NativeHttpClient", () => {
     }
   )
 
+  it.each(["android", "ios"] as const)(
+    "on %s, doesn't send a request whose scope has closed",
+    async (platform) => {
+      let sent = 0
+      await run(platform, async () => {
+        sent++
+        return new Response("")
+      }, (client) =>
+        Effect.gen(function*() {
+          const scope = yield* Scope.make()
+          yield* Scope.close(scope, Exit.void)
+          const error = yield* HttpClient.withScope(client).post(
+            "https://api.test/charge"
+          ).pipe(
+            Effect.flip,
+            Scope.provide(scope)
+          )
+          yield* Effect.sleep(1)
+          assert.strictEqual(error.reason._tag, "TransportError")
+          assert.strictEqual(sent, 0)
+        }))
+    }
+  )
+
   it("reads whole bodies, as text or as exact bytes, and sends request bodies", async () => {
     const bytes = new Uint8Array([0xff, 0, 1])
     await run("android", async (url, init) => {
       switch (new URL(url as string).pathname) {
         case "/echo":
           return new Response(init!.body)
+        case "/form":
+          return Response.json(Object.fromEntries(init!.body as FormData))
         case "/bytes":
           return new Response(bytes, {
-            headers: { "content-type": "application/octet-stream" }
+            headers: { "content-type": "Application/Octet-Stream" }
           })
         default:
           throw new Error("offline")
@@ -85,6 +113,22 @@ describe("NativeHttpClient", () => {
             )
           ),
           [2]
+        )
+        assert.deepStrictEqual(
+          yield* echo(
+            HttpClientRequest.post("https://api.test/form").pipe(
+              HttpClientRequest.bodyFormDataRecord({ name: "Ada" })
+            )
+          ),
+          { name: "Ada" }
+        )
+        assert.strictEqual(
+          (yield* Effect.flip(client.execute(
+            HttpClientRequest.post("https://api.test/echo").pipe(
+              HttpClientRequest.bodyFormDataRecord({ file: new Blob(["a"]) })
+            )
+          ))).reason._tag,
+          "EncodeError"
         )
 
         const get = (path: string) =>

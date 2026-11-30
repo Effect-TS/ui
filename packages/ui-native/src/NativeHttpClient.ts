@@ -20,6 +20,8 @@
  *
  * - A request body stream is read whole before it is sent: native can't
  *   stream an upload.
+ * - A request body is a string, bytes or React Native's `FormData`. Any
+ *   other body, such as a `Blob`, fails with an `EncodeError`.
  * - A response body streams once: after `stream`, the other readers fail.
  * - `cookies` is always empty: native keeps them.
  * - `layer` installs `URL`, `URLSearchParams` and `AbortController` when
@@ -139,9 +141,14 @@ const exchangesOf = perDevice((device) => {
 // from 1, so these start where it won't reach.
 let nextId = 0x40000000
 
-/** A request body as native reads it, as React Native's `convertRequestBody`. */
-const convert = (body: any): object =>
-  typeof body === "string"
+/**
+ * A request body as native reads it, as React Native's `convertRequestBody`,
+ * or `undefined` when native can't send it.
+ */
+const convert = (body: any): object | undefined =>
+  body == null
+    ? {}
+    : typeof body === "string"
     ? { string: body }
     : body instanceof ArrayBuffer || ArrayBuffer.isView(body)
     ? {
@@ -151,31 +158,56 @@ const convert = (body: any): object =>
           : new Uint8Array(body)
       )
     }
-    : typeof body?.getParts === "function"
+    : typeof body.getParts === "function"
     ? { formData: body.getParts() }
-    : body ?? {}
+    : typeof FormData !== "undefined" && body instanceof FormData
+    ? partsOf(body)
+    : undefined
+
+// A FormData without React Native's `getParts`, as in tests. Native sends a
+// file part only from a `uri`, which a standard FormData can't hold.
+const partsOf = (form: FormData): object | undefined => {
+  const formData = []
+  for (const [fieldName, value] of form) {
+    if (typeof value !== "string") return undefined
+    formData.push({
+      string: value,
+      fieldName,
+      headers: { "content-disposition": `form-data; name="${fieldName}"` }
+    })
+  }
+  return { formData }
+}
 
 const bodyOf = (
   request: HttpClientRequest.HttpClientRequest
 ): Effect.Effect<any, HttpClientError.HttpClientError> => {
   const body = request.body
-  switch (body._tag) {
-    case "Empty":
-      return Effect.succeed({})
-    case "Raw":
-    case "Uint8Array":
-      return Effect.succeed(convert(body.body))
-    case "FormData":
-      return Effect.succeed(convert(body.formData))
-    case "Stream":
-      return Effect.mapBoth(Stream.mkUint8Array(body.stream), {
-        onFailure: (cause) =>
-          new HttpClientError.HttpClientError({
-            reason: new HttpClientError.EncodeError({ request, cause })
-          }),
-        onSuccess: convert
-      })
+  const encodeError = (
+    options: { readonly description: string } | { readonly cause: unknown }
+  ) =>
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.EncodeError({ request, ...options })
+    })
+  if (body._tag === "Stream") {
+    return Effect.mapBoth(Stream.mkUint8Array(body.stream), {
+      onFailure: (cause) => encodeError({ cause }),
+      onSuccess: convert
+    })
   }
+  const data = convert(
+    body._tag === "Empty"
+      ? undefined
+      : body._tag === "FormData"
+      ? body.formData
+      : body.body
+  )
+  return data
+    ? Effect.succeed(data)
+    : Effect.fail(encodeError({
+      description:
+        "React Native's Networking module can't send this body: send a string, bytes, or React Native's FormData"
+    }))
 }
 
 const client = HttpClient.make((request, url, signal, fiber) =>
@@ -190,6 +222,8 @@ const client = HttpClient.make((request, url, signal, fiber) =>
             reason: new HttpClientError.TransportError({ request, cause })
           })
         ))
+      // A request whose scope has already closed must not reach the server.
+      if (signal.aborted) return fail(signal.reason)
       const device = fiber.getRef(Native.Device)
       const networking = device.module("Networking")
       if (networking === undefined) {
@@ -224,6 +258,7 @@ const client = HttpClient.make((request, url, signal, fiber) =>
       const started = (requestId: number) => {
         id = requestId
         exchanges.set(requestId, exchange)
+        // iOS gives the id after the request is sent; it may be aborted since.
         if (signal.aborted) abort()
       }
       signal.addEventListener("abort", abort, { once: true })
@@ -270,7 +305,7 @@ const client = HttpClient.make((request, url, signal, fiber) =>
 
 // Native decodes these as text badly: iOS drops them, Android garbles them.
 const binaryType =
-  /^(?:image|audio|video|font)\/|^application\/(?:octet-stream|(?:x-)?msgpack|(?:x-)?protobuf|pdf|zip|gzip|wasm)\b/
+  /^(?:image|audio|video|font)\/|^application\/(?:octet-stream|(?:x-)?msgpack|(?:x-)?protobuf|pdf|zip|gzip|wasm)\b/i
 
 let encoder: TextEncoder | undefined
 
