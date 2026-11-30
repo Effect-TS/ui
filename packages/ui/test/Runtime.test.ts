@@ -1585,33 +1585,84 @@ describe("Runtime", () => {
         assert.strictEqual(server.requests, 2)
       })))
 
+    // A todo list whose rows own their runs, logging the warnings the runtime gives.
+    const Todo = Schema.Struct({ id: Schema.String, title: Schema.String })
+    const db = { todos: [] as ReadonlyArray<typeof Todo.Type> }
+    class GetTodos extends Query.Service<GetTodos>()("todos/GetTodos", {
+      success: Schema.Array(Todo),
+      staleTime: "1 minute"
+    }) {
+      static readonly layer = this.toLayer(() => Effect.sync(() => db.todos))
+    }
+    const write = (
+      f: (
+        todos: ReadonlyArray<typeof Todo.Type>
+      ) => ReadonlyArray<typeof Todo.Type>
+    ) =>
+      Effect.sleep("50 millis").pipe(Effect.andThen(Effect.sync(() => {
+        db.todos = f(db.todos)
+      })))
+    const without = (id: string) => (todos: ReadonlyArray<typeof Todo.Type>) =>
+      todos.filter((t) => t.id !== id)
+    class DeleteTodo extends Command.Service<DeleteTodo>()(
+      "todos/DeleteTodo",
+      {
+        args: { id: Schema.String },
+        optimistic: ({ id }) => [GetTodos.patch({}, without(id))]
+      }
+    ) {
+      static readonly layer = this.toLayer(({ id }) => write(without(id)))
+    }
+    const renamed =
+      (id: string, title: string) => (todos: ReadonlyArray<typeof Todo.Type>) =>
+        todos.map((t) => t.id === id ? { id, title } : t)
+    class RenameTodo extends Command.Service<RenameTodo>()(
+      "todos/RenameTodo",
+      {
+        args: { id: Schema.String, title: Schema.String },
+        optimistic: ({ id, title }) => [GetTodos.patch({}, renamed(id, title))]
+      }
+    ) {
+      static readonly layer = this.toLayer(({ id, title }) =>
+        write(renamed(id, title))
+      )
+    }
+    const todos = (
+      app: Component.Component<string, {}, any, any, any, any, any, any, never>,
+      act: (root: TestHost.TestRoot<any, any, any>) => Effect.Effect<void>
+    ) => {
+      const warnings: Array<string> = []
+      const logger = Logger.make<unknown, void>((options) => {
+        if (options.logLevel === "Warn") {
+          warnings.push(String((options.message as ReadonlyArray<unknown>)[0]))
+        }
+      })
+      db.todos = [{ id: "a", title: "x" }, { id: "b", title: "y" }]
+      return Effect.gen(function*() {
+        const root = yield* TestHost.mount(app, {})
+        yield* TestHost.settle
+        yield* act(root)
+        yield* TestHost.settle
+        yield* TestClock.adjust("1 second")
+        yield* TestHost.settle
+        return { root, warnings, ids: db.todos.map((t) => t.id) }
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(DeleteTodo.layer, RenameTodo.layer).pipe(
+            Layer.provideMerge(GetTodos.layer)
+          )
+        ),
+        Effect.provide(Logger.layer([logger])),
+        provideHost
+      )
+    }
+    const clickAll =
+      (...texts: ReadonlyArray<string>) =>
+      (root: TestHost.TestRoot<any, any, any>) =>
+        Effect.sync(() => texts.forEach((text) => click(root, text)))
+
     it.effect("a row whose optimistic delete removes it warns in development, and the same delete from the list deletes quietly", () =>
       Effect.gen(function*() {
-        const Todo = Schema.Struct({ id: Schema.String })
-        const db = { todos: [{ id: "a" }, { id: "b" }] }
-        class GetTodos extends Query.Service<GetTodos>()("todos/GetTodos", {
-          success: Schema.Array(Todo),
-          staleTime: "1 minute"
-        }) {
-          static readonly layer = this.toLayer(() =>
-            Effect.sync(() => db.todos)
-          )
-        }
-        class DeleteTodo extends Command.Service<DeleteTodo>()(
-          "todos/DeleteTodo",
-          {
-            args: { id: Schema.String },
-            optimistic: ({ id }) => [
-              GetTodos.patch({}, (todos) => todos.filter((t) => t.id !== id))
-            ]
-          }
-        ) {
-          static readonly layer = this.toLayer(({ id }) =>
-            Effect.sleep("50 millis").pipe(Effect.andThen(Effect.sync(() => {
-              db.todos = db.todos.filter((t) => t.id !== id)
-            })))
-          )
-        }
         const ListMessage = UiSchema.TaggedEnum({
           Delete: { id: Schema.String }
         })
@@ -1651,35 +1702,9 @@ describe("Runtime", () => {
               )
           })
         }
-        const run = (owner: "row" | "list") => {
-          const warnings: Array<string> = []
-          const logger = Logger.make<unknown, void>((options) => {
-            if (options.logLevel === "Warn") {
-              warnings.push(
-                String((options.message as ReadonlyArray<unknown>)[0])
-              )
-            }
-          })
-          db.todos = [{ id: "a" }, { id: "b" }]
-          return Effect.gen(function*() {
-            const root = yield* TestHost.mount(list(owner), {})
-            yield* TestHost.settle
-            click(root, "a")
-            yield* TestHost.settle
-            yield* TestClock.adjust("1 second")
-            yield* TestHost.settle
-            return { root, warnings, ids: db.todos.map((t) => t.id) }
-          }).pipe(
-            Effect.provide(
-              DeleteTodo.layer.pipe(Layer.provideMerge(GetTodos.layer))
-            ),
-            Effect.provide(Logger.layer([logger])),
-            provideHost
-          )
-        }
 
         // The patch removes the row that owns the run, so it ends before it starts.
-        const row = yield* run("row")
+        const row = yield* todos(list("row"), clickAll("a"))
         assert.deepStrictEqual(row.ids, ["a", "b"])
         assert.strictEqual(row.warnings.length, 1)
         assert.include(row.warnings[0], "todos/DeleteTodo")
@@ -1696,8 +1721,128 @@ describe("Runtime", () => {
           ["unmount", issued.seq]
         )
 
-        const fromList = yield* run("list")
+        const fromList = yield* todos(list("list"), clickAll("a"))
         assert.deepStrictEqual([fromList.ids, fromList.warnings], [["b"], []])
+      }))
+
+    it.effect("a row's delete warns when its event to a section renders the list before the update returns", () =>
+      Effect.gen(function*() {
+        const Row = Component.define({
+          name: "Row",
+          props: Todo,
+          model: Schema.Null,
+          message: Schema.Null,
+          events: Schema.Null
+        }).make({
+          init: () => null,
+          update: ($) => $.run(DeleteTodo.make({ id: $.props.id })).emit(null),
+          view: (h) => h.el("li").on("click", null).children(h.props.id)
+        })
+        const Section = Component.define({
+          name: "Section",
+          props: Schema.Struct({ todos: Schema.Array(Todo) }),
+          model: Schema.Number,
+          message: Schema.Literal("Deleted")
+        }).make({
+          init: () => 0,
+          update: ($) => $.model + 1,
+          view: (h) =>
+            h.el(
+              "ul",
+              h.props.todos.map((todo) =>
+                Row(h, {
+                  key: todo.id,
+                  props: todo,
+                  onEmit: () => "Deleted" as const
+                })
+              )
+            )
+        })
+        const List = Component.define({
+          name: "List",
+          model: Schema.Null,
+          message: Schema.Null,
+          queries: { todos: { query: GetTodos, args: () => ({}) } }
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) => {
+            const all = AsyncResult.getOrElse(h.queries.todos, () => [])
+            return h.el(
+              "div",
+              [...new Set(all.map((t) => t.title))].map((title) =>
+                Section(h, {
+                  key: title,
+                  props: { todos: all.filter((t) => t.title === title) }
+                })
+              )
+            )
+          }
+        })
+        const { ids, warnings } = yield* todos(List, clickAll("a"))
+        assert.deepStrictEqual(ids, ["a", "b"])
+        assert.strictEqual(warnings.length, 1)
+        assert.include(
+          warnings[0],
+          "/List/Section[x]/Row[a]'s update re-rendered /List,"
+        )
+      }))
+
+    it.effect("a close after a row's patch has rendered doesn't warn about the row's run", () =>
+      Effect.gen(function*() {
+        const RowMessage = UiSchema.TaggedEnum({ Rename: {}, Ping: {} })
+        const Row = Component.define({
+          name: "Row",
+          props: Todo,
+          model: Schema.Null,
+          message: RowMessage
+        }).make({
+          init: () => null,
+          update: ($, message) =>
+            RowMessage.match(message, {
+              Rename: () =>
+                $.run(RenameTodo.make({ id: $.props.id, title: "z" })),
+              Ping: () => $.model
+            }),
+          view: (h) =>
+            h.el("li", [
+              h.el("button").on("click", RowMessage.Rename()).children(
+                "rename"
+              ),
+              h.el("button").on("click", RowMessage.Ping()).children("ping")
+            ])
+        })
+        const List = Component.define({
+          name: "List",
+          model: Schema.Boolean,
+          message: Schema.Literal("Close"),
+          queries: { todos: { query: GetTodos, args: () => ({}) } }
+        }).make({
+          init: () => true,
+          update: () => false,
+          view: (h, open) =>
+            h.el("div", [
+              h.el("button").on("click", "Close").children("close"),
+              h.text(
+                AsyncResult.getOrElse(h.queries.todos, () => []).map((t) =>
+                  t.title
+                ).join()
+              ),
+              open ? Row(h, { props: { id: "a", title: "x" } }) : null
+            ])
+        })
+        // The rename's render runs with the ping, so the close alone removes the row.
+        const { warnings } = yield* todos(
+          List,
+          (root) =>
+            Effect.sync(() => {
+              click(root, "rename")
+              click(root, "ping")
+              assert.include(root.text(), "z,y")
+              click(root, "close")
+            })
+        )
+        assert.deepStrictEqual(warnings, [])
       }))
 
     it.effect("a removed branch doesn't start a queued Stream Command while a sibling's cleanup holds its close", () =>

@@ -7,8 +7,11 @@ import {
   checkPlaced,
   checkShown,
   dev,
-  dirtyAbove,
-  doom
+  dirtied,
+  drawEnd,
+  drawStart,
+  issued,
+  issuing
 } from "#dev"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
@@ -656,11 +659,12 @@ export const send = (
   if (next.viewTransition !== undefined) {
     transitions?.request(next.viewTransition)
   }
-  const issues = next.commands.length > 0
-  const before = dev && issues ? dirtyAbove(inst) : undefined
-  if (issues) issueAll(inst, next, seq, messageTag(message))
+  if (next.commands.length === 0) return applied(inst, next, seq)
+  const tag = messageTag(message)
+  const outer = dev ? issuing(inst, tag) : undefined
+  issueAll(inst, next, seq, tag)
   applied(inst, next, seq)
-  if (dev && issues) doom(inst, before, messageTag(message))
+  if (dev) issued(outer!)
 }
 
 const messageTag = (message: unknown): string | undefined => {
@@ -721,6 +725,7 @@ export const wake = (tree: Tree): void => {
 export const markDirty = (inst: Instance): void => {
   if (inst.dirty) return
   inst.dirty = true
+  if (dev) dirtied(inst)
   inst.tree.dirty.push(inst)
   wake(inst.tree)
 }
@@ -930,6 +935,7 @@ const start = (inst: Instance): Rec | undefined => {
 
 const render = (inst: Instance): void => {
   inst.dirty = false
+  const drew = dev ? drawStart(inst) : undefined
   const outer = slot
   const from = born.length
   const fallbacks = shown
@@ -951,6 +957,7 @@ const render = (inst: Instance): void => {
     by.writing--
     born.length = from
     slot = outer
+    if (dev) drawEnd(drew)
   }
 }
 

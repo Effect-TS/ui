@@ -158,43 +158,68 @@ export const checkDeclarer = (inst: Instance, view: View.Outlet): void => {
   }
 }
 
-const doomed = new WeakMap<Instance, Doom>()
-
-interface Doom {
-  readonly flush: number
-  readonly above: string
+interface Issuer {
+  readonly inst: Instance
   readonly message: string | undefined
 }
 
-/** The outermost dirty instance above `inst`. */
-export const dirtyAbove = (inst: Instance): Instance | undefined => {
-  let top: Instance | undefined
-  for (let at = inst.parent; at !== undefined; at = at.parent) {
-    if (at.dirty) top = at
-  }
-  return top
+// The updates issuing Commands, innermost last, and what each made dirty.
+let issuers: ReadonlyArray<Issuer> = []
+const dirtiedBy = new WeakMap<Instance, ReadonlyArray<Issuer>>()
+
+interface Drawing {
+  readonly inst: Instance
+  readonly by: ReadonlyArray<Issuer>
+  readonly outer: Drawing | undefined
 }
 
-/** Notes an update of `inst` that issued Commands and made an instance above it dirty, which `before` wasn't. */
-export const doom = (
+// The renders in progress that consume what made them dirty, innermost first.
+let drawing: Drawing | undefined
+
+export const issuing = (
   inst: Instance,
-  before: Instance | undefined,
   message: string | undefined
-): void => {
-  const above = dirtyAbove(inst)
-  if (above === undefined || above === before) return
-  doomed.set(inst, {
-    flush: inst.tree.flush?.() ?? 0,
-    above: above.path,
-    message
-  })
+): ReadonlyArray<Issuer> => {
+  const outer = issuers
+  issuers = [...outer, { inst, message }]
+  return outer
 }
 
-/** The update that doomed `inst`, when the flush that renders it is closing `inst`. */
-export const doomOf = (inst: Instance): Doom | undefined => {
-  const doom = doomed.get(inst)
-  return doom !== undefined && !inst.tree.closed &&
-      doom.flush === (inst.tree.flush?.() ?? 0)
-    ? doom
-    : undefined
+export const issued = (outer: ReadonlyArray<Issuer>): void => {
+  issuers = outer
+}
+
+export const dirtied = (inst: Instance): void => {
+  if (issuers.length > 0) dirtiedBy.set(inst, issuers)
+  else dirtiedBy.delete(inst)
+}
+
+/** Starts the render of `inst`, which ends what made it dirty. */
+export const drawStart = (inst: Instance): typeof drawing => {
+  const outer = drawing
+  const by = dirtiedBy.get(inst)
+  if (by === undefined) return outer
+  dirtiedBy.delete(inst)
+  drawing = { inst, by, outer }
+  return outer
+}
+
+export const drawEnd = (outer: typeof drawing): void => {
+  drawing = outer
+}
+
+/** The render that closes `inst`, when an update of `inst` that issued Commands made it dirty. */
+export const closedBy = (
+  inst: Instance
+):
+  | { readonly path: string; readonly message: string | undefined }
+  | undefined =>
+{
+  for (let at = drawing; at !== undefined; at = at.outer) {
+    const issuer = at.by.find((by) => by.inst === inst)
+    if (issuer !== undefined) {
+      return { path: at.inst.path, message: issuer.message }
+    }
+  }
+  return undefined
 }

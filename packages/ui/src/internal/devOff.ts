@@ -18,8 +18,14 @@ export const checkFallback: typeof On.checkFallback = () => {}
 
 export const checkDeclarer: typeof On.checkDeclarer = () => {}
 
-export const dirtyAbove: typeof On.dirtyAbove = () => undefined
+export const issuing: typeof On.issuing = () => []
 
-export const doom: typeof On.doom = () => {}
+export const issued: typeof On.issued = () => {}
 
-export const doomOf: typeof On.doomOf = () => undefined
+export const dirtied: typeof On.dirtied = () => {}
+
+export const drawStart: typeof On.drawStart = () => undefined
+
+export const drawEnd: typeof On.drawEnd = () => {}
+
+export const closedBy: typeof On.closedBy = () => undefined
