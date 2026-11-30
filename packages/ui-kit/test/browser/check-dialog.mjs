@@ -86,7 +86,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     typed
   )
 
-  // A mode switch adds or drops the blocker ahead of the popup, which stays
+  // A mode switch adds or drops the blocker after the popup, which stays
   // the element it was, with what was typed into it.
   await page.goto(url + "dialog.html?trapFocus")
   await page.locator("[data-dialog-portal] input").waitFor()

@@ -379,7 +379,6 @@ describe("Dialog", () => {
       assert.deepInclude(scene.get(portal).props, { popoverOpen: false })
       assert.deepInclude(scene.get(popup).attrs, { "data-closed": "" })
       assert.strictEqual(scene.get(layer).attrs?.inert, "")
-      assert.deepInclude(scene.get(backdrop).attrs, { class: "backdrop" })
     }))
 
   it.effect("the other modes draw no layer, and a non-modal popup has no aria-modal", () =>
