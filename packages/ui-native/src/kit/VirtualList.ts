@@ -42,9 +42,14 @@
  * `scrolling` turns `true` when a drag begins and `false` when the
  * momentum after it ends, or 100ms after a drag that has none.
  *
- * `sticky` keeps the last sticky item at or before the viewport's start
- * mounted at its own offset, such as the header of the section on screen.
- * It does not pin the item to the viewport.
+ * `sticky` keeps the last sticky item before the rendered ones mounted at
+ * its own offset, so the header of the section on screen is there. Mark
+ * those items with `Animation.stickyHeader` to dock them. A list with
+ * `sticky` and measured items keeps the items it renders where native laid
+ * them out: a changed estimate, a row measured above them or items added
+ * before them leave them in place, and the spacers between them take the
+ * difference. So a docked header doesn't move under the native driver,
+ * which on iOS would show it out of place for a frame.
  *
  * **Example** (A list of rows)
  *
@@ -91,6 +96,14 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import {
+  listeners,
+  precommits,
+  props as setters,
+  relayouts
+} from "../internal/kinds.ts"
+import { container, rootOf, surface } from "../internal/node.ts"
+import { rectOf } from "../internal/touch.ts"
 import * as Native from "../Native.ts"
 import type { NativeNode } from "../NativeHost.ts"
 
@@ -265,6 +278,30 @@ const following = (model: Model, props: VirtualListProps): boolean =>
 const anchoredOf = (props: VirtualListProps): boolean =>
   props.measure !== false || props.keys !== undefined
 
+// Whether native keeps the rendered items where it laid them out.
+const holdsOf = (props: VirtualListProps): boolean =>
+  props.measure !== false && (props.sticky?.length ?? 0) > 0
+
+// The index of the item native placed first, if the plan's window has it.
+const placedIn = (
+  model: Model,
+  props: VirtualListProps,
+  plan: Virtualizer.Plan
+): number | undefined => {
+  const { placed } = model
+  // Native lays fixed rows out as planned, also before `Fixed` arrives.
+  if (placed === null || props.measure === false) return undefined
+  const [from, to] = plan.window
+  let index = placed.index
+  if (Virtualizer.sizeKey(props, index) !== placed.key) {
+    index = from
+    while (index < to && Virtualizer.sizeKey(props, index) !== placed.key) {
+      index++
+    }
+  }
+  return index >= from && index < to ? index : undefined
+}
+
 // The start of a viewport scrolled to `offset`, in the core's layout.
 // Measured from the first item of the plan's window where native placed it,
 // since the core's estimates for the items before it can change before
@@ -275,22 +312,31 @@ const startOf = (
   offset = model.scrollOffset,
   given?: Virtualizer.Plan
 ): number => {
-  const { placed } = model
   const fallback = offset - originOf(model, props)
-  // Native lays fixed rows out as planned, also before `Fixed` arrives.
-  if (placed === null || props.measure === false) return fallback
+  if (model.placed === null || props.measure === false) return fallback
   const plan = given ?? Virtualizer.plan(model, props)
-  const [from, to] = plan.window
-  let index = placed.index
-  if (Virtualizer.sizeKey(props, index) !== placed.key) {
-    index = from
-    while (index < to && Virtualizer.sizeKey(props, index) !== placed.key) {
-      index++
+  const index = placedIn(model, props, plan)
+  return index === undefined
+    ? fallback
+    : plan.offsetOf(index) + offset - model.placed.at
+}
+
+// The offset that starts the viewport at `start` in the core's layout. A
+// list that holds its items measures it from where native placed the first,
+// as `startOf` does.
+const offsetFor = (
+  model: Model,
+  props: VirtualListProps,
+  start: number
+): number => {
+  if (holdsOf(props) && model.placed !== null) {
+    const plan = Virtualizer.plan(model, props)
+    const index = placedIn(model, props, plan)
+    if (index !== undefined) {
+      return start - plan.offsetOf(index) + model.placed.at
     }
   }
-  return index >= from && index < to
-    ? plan.offsetOf(index) + offset - placed.at
-    : fallback
+  return originOf(model, props) + start
 }
 
 // After a content change, the stored offset can precede native's anchor
@@ -339,7 +385,7 @@ const aim = (
     if (target !== null) {
       to = waiting.target._tag === "End"
         ? -1
-        : Math.max(0, Math.round(originOf(model, props) + target))
+        : Math.max(0, Math.round(offsetFor(model, props, target)))
     }
   }
   if (to === null) return { model, command: null }
@@ -392,6 +438,196 @@ const scrolling = (
       scrolling: on
     })
   )
+
+// A list with `sticky` keeps the items it renders where native laid them
+// out. After Fabric lays out a commit, the spacer before each run of items
+// is resized to put the run back where it was, and the host commits again,
+// before native mounts. When a spacer can't shrink enough, the runs move
+// away from the docked header: those above it up, those below it down,
+// where native keeps the scroll on the rows. Only at the start of the
+// content does the docked header have to move.
+
+interface Spacer {
+  /** The size the list gave it. */
+  readonly size: number
+  /** `top` before the list's first item and `end` after its last. */
+  readonly role: "start" | "top" | "gap" | "end"
+}
+
+// The scroll views of holding lists, with their axis and the scroll offset
+// native last reported.
+const holding = new Map<NativeNode, { readonly axis: 0 | 1; offset: number }>()
+const spacers = new WeakMap<NativeNode, Spacer>()
+const headers = new WeakSet<NativeNode>()
+// Where each child of a holding list was before the commit, along its axis.
+const before = new Map<NativeNode, number>()
+const checking: Array<NativeNode> = []
+
+const record = (host: Native.ViewHost) => {
+  before.clear()
+  checking.length = 0
+  for (const [n, { axis }] of holding) {
+    if (n.host !== host) continue
+    const top = rootOf(n).kind
+    // A node outside a surface or a kept child's container has been dropped.
+    if (top !== surface && top !== container) {
+      holding.delete(n)
+      continue
+    }
+    const content = n.inner!
+    const origin = top === surface && content.dirty
+      ? rectOf(content, false)
+      : undefined
+    if (origin == null) continue
+    for (let k = content.first; k !== undefined; k = k.next) {
+      const rect = spacers.has(k) ? undefined : rectOf(k, false)
+      if (rect != null) before.set(k, rect[axis]! - origin[axis]!)
+    }
+    checking.push(n)
+  }
+}
+
+interface Run {
+  readonly spacer: NativeNode
+  readonly spec: Spacer
+  /** Where its spacer starts, and how long native laid it out. */
+  readonly start: number
+  readonly size: number
+  /** Its first item, where it is, and the length of its items. */
+  item: NativeNode | undefined
+  rect: ReadonlyArray<number> | undefined
+  readonly at: number
+  length: number
+  /** Where it should be. */
+  to: number | undefined
+}
+
+const hold = (host: Native.ViewHost) => {
+  for (const n of checking.splice(0)) {
+    const { axis, offset } = holding.get(n)!
+    const content = n.inner!
+    const origin = rectOf(content, false)
+    if (origin == null) continue
+    const key = axis === 0 ? "width" : "height"
+    const runs: Array<Run> = []
+    // The run of the docked header: the last one above the viewport.
+    let pivot = -1
+    let end = 0
+    for (let k = content.first; k !== undefined; k = k.next) {
+      const spec = spacers.get(k)
+      const rect = rectOf(k, false)
+      if (rect == null) continue
+      const at = rect[axis]! - origin[axis]!
+      const size = rect[axis + 2]!
+      end = at + size
+      if (spec !== undefined) {
+        if (spec.role === "end") break
+        runs.push({
+          spacer: k,
+          spec,
+          start: at,
+          size,
+          item: undefined,
+          rect: undefined,
+          at: end,
+          length: 0,
+          to: undefined
+        })
+        continue
+      }
+      const run = runs[runs.length - 1]
+      if (run === undefined) continue
+      if (run.item === undefined) {
+        run.item = k
+        run.rect = rect
+      }
+      run.length = end - run.at
+      const was = before.get(k)
+      if (was === undefined) continue
+      run.to ??= run.at + was - at
+      if (headers.has(k) && was <= offset) pivot = runs.length - 1
+    }
+    if (runs.length === 0) continue
+    // A new run keeps its place next to the run after it, or else before it.
+    let next: number | undefined
+    for (let j = runs.length - 1; j >= 0; j--) {
+      const run = runs[j]!
+      if (run.to !== undefined) next = run.to - run.at
+      else if (next !== undefined) run.to = run.at + next
+    }
+    let last = 0
+    for (const run of runs) {
+      if (run.to !== undefined) last = run.to - run.at
+      else run.to = run.at + last
+    }
+    const first = runs[0]!
+    const { start } = first
+    // Below the docked header, a run moves down to make room; above it, up.
+    const down = (from: number) => {
+      for (let j = Math.max(from, 1); j < runs.length; j++) {
+        const above = runs[j - 1]!
+        runs[j]!.to = Math.max(runs[j]!.to!, above.to! + above.length)
+      }
+    }
+    down(pivot + 1)
+    for (let j = pivot - 1; j >= 0; j--) {
+      const run = runs[j]!
+      run.to = Math.min(run.to!, runs[j + 1]!.to! - run.length)
+    }
+    // Before the list's first item, the space is what the list gave it.
+    first.to = first.spec.role === "top"
+      ? start + first.spec.size
+      : Math.max(first.to!, start)
+    down(1)
+    let previous = start
+    for (const run of runs) {
+      const size = run.to! - previous
+      previous = run.to! + run.length
+      if (!Virtualizer.same(size, run.size)) host.set(run.spacer, key, size)
+      // Native reports a layout only when it changes, so the list hears
+      // where the first item of each run is, which it measures scrolls from.
+      if (run.item !== undefined) {
+        const rect = run.rect!
+        const layout = {
+          x: rect[0]! - origin[0]!,
+          y: rect[1]! - origin[1]!,
+          width: rect[2]!,
+          height: rect[3]!
+        }
+        layout[axis === 0 ? "x" : "y"] = run.to!
+        host.fire(run.item, "layout", { layout })
+      }
+    }
+  }
+  before.clear()
+}
+
+let holds = false
+
+const installHold = () => {
+  if (holds) return
+  holds = true
+  setters.set("virtualListHold", (n, axis) => {
+    if (axis === undefined) holding.delete(n)
+    else if (!holding.has(n)) holding.set(n, { axis: axis as 0 | 1, offset: 0 })
+  })
+  setters.set("virtualListSpacer", (n, spec) => {
+    if (spec === undefined) spacers.delete(n)
+    else spacers.set(n, spec as Spacer)
+  })
+  setters.set("virtualListHeader", (n, on) => {
+    if (on === undefined) headers.delete(n)
+    else headers.add(n)
+  })
+  listeners.add((n, type, payload) => {
+    const list = type === "topScroll" ? holding.get(n) : undefined
+    if (list !== undefined) {
+      list.offset = payload.contentOffset[list.axis === 0 ? "x" : "y"]
+    }
+  })
+  precommits.add(record)
+  relayouts.add(hold)
+}
 
 type ItemOf<B extends View.PartTarget<"view">> = ReturnType<B["attr"]>
 
@@ -598,6 +834,8 @@ export const VirtualList = Native.component({
     const horizontal = props.horizontal === true
     const axis = horizontal ? "width" : "height"
     const anchored = anchoredOf(props)
+    const holds = holdsOf(props)
+    if (holds) installHold()
     const anchor = plan.window[0]
     const main = (rect: Native.Rect) => horizontal ? rect.x : rect.y
     const length = (
@@ -636,8 +874,13 @@ export const VirtualList = Native.component({
         )
     )
 
-    const spacer = (name: string, size: number, placed = false) => {
-      const element = new Native.ViewElement<
+    const spacer = (
+      name: string,
+      size: number,
+      role: Spacer["role"],
+      placed = false
+    ) => {
+      let element = new Native.ViewElement<
         never,
         never,
         Native.ViewEvents,
@@ -645,6 +888,12 @@ export const VirtualList = Native.component({
       >("view")
         .key("virtual-list:" + name)
         .style({ [axis]: Math.max(0, size) })
+      if (holds) {
+        element = element.prop("virtualListSpacer", {
+          size: Math.max(0, size),
+          role
+        })
+      }
       return View.toNode(placed ? spacerPart(element) : element)
     }
 
@@ -657,6 +906,9 @@ export const VirtualList = Native.component({
       const known = model.sizes[Virtualizer.sizeKey(props, index)]
       const first = index === anchor
       const { placed } = model
+      if (holds && props.sticky!.includes(index)) {
+        b = b.forward((node) => node.prop("virtualListHeader", true))
+      }
       return b.on("layout", ({ layout }) => {
         const size = length(layout)
         const at = main(layout)
@@ -680,7 +932,12 @@ export const VirtualList = Native.component({
       owner: View.Owner | undefined
     ): ReadonlyArray<View.Node<Msg, R>> => {
       const out: Array<View.Node<Msg, R>> = []
-      const before = spacer("before", plan.before + reserveOf(props), true)
+      const before = spacer(
+        "before",
+        plan.before + reserveOf(props),
+        plan.items[0] === 0 ? "top" : "start",
+        true
+      )
       let k = 0
       for (const child of children) {
         const item = child._tag === "Element" &&
@@ -689,15 +946,17 @@ export const VirtualList = Native.component({
           const index = plan.items[k]!
           const gap = plan.gaps.get(index)
           if (k === 0) out.push(before)
-          else if (gap !== undefined) out.push(spacer("between:" + index, gap))
+          else if (gap !== undefined) {
+            out.push(spacer("between:" + index, gap, "gap"))
+          }
           k++
         }
         out.push(child)
         if (item && k === plan.items.length) {
-          out.push(spacer("after", plan.after))
+          out.push(spacer("after", plan.after, "end"))
         }
       }
-      if (k === 0) out.push(before, spacer("after", plan.after))
+      if (k === 0) out.push(before, spacer("after", plan.after, "end"))
       return out
     }
 
@@ -735,6 +994,9 @@ export const VirtualList = Native.component({
               scroll = scroll.prop("maintainVisibleContentPosition", {
                 minIndexForVisible: 0
               })
+            }
+            if (holds) {
+              scroll = scroll.prop("virtualListHold", horizontal ? 0 : 1)
             }
             const built = View.build(scroll, [])
             const owner = built.owned?.find((layer) =>

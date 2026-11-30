@@ -165,8 +165,10 @@ export const Props = Schema.Struct({
   reserveStart: Schema.optional(Schema.Number),
   /**
    * Indices of items to keep mounted, such as section headers. The last one
-   * at or before the viewport's start stays rendered at its own offset.
-   * This does not pin the item to the viewport.
+   * before the window's first row stays rendered at its own offset: the
+   * header of the section the window starts in or, when the window starts
+   * at that header, the one before it. This does not pin the item to the
+   * viewport.
    */
   sticky: Schema.optional(Schema.Array(Schema.Number)),
   /**
@@ -797,17 +799,18 @@ const visibleItems = (
     ]
 }
 
-// The last sticky item at or before the viewport's start.
+// The last sticky item before row `row`, the window's first: the header of
+// the section the window starts in, or the one before when it starts there.
 const stickyOf = (
   props: Props,
   layout: Layout,
-  band: Band | null
+  row: number
 ): number | null => {
   let found: number | null = null
   for (const index of props.sticky ?? []) {
     if (
       index >= 0 && index < layout.count && (found === null || index > found) &&
-      layout.offsets[rowOf(layout, index)]! <= (band?.start ?? 0)
+      rowOf(layout, index) < row
     ) found = index
   }
   return found
@@ -869,7 +872,7 @@ const windowOf = (
     const row = rowOf(layout, focused)
     keep(rows, [Math.max(0, row - 1), Math.min(layout.rows, row + 2)])
   }
-  const sticky = stickyOf(props, layout, band)
+  const sticky = stickyOf(props, layout, startRow)
   if (sticky !== null) {
     const row = rowOf(layout, sticky)
     keep(rows, [row, row + 1])
