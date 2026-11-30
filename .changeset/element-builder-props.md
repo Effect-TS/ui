@@ -4,4 +4,4 @@
 "@effect/ui-opentui": patch
 ---
 
-Add `ElementBuilder.props({ ... })` to set multiple properties at once, typed like `prop` on custom elements and native elements. The builder's property record is renamed from `props` to `elementProps`.
+Add `.props({ ... })` to element builders for setting multiple properties at once. The builder field holding properties is renamed from `props` to `elementProps`.

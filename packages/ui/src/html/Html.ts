@@ -2351,7 +2351,7 @@ export interface CustomElementBuilder<
     value: Properties<P, Node>[K]
   ): this
   /**
-   * Writes multiple properties, as one `prop` call per key.
+   * Sets multiple properties, as one `prop` call per key.
    *
    * @since 0.1.0
    */
