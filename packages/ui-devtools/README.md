@@ -4,7 +4,29 @@ An inspector for the message log of an [`@effect/ui`](../ui) app: an overlay in 
 
 ## The overlay
 
-`DevTools.layer` provides the app's `MessageLog` and mounts an inspector overlay in a corner of the page, for as long as the Layer is built:
+In a Vite app, `DevToolsVite.plugin` mounts an inspector overlay in a corner of the page during `vite dev`, with no change to the app's entry module:
+
+```ts
+import { DevToolsVite } from "@effect/ui-devtools/node"
+import { defineConfig } from "vite"
+
+export default defineConfig({
+  plugins: [
+    DevToolsVite.plugin({
+      overlay: { position: "BottomRight", exclude: ["Ticked"] }
+    })
+  ]
+})
+```
+
+The plugin applies to `vite dev` only, so builds, previews and Vitest runs carry no overlay. It attaches to the roots mounted with `BrowserHost.mount`, `mountEffect` or `HtmlHydrate.hydrate` that aren't given a `MessageLog` of their own. Its options:
+
+- `overlay`: `true` by default, `false` to mount none, or `{ position, exclude, webMcp }`, the `DevTools.layer` options of the same names
+- `hot`: `true` by default. A compatible edit to a component redraws it in place, and other edits reload the page with each root's Model and query results restored where they still decode. `false` turns it off
+- `dispatch`: lets agents send messages with the [MCP server](#the-mcp-server)'s `dispatch` tool, off by default
+- `port`, `size`, `keep` and `fields`: the `DevToolsServer` options. The overlay uses the same `size` and `fields`
+
+Without Vite, or with `overlay: false`, provide `DevTools.layer`. It provides the app's `MessageLog` and mounts the overlay for as long as the Layer is built:
 
 ```ts
 import { DevTools } from "@effect/ui-devtools"
@@ -22,6 +44,8 @@ const Main = BrowserHost.mount(App, {}, document.getElementById("app")!).pipe(
 
 Effect.runFork(Layer.launch(Main))
 ```
+
+When the app provides `DevTools.layer()` while the plugin runs, the Layer's overlay, with its options, takes over from the plugin's, so only one mounts.
 
 The overlay starts as a button, with a count of the failures logged since the panel was last closed. Opened, it shows:
 
@@ -46,15 +70,15 @@ Use `BrowserHost.instanceAt` to look up one node, or `BrowserHost.instancesAt` f
 
 The copy runs no Command, Subscription, query or Layer build, and takes no events. A provided Layer isn't built in the copy, so a feature slot whose service comes from one shows its fallback, and the bar lists the path of each instance that shows one. An instance with no recorded state at that entry starts from `init`, and the bar lists it too. With the panel closed, the launcher shows the Paused badge and Resume. A modal dialog or an auto popover in the copy shows as a manual popover, so the copy never blocks the panel or closes the live page's popovers, and the panel stays above it.
 
-The overlay keeps the raw entries, alongside the Wire frames, to paint from. The entries before the oldest one it holds are folded into the state it starts from, so it can show any entry it still lists. Only roots mounted with `BrowserHost.mount`, `mountEffect` or `HtmlHydrate.hydrate` under the Layer can be shown. To combine the overlay with another log, use `MessageLog.fanout`, which keeps the roots reaching the overlay.
+The overlay keeps the raw entries, alongside the Wire frames, to paint from. The entries before the oldest one it holds are folded into the state it starts from, so it can show any entry it still lists. Only roots mounted with `BrowserHost.mount`, `mountEffect` or `HtmlHydrate.hydrate` under the Layer, or attached by the plugin, can be shown. To combine the overlay with another log, use `MessageLog.fanout`, which keeps the roots reaching the overlay.
 
 ### Other details
 
 It follows the latest entry until one is selected, and remembers whether the panel is open and its size in `localStorage`. **Clear** empties the timeline while keeping mounted instances, the next entry's diff, and Time travel accurate (disabled while the page is paused).
 
-`DevTools.layer` accepts `position`, `size` (1,000 shown entries by default) and `exclude`: message `_tag` strings or rules (`{ tag: "Ticked", component: "Kit" }`, `{ component: "Menu" }`, `{ path: "/LaunchPage/Kit[]" }` for an instance and everything below it). Tag rules also exclude the `PropsChanged` entries their updates cause. Excluded entries add no rows and take no slots, while Model diffs and Time travel stay accurate. `exclude` does not hide sensitive data, since later entries still carry what an excluded message changed in the Model; use `Schema.Redacted`.
+`DevTools.layer` and the plugin's `overlay` accept `position` and `exclude`: message `_tag` strings or rules (`{ tag: "Ticked", component: "Kit" }`, `{ component: "Menu" }`, `{ path: "/LaunchPage/Kit[]" }` for an instance and everything below it). Tag rules also exclude the `PropsChanged` entries their updates cause. Excluded entries add no rows and take no slots, while Model diffs and Time travel stay accurate. `exclude` does not hide sensitive data, since later entries still carry what an excluded message changed in the Model; use `Schema.Redacted`. `size` sets how many entries are shown, 1,000 by default. With the plugin, pass it to `DevToolsVite.plugin`, so the server keeps as many.
 
-Use `DevTools.layer({ fields: ["commandId"] })` to show top-level message and Command argument values on timeline rows. Only string, number and boolean values are shown; redacted values are omitted. Click a value to filter by its field name and value across instances. Click it again, or click the chip under the filters, to clear the field filter. Other filters still apply.
+Use `DevToolsVite.plugin({ fields: ["commandId"] })` or `DevTools.layer({ fields: ["commandId"] })` to show top-level message and Command argument values on timeline rows. Only string, number and boolean values are shown; redacted values are omitted. Click a value to filter by its field name and value across instances. Click it again, or click the chip under the filters, to clear the field filter. Other filters still apply.
 
 To change the policy at runtime, select an entry and pick a rule from **Stop recording** (its message in its component, every instance of its component, or its instance or ancestor subtree). Matching rows already in the buffer are hidden, and future matching entries are not recorded. Click a rule in the **Not recording** strip to resume recording and show previously buffered rows again; entries logged while stopped can't be recovered.
 
@@ -64,7 +88,7 @@ It is mounted in an iframe with `MessageLog.noop`, so the page's styles don't re
 
 ## The MCP server
 
-`@effect/ui-devtools/node` runs a local server that agents connect to over MCP (Streamable HTTP). With Vite, add the plugin and keep `DevTools.layer()` in the app:
+`@effect/ui-devtools/node` runs a local server that agents connect to over MCP (Streamable HTTP). With Vite, the plugin starts it beside `vite dev`, and `dispatch: true` turns on the `dispatch` tool:
 
 ```ts
 import { DevToolsVite } from "@effect/ui-devtools/node"
@@ -85,7 +109,7 @@ Then point the agent at `http://127.0.0.1:4774/mcp`, for example in `.mcp.json`:
 }
 ```
 
-The plugin starts the server with `vite dev` only and adds a `<meta>` tag with its URL, `size` and `fields` to the page, which `DevTools.layer` reads. Without Vite, run `effect-ui-devtools [--port <n>] [--size <n>] [--dispatch] [--field <name>]...` or `DevToolsServer.layer`, and pass `DevTools.layer({ server: "http://127.0.0.1:4774" })`. A server process can add `MessageLog.socket("ws://127.0.0.1:4774/log", { host: "server" })` to show its renders as sessions.
+The plugin starts the server with `vite dev` only and adds a `<meta>` tag with its URL, `size` and `fields` to the page, which the overlay reads, whether the plugin or `DevTools.layer` mounts it. Without Vite, run `effect-ui-devtools [--port <n>] [--size <n>] [--dispatch] [--field <name>]...` or `DevToolsServer.layer`, and pass `DevTools.layer({ server: "http://127.0.0.1:4774" })`. A server process can add `MessageLog.socket("ws://127.0.0.1:4774/log", { host: "server" })` to show its renders as sessions.
 
 | Tool                 | Does                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------- |
@@ -116,15 +140,16 @@ The server listens on loopback only. `/mcp` refuses requests with an `Origin` he
 
 ### WebMCP (experimental)
 
-When the browser exposes the [WebMCP](https://webmachinelearning.github.io/webmcp/) API (`document.modelContext`), `DevTools.layer()` also registers the same tools directly in the page, with no Node server, port or Vite plugin:
+When the browser exposes the [WebMCP](https://webmachinelearning.github.io/webmcp/) API (`document.modelContext`), the overlay also registers the same tools directly in the page, with no Node server or port:
 
 ```ts
 DevTools.layer()
 DevTools.layer({ webMcp: { dispatch: true } })
 DevTools.layer({ webMcp: false })
+DevToolsVite.plugin({ overlay: { webMcp: { dispatch: true } } })
 ```
 
-By default, `DevTools.layer()` registers the 15 read and control tools whenever `document.modelContext` exists. Pass `webMcp: { dispatch: true }` to also register `effect_ui_dispatch`, or `webMcp: false` to disable WebMCP registration.
+By default, the overlay registers the 15 read and control tools whenever `document.modelContext` exists. Pass `webMcp: { dispatch: true }` to also register `effect_ui_dispatch`, or `webMcp: false` to disable WebMCP registration.
 
 Tool names are prefixed with `effect_ui_` (`effect_ui_list_sessions`, `effect_ui_get_state`, etc.) and annotated with `debugging: true`, so agents driving Chrome with `chrome-devtools-mcp` (`--categoryExperimentalThirdParty`) discover them automatically. Tools are unregistered when the Layer closes. State inspection reads Wire frames, where `Schema.Redacted` values stay placeholders. `effect_ui_find_instances` and `effect_ui_get_picked` return DOM-derived metadata with the same privacy limits as their Node server equivalents.
 
