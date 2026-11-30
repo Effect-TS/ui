@@ -611,9 +611,101 @@ collected, `idleTimeToLive` after its last watcher leaves. A server render
 ships the first element, and the client opens the stream once hydration's
 fetch-free window closes.
 
-A stream query can derive from another entry: `Evens.toLayer(() =>
-Items.changes({}).pipe(...))` follows `Items`'s server value, and its Layer
-requires `Items`. Patches on `Items` don't reach `Evens`.
+For a collection of rows, use one stream entry and filter and sort its rows
+in each view. One patch then reaches every view, and a server render ships
+the rows once. Preserve unchanged row objects when folding changes into a
+map so `h.lazy` can skip those rows.
+
+A run that only patches an open stream doesn't reopen it. Failure drops the
+patch; success holds it until the next element, even one for another row.
+To keep the write visible until the stream catches up, record the written
+row and its version, then overlay it on older rows. Scope these records to
+each client and team, and clear them if the source resets its versions.
+
+Queue same-row renames with `mode: "queue"` and `group: ["id"]`. Otherwise,
+a push can confirm a later rename while an earlier rename's live patch still
+overwrites its title. The queue orders runs only within one component
+instance, so send a row's renames from that instance.
+
+The following example adds the record and overlay to a row stream.
+`changes(teamId)` emits `Snapshot | Upsert | Delete`; `applyChange` folds
+each change into a map, preserving unchanged row objects. `rename` returns
+the server's written row, including its version.
+
+```ts
+class Written extends Context.Service<Written, {
+  readonly record: (teamId: string, row: Issue) => void
+  readonly overlay: (
+    teamId: string,
+    rows: ReadonlyMap<string, Issue>
+  ) => ReadonlyMap<string, Issue>
+}>()("issues/Written") {
+  static readonly layer = Layer.sync(this, () => {
+    const teams = new Map<string, Map<string, Issue>>()
+    return {
+      record: (teamId, row) => {
+        let mine = teams.get(teamId)
+        if (mine === undefined) teams.set(teamId, mine = new Map())
+        if ((mine.get(row.id)?.version ?? -1) < row.version) {
+          mine.set(row.id, row)
+        }
+      },
+      overlay: (teamId, rows) => {
+        const mine = teams.get(teamId)
+        if (mine === undefined || mine.size === 0) return rows
+        const next = new Map(rows)
+        for (const [id, row] of mine) {
+          const current = rows.get(id)
+          if (current === undefined || current.version >= row.version) {
+            mine.delete(id)
+          } else next.set(id, row)
+        }
+        return next
+      }
+    }
+  })
+}
+
+class Issues extends Query.StreamService<Issues>()("issues/Issues", {
+  args: { teamId: Schema.String },
+  success: Schema.ReadonlyMap(Schema.String, Issue)
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const written = yield* Written
+    return ({ teamId }) =>
+      changes(teamId).pipe(
+        Stream.mapAccum(
+          () => new Map() as ReadonlyMap<string, Issue>,
+          (rows, change) => {
+            const next = applyChange(rows, change)
+            return [next, [written.overlay(teamId, next)]] as const
+          }
+        )
+      )
+  }))
+}
+
+class RenameIssue extends Command.Service<RenameIssue>()("issues/RenameIssue", {
+  args: { teamId: Schema.String, id: Schema.String, title: Schema.String },
+  success: Issue,
+  mode: "queue",
+  group: ["id"],
+  optimistic: ({ teamId, id, title }) => [
+    Issues.patch({ teamId }, (rows) => {
+      const row = rows.get(id)
+      return row === undefined ? rows : new Map(rows).set(id, { ...row, title })
+    })
+  ]
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const written = yield* Written
+    return ({ teamId, id, title }) =>
+      rename(id, title).pipe(
+        Effect.tap((row) => Effect.sync(() => written.record(teamId, row)))
+      )
+  }))
+}
+```
 
 In tests, `Story` steps such as `loaded("note", note)` take the query's
 name and write its result. To start from fetched data without sending

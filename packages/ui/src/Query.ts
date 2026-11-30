@@ -1289,13 +1289,14 @@ export interface StreamService<
   /**
    * An optimistic patch of one entry, applied over each element while the
    * run that declares it is queued or running. It implies invalidation of
-   * the entry.
+   * the entry unless its stream is open. After success, the next element
+   * confirms the patch; failure drops it immediately.
    */
   patch(
     args: Args["Type"],
     f: (value: Success["Type"]) => Success["Type"]
   ): Patch<Query<Args["Type"], Success["Type"], Error["Type"]>>
-  /** An optimistic patch of every entry of the query that holds a Success. */
+  /** Like `patch`, but applies to every entry of the query that holds a Success. */
   patchAll(
     f: (value: Success["Type"], args: Args["Type"]) => Success["Type"]
   ): Patch<Query<Args["Type"], Success["Type"], Error["Type"]>>
@@ -1331,8 +1332,9 @@ export interface StreamService<
  *   instead, return `reactivity.stream(keys, read)` without declaring
  *   `reactivityKeys`.
  * - A typed failure is stored over the last value and closes the stream.
- *   Completion keeps the last value. Either way nothing reopens the stream
- *   until the entry is asked for again.
+ *   It reopens when the entry is requested again.
+ * - Completion keeps the last value. The stream reopens when the entry is
+ *   requested again, or immediately if the entry is watched and has a patch.
  * - A stream that ends before its first element is a defect.
  * - A server render stores the first element and closes the stream. The
  *   client opens it once the fetch-free window closes.
@@ -1343,14 +1345,15 @@ export interface StreamService<
  *
  * - Under the default `idleTimeToLive` of 5 minutes, a subscription stays
  *   open 5 minutes after its last watcher leaves.
- * - When a run with an optimistic patch succeeds, the stream reopens and its
- *   first element drops the held patch, even if it predates the write. To
- *   avoid that, have the command record the version it wrote for each key,
- *   and filter out older elements in the stream function: the entry stays
- *   `waiting` with the patch until an element passes. If the source resets
- *   its versions, clear the key's version before the new sequence's first
- *   element, or clear it and `invalidate` the entry, as a filtered element
- *   isn't replayed.
+ * - A run that only patches an entry with an open stream doesn't reopen it:
+ *   failure drops the patch; success holds it until the next element. That
+ *   element can predate the write or describe another row. To keep the write
+ *   visible, record the written row and its version, then overlay it on older
+ *   rows in the stream function until the stream catches up. Clear these
+ *   records if the source resets its versions. See the keyed-row recipe in
+ *   `LLMS.md`, including its same-row queue.
+ *   For a source that can't observe the write, list the entry in
+ *   `invalidates` to reopen the stream.
  * - An element that already holds the change can arrive while the patch is
  *   live, so write idempotent patches, such as setting a title rather than
  *   adding to a count.
@@ -1505,8 +1508,9 @@ export type Target = Query.Any | EntryTarget | Tag
  *
  * A patch is live while its run is queued or running: nothing fetches the
  * entry, and its watchers see the patched value. After the run succeeds the
- * patch is held until the entry settles or a write is stored. A failure, an
- * interrupt or a defect drops it at once.
+ * patch is held until the entry settles, a write is stored, or its open
+ * stream sends an element. A failure, an interrupt or a defect drops it at
+ * once.
  *
  * @stability experimental
  * @category models
@@ -4953,6 +4957,12 @@ const emptyStream = (def: QueryDef, logKey: string): Error =>
       " ended before its first element"
   )
 
+const confirmHeld = (entry: Entry): void => {
+  if (entry.patches.length > 0) {
+    entry.patches = entry.patches.filter((patch) => patch.live)
+  }
+}
+
 const liveOps: LiveOps = {
   body: (env, entry, fetch, build) => {
     const stream: Stream.Stream<any, any> = build.fetcher(entry.args) as any
@@ -4962,8 +4972,9 @@ const liveOps: LiveOps = {
           const value = chunk[env.settleOnce ? 0 : chunk.length - 1]
           const result = AsyncResult.success(value, { timestamp: env.now() })
           if (entry.live === fetch) {
-            // Only a new stream's first element confirms held patches, and an invalidation stays owed.
+            // An invalidation stays owed.
             entry.result = result
+            confirmHeld(entry)
             env.emit(entry)
             return Effect.void
           }
@@ -5747,9 +5758,7 @@ const buildCache = (
     entry.heldRestart = false
     entry.interval = undefined
     entry.hydrated = false
-    if (entry.patches.length > 0) {
-      entry.patches = entry.patches.filter((patch) => patch.live)
-    }
+    confirmHeld(entry)
     scheduleInterval(entry)
   }
   /**
@@ -5815,7 +5824,12 @@ const buildCache = (
     if (entry.live === fetch) {
       // Ended after its first element: completion keeps the last value, a failure settles as a fetch's does.
       entry.live = undefined
-      if (exit._tag === "Success") return afterFetch(entry, false, undefined)
+      if (exit._tag === "Success") {
+        afterFetch(entry, false, undefined)
+        // No element is left to confirm a patch: a watched entry reopens.
+        if (entry.patches.length > 0) invalidateEntry(entry)
+        return
+      }
     } else if (entry.fetch !== fetch) return
     entry.kept = false
     if (entry.def.list !== undefined) {
@@ -6397,6 +6411,8 @@ const buildCache = (
       const deferredParent = entry.deferredParent
       entry.deferred = undefined
       entry.deferredParent = undefined
+      // An invalidation held back by the patch closes an open stream now, watched or not.
+      if (deferred !== undefined && entry.live !== undefined) dropFetch(entry)
       if (entry.fetch === undefined && entry.watchers.size > 0) {
         if (isStale(entry) || (intervalElapsed(entry) && !paused())) {
           const build = survivingBuild(entry)
@@ -6515,7 +6531,22 @@ const buildCache = (
   const beginRun: CacheInternals["beginRun"] = (runOptions) => {
     const optimistic = runOptions.optimistic ?? []
     registerTargets(runOptions.invalidates)
-    const targets = compileTargets(runOptions.invalidates, optimistic)
+    const declared = compileTargets(runOptions.invalidates)
+    const targets = optimistic.length === 0
+      ? declared
+      : compileTargets(runOptions.invalidates, optimistic)
+    // Open streams need explicit invalidation; a patch alone doesn't reopen them.
+    const reopened = (): Set<Entry> => {
+      const hit = resolve(targets)
+      if (declared === targets) return hit
+      for (const entry of hit) {
+        if (
+          entry.live !== undefined &&
+          !targetsHit(declared, entry.def.name, entry.def.tags, entry.argsKey)
+        ) hit.delete(entry)
+      }
+      return hit
+    }
     // A patch over an entry with no Success isn't registered, silently.
     const planned: Array<{ readonly entry: Entry; readonly patch: Patch }> = []
     for (const patch of optimistic) {
@@ -6683,7 +6714,7 @@ const buildCache = (
           const fresh = applyWrites(run, exit.writes, skipped)
           const invalidated: Array<Entry> = []
           if (!settleOnce) {
-            const hit = resolve(targets)
+            const hit = reopened()
             for (const entry of skipped) hit.add(entry)
             for (const entry of hit) {
               // Only a write stored fresh is left out of its run's own invalidation.
@@ -6714,7 +6745,7 @@ const buildCache = (
           }
           if (exit._tag === "Failure" && !settleOnce) {
             // A failed run may still have landed its server write, so an older answer is no longer the latest.
-            for (const entry of resolve(targets)) {
+            for (const entry of reopened()) {
               if (run.issue > entry.reached) entry.reached = run.issue
               invalidateEntry(entry, "invalidation", run.span)
             }
