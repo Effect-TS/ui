@@ -71,7 +71,7 @@ export interface RootHandle {
 }
 
 /**
- * Hears each child failure no `onFailure` or `fallback` handles.
+ * Hears each child failure nothing handles: see `Kernel.Tree["report"]`.
  * `TestHost` sets it; without it the runtime only logs the failure.
  *
  * @internal

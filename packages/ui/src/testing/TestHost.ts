@@ -992,7 +992,7 @@ export class RootCrashed extends Data.TaggedError("RootCrashed")<{
 
 /**
  * A child that failed in `in`, under a parent that gave it neither
- * `onFailure` nor `fallback`.
+ * `onFailure` nor a `fallback` that renders.
  *
  * @stability experimental
  * @category models
@@ -1248,10 +1248,11 @@ export const expectProblem = <Tag extends string>(tag: Tag): Effect.Effect<
  *
  * **Details**
  *
- * A child counts as handled when its parent gives it `onFailure` or
- * `fallback`. A root's crash is `RootCrashed`, and a failed
- * `Component.lazy` load only shows the fallback, so neither is a child
- * failure.
+ * A child counts as handled when its parent gives it `onFailure` or a
+ * `fallback` that renders. A fallback that fails to render is a failure
+ * `in` `"fallback"`. A root's crash is `RootCrashed`. A failed
+ * `Component.lazy` load is no child failure: it shows the fallback's
+ * `Failure` branch, or nothing without a fallback.
  *
  * **Gotchas**
  *

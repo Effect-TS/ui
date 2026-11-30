@@ -227,7 +227,7 @@ export interface Tree {
     path: string,
     where: FailedIn,
     cause: Cause.Cause<unknown>,
-    /** A child whose parent gave it neither `onFailure` nor `fallback`. */
+    /** A child's failure nothing handles: no `onFailure`, and no `fallback` that renders. */
     unhandled?: boolean
   ) => void
   readonly init: (inst: Instance) => Next
