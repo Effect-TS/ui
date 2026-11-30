@@ -11,6 +11,7 @@ import type * as Component from "../Component.ts"
 import type * as Feature from "../Feature.ts"
 import * as Mount from "../Mount.ts"
 import * as Locator from "../testing/Locator.ts"
+import type * as Play from "../testing/Play.ts"
 import type * as View from "../View.ts"
 import { matcher, own } from "./attrs.ts"
 import * as match from "./match.ts"
@@ -41,17 +42,8 @@ const findDeclared = (
   return found
 }
 
-/**
- * A check on the elements a locator matched. It returns what it found when the check fails, or
- * `undefined` when it passes. `root` is the whole tree, for checks such as an accessible name that read
- * outside the element.
- *
- * @internal
- */
-export type Matcher = (
-  nodes: ReadonlyArray<Locator.Node>,
-  root: Locator.Node
-) => string | undefined
+/** @internal */
+export type Matcher = Play.Matcher
 
 /**
  * One element, for the matchers that check a single one.

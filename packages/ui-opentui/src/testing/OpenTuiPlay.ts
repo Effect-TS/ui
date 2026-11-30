@@ -241,8 +241,21 @@ const ancestors = (
 }
 
 /** In a tree a root renders, not removed or parked. */
-const isAttached = (element: TestHost.TestElement): boolean =>
-  ancestors(element).at(-1)!.tag === "#root"
+const isAttached = (element: TestHost.TestElement): boolean => {
+  let at = element
+  while (at.parent !== undefined) at = at.parent
+  return at.tag === "#root"
+}
+
+/** The left button at the origin with no modifier keys. */
+const pointer: OpenTui.MousePayload = {
+  x: 0,
+  y: 0,
+  button: 0,
+  shift: false,
+  alt: false,
+  ctrl: false
+}
 
 const describe = (element: TestHost.TestElement): string => `<${element.tag}>`
 
@@ -412,21 +425,42 @@ const terminalSteps = (
     }
     return field
   }
+  const matchers = {
+    toHaveValue: (expected: string) =>
+      one((node) => {
+        const value = valueOf(node)
+        return value === expected
+          ? undefined
+          : `its value is ${JSON.stringify(value)}`
+      }),
+    toHaveSelectedIndex: (expected: number) =>
+      one((node) => {
+        if (node.tag === undefined || !selects.has(node.tag)) {
+          return `it is a <${node.tag}>, not a select or tabSelect`
+        }
+        const index = (node.props?.selectedIndex as number | undefined) ?? 0
+        return index === expected
+          ? undefined
+          : `its selected index is ${index}`
+      }),
+    toBeFocused: (expected = true) =>
+      one((node) => {
+        const focused = focus.get()
+        if ((focused === node) === expected) return undefined
+        return focused === undefined
+          ? "nothing has focus"
+          : focused === node
+          ? "it has focus"
+          : `${describe(focused)} has focus`
+      })
+  }
   return {
     click(
       target: string | Locator.Locator,
       details?: Partial<OpenTui.MousePayload>
     ): Effect.Effect<void, Play.StepError> {
       const locator = typeof target === "string" ? Locator.text(target) : target
-      const payload: OpenTui.MousePayload = {
-        x: 0,
-        y: 0,
-        button: 0,
-        shift: false,
-        alt: false,
-        ctrl: false,
-        ...details
-      }
+      const payload: OpenTui.MousePayload = { ...pointer, ...details }
       return driver.step("click", function*(action) {
         const node = action.find(locator)
         const path = ancestors(node)
@@ -547,15 +581,7 @@ const terminalSteps = (
         action.send(
           action.find(locator),
           "mousescroll",
-          {
-            x: 0,
-            y: 0,
-            button: 0,
-            shift: false,
-            alt: false,
-            ctrl: false,
-            scroll: { direction, delta }
-          } satisfies OpenTui.MousePayload
+          { ...pointer, scroll: { direction, delta } }
         )
       })
     },
@@ -590,35 +616,7 @@ const terminalSteps = (
       })
     },
     expect(locator: Locator.Locator): Expect {
-      return driver.expect(locator, {
-        toHaveValue: (expected: string) =>
-          one((node) => {
-            const value = valueOf(node)
-            return value === expected
-              ? undefined
-              : `its value is ${JSON.stringify(value)}`
-          }),
-        toHaveSelectedIndex: (expected: number) =>
-          one((node) => {
-            if (node.tag === undefined || !selects.has(node.tag)) {
-              return `it is a <${node.tag}>, not a select or tabSelect`
-            }
-            const index = (node.props?.selectedIndex as number | undefined) ?? 0
-            return index === expected
-              ? undefined
-              : `its selected index is ${index}`
-          }),
-        toBeFocused: (expected = true) =>
-          one((node) => {
-            const focused = focus.get()
-            if ((focused === node) === expected) return undefined
-            return focused === undefined
-              ? "nothing has focus"
-              : focused === node
-              ? "it has focus"
-              : `${describe(focused)} has focus`
-          })
-      })
+      return driver.expect(locator, matchers)
     }
   }
 }
@@ -650,30 +648,33 @@ const start = (
   return Effect.gen(function*() {
     const { host } = yield* TestHost.TestHost
     const upstream = yield* OpenTuiSubscription.GlobalEvents
-    const shared = yield* Effect.serviceOption(
-      TestOpenTuiEvents.TestOpenTuiEvents
+    const shared = Option.getOrUndefined(
+      yield* Effect.serviceOption(TestOpenTuiEvents.TestOpenTuiEvents)
     )
     const recorder = Option.getOrElse(
       yield* Effect.serviceOption(OpenTui.Host),
       () => TestOpenTuiEvents.makeHostRecorder()
     )
-    const own = TestOpenTuiEvents.make()
+    const own = shared === undefined ? TestOpenTuiEvents.make() : undefined
     const terminal: Terminal = {
-      events: Option.getOrElse(shared, () => own),
+      events: own ?? shared!,
       focus: new Focus(),
       selected: new WeakMap()
     }
-    // A listener is added to `upstream` too, so the events a test fires there still arrive.
-    const source: OpenTuiSubscription.GlobalEvents = {
-      listen: (event, listener) => {
-        const offUpstream = upstream.listen(event, listener)
-        const offOwn = own.listen(event, listener)
-        return () => {
-          offOwn()
-          offUpstream()
+    // `TestOpenTuiEvents.layer` makes its events the global ones. Otherwise a
+    // listener goes to `upstream` too, so the events a test fires there still arrive.
+    const source: OpenTuiSubscription.GlobalEvents = own === undefined
+      ? upstream
+      : {
+        listen: (event, listener) => {
+          const offUpstream = upstream.listen(event, listener)
+          const offOwn = own.listen(event, listener)
+          return () => {
+            offOwn()
+            offUpstream()
+          }
         }
       }
-    }
     return yield* play.pipe(
       Effect.provideService(Run, terminal),
       Effect.provideService(Renderer.Renderer, {
