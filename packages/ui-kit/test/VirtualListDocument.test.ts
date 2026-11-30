@@ -635,31 +635,51 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), end(1006))
     }))
 
-  it.effect("holds a request at a fractional end, past the whole-pixel scroll range, through a layout sync and a shrink", () =>
+  it.effect("holds a request at a fractional end up to 1px from the whole-pixel scroll range, until a scroll of 0.5px", () =>
     Effect.gen(function*() {
       const scrollTo = { target: VirtualListScrollTarget.End() }
-      const { next, relayout, scrollTo: scroll, scrollTop } = yield* Steps([
-        {},
-        { scrollTo },
-        { scrollTo, count: 1002 },
-        { scrollTo, count: 990 },
-        { scrollTo, count: 995 }
-      ], { height: 100.6, listTop: 0.2 })
-      scroll(1000 * itemSize)
-      yield* tick
-      const end = scrollTop()
-      assert.isAbove(end, 1000 * itemSize - 100.5)
-      yield* next
-      document.querySelector(".list")!.append(document.createComment(""))
-      yield* next
-      assert.isAbove(scrollTop(), end + 2 * itemSize - 1)
+      // The end is 0.75px past the whole-pixel range, then 0.5px short of it.
+      for (
+        const geometry of [{ height: 100.5, listTop: 0.25 }, {
+          height: 100,
+          listTop: 0.5
+        }]
+      ) {
+        yield* Effect.scoped(Effect.gen(function*() {
+          const { next, relayout, scrollTo: scroll, scrollTop } = yield* Steps([
+            {},
+            { scrollTo },
+            { scrollTo, count: 1002 },
+            { scrollTo, count: 990 },
+            { scrollTo, count: 995 },
+            { scrollTo, count: 1000 }
+          ], geometry)
+          const list = document.querySelector(".list")!
+          const end = (count: number) =>
+            geometry.listTop + count * itemSize - geometry.height
+          scroll(end(1000))
+          yield* tick
+          yield* next
+          list.append(document.createComment(""))
+          yield* next
+          assert.isAbove(scrollTop(), end(1002) - 1)
 
-      // The shrink clamps the position, and the browser fires a scroll event.
-      yield* next
-      relayout()
-      yield* tick
-      yield* next
-      assert.isAbove(scrollTop(), end - 5 * itemSize - 1)
+          // The shrink clamps the position, and the browser fires a scroll event.
+          yield* next
+          relayout()
+          yield* tick
+          yield* next
+          assert.isAbove(scrollTop(), end(995) - 1)
+
+          const scrolled = scrollTop() - 0.5
+          document.querySelector<HTMLElement>(".viewport")!.scrollTo({
+            top: scrolled
+          })
+          list.append(document.createComment(""))
+          yield* next
+          assert.strictEqual(scrollTop(), scrolled)
+        }))
+      }
     }))
 
   it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>

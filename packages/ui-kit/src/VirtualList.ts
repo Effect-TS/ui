@@ -430,6 +430,8 @@ const TrackVirtualList = Mount.makeStream(
         let applied: VirtualListScrollTo | null = null
         let pinned: Virtualizer.ScrollRequest | null = null
         let seen = 0
+        // The scroll range when `seen` was read.
+        let range = 0
         let focused: {
           readonly item: Element
           readonly ref: Virtualizer.ItemRef
@@ -492,26 +494,32 @@ const TrackVirtualList = Mount.makeStream(
           const top = scrollTop() + delta
           if (viewport === null) window.scrollTo({ top, behavior: "instant" })
           else viewport.scrollTo({ top, behavior: "instant" })
-          seen = scrollTop()
+          look()
         }
-        const scroller = () =>
-          viewport ?? document.scrollingElement ?? document.documentElement
-        // A position a shrinking list clamped hasn't moved. The range is in
-        // whole pixels, so it reaches at least the current position.
+        const extent = () => {
+          const element = viewport ?? document.scrollingElement ??
+            document.documentElement
+          return element.scrollHeight - element.clientHeight
+        }
+        const look = () => {
+          seen = scrollTop()
+          range = extent()
+        }
+        // A position that a shrinking range clamped to its end hasn't moved.
+        // The range is in whole pixels and the position isn't, so the end is
+        // up to 1px from it.
         const moved = () => {
           const top = scrollTop()
-          const element = scroller()
-          return !Virtualizer.same(
-            top,
-            Math.min(
-              seen,
-              Math.max(top, element.scrollHeight - element.clientHeight)
-            )
-          )
+          const max = extent()
+          if (Virtualizer.same(top, seen)) {
+            range = max
+            return false
+          }
+          return max >= range || top > seen || top < max - 1.5
         }
         const movedByUser = () => {
           const user = moved()
-          seen = scrollTop()
+          look()
           return user
         }
         const toEnd = () => {
@@ -856,7 +864,7 @@ const TrackVirtualList = Mount.makeStream(
               resizeObserver?.unobserve(viewport)
             }
             viewport = next
-            seen = scrollTop()
+            look()
             listening = new AbortController()
             const options = { signal: listening.signal, passive: true }
             const target = viewport ?? window
@@ -907,7 +915,7 @@ const TrackVirtualList = Mount.makeStream(
             applied = request.scrollTo
             pinned = request
             // The request is newer than a scroll whose event hasn't fired.
-            seen = scrollTop()
+            look()
             go(request)
             capture()
             report(request.scrollTo)
