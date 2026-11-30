@@ -179,7 +179,8 @@ export type Fields<Props, Model, Msg, Events> =
       | ((name: string, groupKey: string | undefined) => boolean)
       | undefined
     readonly shared?: ReadonlyMap<Component.SharedKey.Any, unknown> | undefined
-    readonly collected?: Collected | undefined
+    /** The reports `collected` gave an owner. */
+    readonly collected?: ReadonlyArray<unknown> | undefined
     /** Listener state keyed by Subscription key, preserved across scene updates. */
     readonly held?: ReadonlyMap<string, unknown> | undefined
   }
@@ -307,7 +308,8 @@ const ownersBelow = (
   owners: Owners,
   component: { readonly definition: Component.Definition.Any },
   model: unknown,
-  props: unknown
+  props: unknown,
+  collected?: ReadonlyArray<unknown>
 ): Owners => {
   const definition = component.definition
   return definition.shares === undefined
@@ -318,7 +320,8 @@ const ownersBelow = (
         definition,
         model,
         props,
-        sharedLookup(given, owners)
+        sharedLookup(given, owners),
+        collected
       )
     )
 }
@@ -457,18 +460,24 @@ export const sharedMessages = (
   return messages
 }
 
-/** What an owner's `collects.onChange` last returned in a story. */
-interface Collected {
-  readonly message: unknown
-}
-const collectedLast = new WeakMap<object, Collected>()
+// The reports `collected` gave the story's component.
+const collectedGiven = new WeakMap<object, ReadonlyArray<unknown>>()
+
+/**
+ * The reports `collected` gave the story's component, if any.
+ *
+ * @internal
+ */
+export const collectedOf = (
+  story: object
+): ReadonlyArray<unknown> | undefined => collectedGiven.get(story)
 
 /** @internal */
 export const heldBy = new WeakMap<object, ReadonlyMap<string, unknown>>()
 
 /**
- * Runs the story's component's `collects.onChange` for `reports`, and sends its message when it differs
- * from the last one, starting from its message for no reports.
+ * Gives the story's component `reports` as `collected`, and sends its `collects.onChange` message when
+ * they differ from the last ones, starting from none.
  *
  * @internal
  */
@@ -483,13 +492,16 @@ export const withReports = (
       `${step}: ${definition.name} collects no reports: its shares has no collects`
     )
   }
-  const onChange = definition.collects.onChange as (
-    collected: ReadonlyArray<unknown>
-  ) => unknown
-  const last = collectedLast.get(story) ?? { message: onChange([]) }
-  const message = onChange(reports)
-  if (sharedEqual(last.message, message)) return story
-  return dispatch(update(story, { collected: { message } }), message)
+  if (
+    sharedEqual(collectedGiven.get(story) ?? sharedReads.noReports, reports)
+  ) {
+    return story
+  }
+  const next = update(story, { collected: reports })
+  const onChange = definition.collects.onChange as
+    | ((collected: ReadonlyArray<unknown>) => unknown)
+    | undefined
+  return onChange === undefined ? next : dispatch(next, onChange(reports))
 }
 
 /**
@@ -787,7 +799,9 @@ export const record = <Props, Model, Msg, Events>(
     childStatuses.set(story, fields.childStatus)
   }
   if (fields.shared !== undefined) sharedGiven.set(story, fields.shared)
-  if (fields.collected !== undefined) collectedLast.set(story, fields.collected)
+  if (fields.collected !== undefined) {
+    collectedGiven.set(story, fields.collected)
+  }
   if (fields.held !== undefined) heldBy.set(story, fields.held)
   return story
 }
@@ -813,7 +827,7 @@ export const update = <Props, Model, Msg, Events>(
     childModels: childModels.get(story),
     childStatus: childStatuses.get(story),
     shared: sharedGiven.get(story),
-    collected: collectedLast.get(story),
+    collected: collectedGiven.get(story),
     held: heldBy.get(story),
     ...patch
   }
@@ -827,7 +841,8 @@ export const update = <Props, Model, Msg, Events>(
       fields.loadingMore === story.loadingMore &&
       fields.childModels === childModels.get(story) &&
       fields.childStatus === childStatuses.get(story) &&
-      fields.shared === sharedGiven.get(story)
+      fields.shared === sharedGiven.get(story) &&
+      fields.collected === collectedGiven.get(story)
       ? story.view
       : () => expandedView(fields)
   return record(fields, view)
@@ -842,7 +857,12 @@ export const expandedView = (
   fields: Fields<any, any, any, any>
 ): View.Node<any, any> =>
   expandRoot(
-    viewOfFields(fields, rootShared(fields.shared)),
+    viewOfFields(
+      fields,
+      rootShared(fields.shared),
+      undefined,
+      fields.collected
+    ),
     fields.component.definition.name,
     fields.childModels,
     storySlots.get(fields.component),
@@ -852,7 +872,8 @@ export const expandedView = (
       noOwners,
       fields.component,
       fields.model,
-      fields.props
+      fields.props,
+      fields.collected
     ),
     fields.childStatus,
     fields.slotStatus,
@@ -860,7 +881,8 @@ export const expandedView = (
   )
 
 /**
- * The story's component's own view, before its headless children are expanded.
+ * The story's component's own view, before its headless children are expanded. `collected` is what a
+ * headless one's parts read, which `withView` takes after `lazy`.
  *
  * @internal
  */
@@ -870,16 +892,21 @@ export const viewOfFields = (
     "component" | "model" | "props" | "results" | "pending" | "running"
   >,
   shared: Component.SharedLookup,
-  lazy?: View.LazyStore
+  lazy?: View.LazyStore,
+  collected?: ReadonlyArray<unknown>
 ): View.Node<any, any> =>
-  fields.component.view(
+  (fields.component.view as (...args: ReadonlyArray<unknown>) => View.Node<
+    any,
+    any
+  >)(
     fields.model,
     fields.props,
     fields.running ?? runningOf(fields.pending),
     fields.results,
     undefined,
     shared,
-    lazy
+    lazy,
+    collected
   )
 
 /**
@@ -1837,7 +1864,8 @@ export const dispatch = <Props, Model, Msg, Events>(
         message,
         story.props,
         story.results,
-        sharedReads.record(story.component, rootShared(sharedGiven.get(story)))
+        sharedReads.record(story.component, rootShared(sharedGiven.get(story))),
+        collectedGiven.get(story)
       )
     )
 
@@ -2560,10 +2588,15 @@ export const rootParts = <Props, Parts>(
     return [value, owner, owners]
   }
   const owner: View.Owner = { path: "/" + component.definition.name, depth: 0 }
+  const collected = collectedGiven.get(lookup)
   return resolve(
-    component.parts(model, props, { owner, shared: rootShared(shared) }),
+    component.parts(model, props, {
+      owner,
+      shared: rootShared(shared),
+      collected
+    }),
     owner,
-    ownersBelow(shared, noOwners, component, model, props)
+    ownersBelow(shared, noOwners, component, model, props, collected)
   )[0] as Parts
 }
 
@@ -2589,7 +2622,8 @@ export const withView = (
       queries?: Component.Results,
       _path?: string,
       shared?: Component.SharedLookup,
-      lazy?: View.LazyStore
+      lazy?: View.LazyStore,
+      collected?: ReadonlyArray<unknown>
     ) => {
       const h = View.makeHelper(
         props,
@@ -2603,7 +2637,13 @@ export const withView = (
       lazies?.begin()
       return View.toNode(
         childOf.expand(
-          component.parts(model, props, { owner, running, queries, shared }),
+          component.parts(model, props, {
+            owner,
+            running,
+            queries,
+            shared,
+            collected
+          }),
           (parts) => view(parts, h)
         )
       )

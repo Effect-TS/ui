@@ -106,7 +106,8 @@ export interface Runnable {
     message: never,
     props: any,
     results?: unknown,
-    shared?: unknown
+    shared?: unknown,
+    collected?: ReadonlyArray<unknown>
   ) => Next | undefined
   readonly view: Function
   readonly layer?: unknown
@@ -607,6 +608,11 @@ const orphans = (from: number): void => {
   born.length = from
 }
 
+// An owner's reports, as `sharedRun` keeps them: read here, as `sharedRun` imports the kernel.
+const collectedOf = (inst: Instance): ReadonlyArray<unknown> | undefined =>
+  (inst.owning as { readonly collected?: ReadonlyArray<unknown> } | undefined)
+    ?.collected
+
 /** @internal */
 export const send = (
   inst: Instance,
@@ -628,7 +634,8 @@ export const send = (
       message as never,
       inst.props,
       inst.results,
-      inst.look
+      inst.look,
+      collectedOf(inst)
     )
   } catch (error) {
     return fail(inst, "update", Cause.die(error), { message, source })

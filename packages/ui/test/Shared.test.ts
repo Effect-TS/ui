@@ -694,10 +694,22 @@ describe("optional owners, reports and onChange", () => {
       yield* TestHost.settle
       assert.strictEqual(root.text(), "clean [true]changepingreads clean")
       const log = root.log()
+      // `Story.fromLog` is typed for full components, and replays a headless one the same way.
+      const owner = Dirty as unknown as Component.Component<
+        string,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any,
+        any
+      >
       for (
         const replay of [
-          Story.fromLog(Dirty, log),
-          Story.fromLog(Dirty, log.map(MessageLog.makeEncoder().encode))
+          Story.fromLog(owner, log),
+          Story.fromLog(owner, log.map(MessageLog.makeEncoder().encode))
         ]
       ) {
         assert.isUndefined(replay.divergence)
@@ -784,7 +796,8 @@ describe("optional owners, reports and onChange", () => {
       yield* TestHost.settle
       click(root, "reader")
       yield* TestHost.settle
-      const [changed] = updatesAt(root.log(), group)
+      // The first is the reader's report as it mounted.
+      const [, changed] = updatesAt(root.log(), group)
       assert.deepStrictEqual(
         updatesAt(root.log(), reader).map((
           entry
@@ -802,6 +815,7 @@ describe("optional owners, reports and onChange", () => {
       assert.deepStrictEqual(
         updatesAt(root.log(), group).map((entry) => entry.message),
         [
+          { _tag: "ChangedOn", on: false },
           { _tag: "ChangedOn", on: true }
         ]
       )
@@ -841,7 +855,8 @@ describe("optional owners, reports and onChange", () => {
       yield* TestHost.settle
       click(root, "bump")
       yield* TestHost.settle
-      assert.lengthOf(updatesAt(root.log(), group), 150)
+      // The bumps, after the reader's report as it mounted.
+      assert.lengthOf(updatesAt(root.log(), group), 151)
       assert.deepStrictEqual(
         updatesAt(root.log(), reader).map((entry) => entry.message),
         [
@@ -1008,7 +1023,8 @@ describe("onChange rounds and declarations", () => {
       yield* TestHost.settle
       click(root, "bump")
       yield* TestHost.settle
-      const [first, second] = updatesAt(root.log(), group)
+      // The first is the reader's report as it mounted.
+      const [, first, second] = updatesAt(root.log(), group)
       assert.deepStrictEqual(
         updatesAt(root.log(), reader).map((
           entry

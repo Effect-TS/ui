@@ -353,12 +353,13 @@ export interface Hydration<Node> {
  * `~props` holds the root's props, encoded with its props Schema, from a
  * render with `includeProps: true`. Use `HtmlHydrate.decodeProps` to read them.
  *
- * `~reported` holds, by path, the message an owner of shared state last got
- * from its readers' reports. An owner that adopts its Model starts from it,
- * so the client sends that message again only if its reports differ, even
- * with no reader left to report. The comparison waits until nothing below the
- * owner is still building its Layer to adopt. An owner whose message Schema holds a
- * `Schema.Redacted` can't ship it, so it's deferred with its subtree.
+ * `~reported` holds, by path, an owner's reports from its readers, encoded
+ * with its `collects.schema`, unless it has none. An owner that adopts its
+ * Model starts from them, so its first render matches the server's and its
+ * `collects.onChange` runs only if the client's reports differ, even with no
+ * reader left to report. The comparison waits until nothing below the owner
+ * is still building its Layer to adopt. An owner whose `collects.schema` holds
+ * a `Schema.Redacted` can't ship them, so it's deferred with its subtree.
  *
  * **Gotchas**
  *

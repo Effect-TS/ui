@@ -109,7 +109,6 @@ import * as UiSchema from "@effect/ui/UiSchema"
 import * as Schema from "effect/Schema"
 import { flag } from "./internal/attributes.ts"
 import {
-  CheckboxGroupItem,
   CheckboxGroupKey,
   CheckboxGroupMessage,
   CheckboxGroupReport,
@@ -172,16 +171,16 @@ export const CheckboxGroupEvents = UiSchema.TaggedEnum({
 export type CheckboxGroupEvents = typeof CheckboxGroupEvents.Type
 
 const CheckboxGroupModel = Schema.Struct({
-  remembered: Schema.Array(Schema.String),
-  items: Schema.Array(CheckboxGroupItem)
+  remembered: Schema.Array(Schema.String)
 })
 
 type CheckboxGroupModel = typeof CheckboxGroupModel.Type
 
-const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+// What the checkboxes report: a member, or `null` for the parent.
+type Reports = ReadonlyArray<typeof CheckboxGroupReport.Type>
 
 const parentOf = (
-  model: CheckboxGroupModel,
+  collected: Reports,
   props: CheckboxGroupProps
 ): typeof CheckboxGroupShared.Type["parent"] => {
   const all = props.allValues
@@ -191,16 +190,23 @@ const parentOf = (
   return {
     checked: all.length > 0 && ticked === all.length,
     indeterminate: ticked > 0 && ticked < all.length,
+    // Reports come in no promised order: the ids of one value are sorted.
     controls: all.flatMap((item) =>
-      model.items.filter((other) => other.value === item).map(({ id }) => id)
+      collected.flatMap((other) =>
+        other !== null && other.value === item ? [other.id] : []
+      ).sort()
     ).join(" ")
   }
 }
 
-const cycle = (model: CheckboxGroupModel, props: CheckboxGroupProps) => {
+const cycle = (
+  model: CheckboxGroupModel,
+  props: CheckboxGroupProps,
+  collected: Reports
+) => {
   const all = props.allValues ?? []
   const locked = new Set(
-    model.items.filter((item) => item.disabled).map((item) => item.value)
+    collected.flatMap((item) => item?.disabled === true ? [item.value] : [])
   )
   const free = all.filter((item) => !locked.has(item))
   if (free.length === 0) return undefined
@@ -258,26 +264,18 @@ export const CheckboxGroup = Html.component({
   events: CheckboxGroupEvents,
   shares: {
     key: CheckboxGroupKey,
-    value: ({ model, props }) => ({
+    value: ({ collected, props }) => ({
       value: props.value,
       disabled: props.disabled === true,
       name: props.name ?? null,
-      parent: parentOf(model, props)
+      parent: parentOf(collected, props)
     }),
     schema: CheckboxGroupShared,
     receives: ["ToggledItem", "ToggledParent"],
-    collects: {
-      schema: CheckboxGroupReport,
-      onChange: (reports) =>
-        CheckboxGroupMessage.ChangedItems({
-          items: reports
-            .filter((item) => item !== null)
-            .sort((a, b) => compare(a.value, b.value) || compare(a.id, b.id))
-        })
-    }
+    collects: { schema: CheckboxGroupReport }
   }
 }).make({
-  init: ($) => ({ remembered: $.props.value, items: [] }),
+  init: ($) => ({ remembered: $.props.value }),
   update: {
     ToggledItem: ($, { value }) => {
       if ($.props.disabled === true) return $.model
@@ -288,14 +286,13 @@ export const CheckboxGroup = Html.component({
     },
     ToggledParent: ($) => {
       if ($.props.disabled === true) return $.model
-      const next = cycle($.model, $.props)
+      const next = cycle($.model, $.props, $.collected)
       return next === undefined
         ? $.model
         : $.evolve({ remembered: next.remembered }).emit(
           CheckboxGroupEvents.Updated({ value: next.value })
         )
-    },
-    ChangedItems: ($, { items }) => $.evolve({ items })
+    }
   },
   parts: (p) => {
     const disabled = p.props.disabled === true

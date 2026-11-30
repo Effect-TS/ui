@@ -771,7 +771,12 @@ export class SceneCursor extends Cursor {
     }
     const store: View.LazyStore = { lazy: undefined }
     const shared = engine.stableRootShared(this.state)
-    engine.viewOfFields(this.state, shared, store)
+    engine.viewOfFields(
+      this.state,
+      shared,
+      store,
+      engine.collectedOf(this.state)
+    )
     const lazies = store.lazy as View.Lazies | undefined
     if (lazies === undefined) {
       throw new Error(`${step}: the view didn't call h.lazy`)
@@ -781,7 +786,12 @@ export class SceneCursor extends Cursor {
       const reason = classifyLazyMiss(entry, lazies.round, fn, args)
       counts.set(reason, (counts.get(reason) ?? 0) + 1)
     }
-    engine.viewOfFields(this.state, shared, store)
+    engine.viewOfFields(
+      this.state,
+      shared,
+      store,
+      engine.collectedOf(this.state)
+    )
     engine.report(
       step,
       "h.lazy calls missed on a repeat render",

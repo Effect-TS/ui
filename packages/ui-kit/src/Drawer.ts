@@ -1627,12 +1627,10 @@ const TrackDrawerKeyboard = Mount.makeStream("TrackDrawerKeyboard", {
 }, trackKeyboard)
 
 const DrawerProviderMessage = UiSchema.TaggedEnum({
-  ChangedOpen: { active: Schema.Boolean },
   MountedIndent: { id: Schema.String }
 })
 
 const DrawerProviderModel = Schema.Struct({
-  active: Schema.Boolean,
   indent: Schema.NullOr(Schema.String)
 })
 
@@ -1682,23 +1680,17 @@ export const DrawerProvider = Html.component({
   message: DrawerProviderMessage,
   shares: {
     value: ({ model }) => ({ indent: model.indent }),
-    collects: {
-      schema: Schema.Boolean,
-      onChange: (reports) =>
-        DrawerProviderMessage.ChangedOpen({
-          active: reports.some((open) => open)
-        })
-    }
+    // Whether each drawer below is open.
+    collects: { schema: Schema.Boolean }
   },
   restore: false
 }).make({
-  init: () => ({ active: false, indent: null }),
+  init: () => ({ indent: null }),
   update: {
-    ChangedOpen: ($, { active }) => $.evolve({ active }),
     MountedIndent: ($, { id }) => $.evolve({ indent: id })
   },
-  parts: (p, model) => {
-    const active = model.active
+  parts: (p) => {
+    const active = p.collected.includes(true)
     const indentPart = p.part("div", (b, id: string) =>
       b
         .attrs({

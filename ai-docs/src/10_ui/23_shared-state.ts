@@ -162,39 +162,34 @@ export const focused = Effect.gen(function*() {
 // An optional owner, reports and onChange
 // ---------------------------------------------------------------------------
 
-const PanelGroupMessage = UiSchema.TaggedEnum({
-  ChangedOpen: { open: Schema.Boolean }
-})
-
 // `shares` in its long form. `value` is what readers read, and `schema` its
 // Schema, which encodes it in a reader's `Update` on the Wire. Without one,
 // the value is sent as `MessageLog.structural` encodes it, best effort.
-// `collects` is what the owner collects from them: `schema` is the Schema of what each
-// reader tells the owner, and `onChange` the owner's message for the current
-// reports. Once a render pass has nothing left to render, the runtime calls
-// `onChange` with every mounted reader's report, in no promised order, and
-// dispatches the message only when it differs from the last one, starting
-// from `onChange([])`. So two panels that swap in one render send nothing,
-// and a panel that unmounts takes its report with it. The message is an
-// `Update` with source `Collected`.
+// `collects` is what the owner collects from them: `schema` is the Schema of
+// what each reader tells the owner. The owner reads the reports as
+// `collected`, in `value`, `p` and `$`: one per mounted reader, in no
+// promised order, as the last render pass settled them. So a panel that
+// unmounts takes its report with it, and nothing is copied into the Model.
+//
+// An owner that must act when the reports change gives `collects` an
+// `onChange` too. Once a render pass has nothing left to render, its message
+// is dispatched when the reports differ from the last ones, as an `Update`
+// with source `Collected`, and its `update` sees the new reports in
+// `$.collected`. Two panels that swap in one render send nothing.
 export const PanelGroup = Html.component({
   name: "PanelGroup",
-  model: Schema.Struct({ anyOpen: Schema.Boolean }),
-  message: PanelGroupMessage,
+  model: Schema.Null,
+  message: Schema.Never,
 
   shares: {
-    value: ({ model }) => ({ anyOpen: model.anyOpen }),
+    value: ({ collected }) => ({ anyOpen: collected.includes(true) }),
     schema: Schema.Struct({ anyOpen: Schema.Boolean }),
-    collects: {
-      schema: Schema.Boolean,
-      onChange: (collected) =>
-        PanelGroupMessage.ChangedOpen({ open: collected.includes(true) })
-    }
+    collects: { schema: Schema.Boolean }
   }
 }).make({
-  init: () => ({ anyOpen: false }),
-  update: (_, { open }) => ({ anyOpen: open }),
-  parts: (_, model) => ({ anyOpen: model.anyOpen })
+  init: () => null,
+  update: ($) => $.model,
+  parts: (p) => ({ anyOpen: p.collected.includes(true) })
 })
 
 const PanelMessage = UiSchema.TaggedEnum({
@@ -278,8 +273,8 @@ export const panels = Effect.gen(function*() {
     view: (panelGroup, h) =>
       h.p.children(panelGroup.anyOpen ? "open" : "closed")
   })
-  // The same message as for no reports: nothing is sent.
   group.collected([false, false])
+    .expect(Locator.text("closed")).toExist()
   group.collected([false, true])
     .expect(Locator.text("open")).toExist()
 })
@@ -303,7 +298,8 @@ export const Menu = Html.component({
   name: "Menu",
   props: Schema.Struct({ open: Schema.Boolean }),
 
-  // How many menus below this one are open.
+  // How many menus below this one are open. `report` reads the Model, not
+  // `collected`, so `onChange` keeps the sum in it.
   model: Schema.Number,
 
   message: MenuMessage,

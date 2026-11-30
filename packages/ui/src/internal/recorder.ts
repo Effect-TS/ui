@@ -1,4 +1,5 @@
 import type * as Clock from "effect/Clock"
+import type * as Component from "../Component.ts"
 import type * as MessageLog from "../MessageLog.ts"
 import * as Kernel from "./kernel.ts"
 import { boundOf } from "./queryCore.ts"
@@ -140,6 +141,14 @@ export const make = (
         entry.sends = draft.sends ?? []
         if (inst.look !== undefined) {
           entry.shared = sharedRecord(inst.component as never, inst.look)
+        }
+        if (
+          (inst.component as unknown as Component.Any).definition.collects !==
+            undefined
+        ) {
+          entry.collected = (inst.owning as {
+            readonly collected: ReadonlyArray<unknown>
+          }).collected
         }
         if (draft.model !== inst.model && origin !== undefined) {
           causes.set(inst, origin)

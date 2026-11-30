@@ -78,8 +78,8 @@ import * as server from "./internal/server.ts"
  *
  * `html` is the body markup for the app's container. `state` maps each
  * instance's path to its Schema-encoded Model, plus `~deferred`, the
- * settled query entries under `~query`, the last message each owner of
- * shared state got from its reports under `~reported`, `~static` for a
+ * settled query entries under `~query`, the reports each owner of shared
+ * state collected under `~reported`, `~static` for a
  * static render, `~key` when rendered with `key`, and the root's props under
  * `~props` with `includeProps`;
  * pass it to `HtmlHydrate.hydrate`. `model` is the root's Model

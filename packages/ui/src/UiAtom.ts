@@ -470,7 +470,7 @@ const ownerIn = (
     }),
     seq: undefined,
     round: false,
-    collected: undefined,
+    collected: [],
     held: false
   }
   const owner = {

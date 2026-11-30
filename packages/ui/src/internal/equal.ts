@@ -68,8 +68,7 @@ const differsPlainly = (a: unknown, b: unknown): boolean => {
 }
 
 /**
- * A shared value, or what an owner's `collects.onChange` returns: compared by
- * the same rules as props.
+ * A shared value, or an owner's reports: compared by the same rules as props.
  *
  * @internal
  */

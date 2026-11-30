@@ -6,6 +6,7 @@ import type * as Component from "../Component.ts"
 import type * as componentQueries from "./queries.ts"
 import * as queryCore from "./queryCore.ts"
 import { holdsRedacted } from "./schemaRedact.ts"
+import { reportsSchemaOf } from "./shared.ts"
 
 interface JsonCodec {
   readonly encode: (value: unknown) => Effect.Effect<unknown, SchemaIssue.Issue>
@@ -137,12 +138,15 @@ export const encodePage = (
   SchemaIssue.Issue
 > => {
   const state = stateCodecOf(component).encode(model, results as never)
-  const last = (owning as { collected?: { message: unknown } } | undefined)
-    ?.collected
-  if (last === undefined) {
-    return Effect.mapEager(state, (state) => ({ state, reported: undefined }))
-  }
-  const reported = encodeJson(component.definition.message, last.message)
+  const collected = (owning as {
+    readonly collected?: ReadonlyArray<unknown>
+  } | undefined)?.collected
+  // No reports is where an owner starts on the client anyway.
+  if (
+    collected === undefined || collected.length === 0 ||
+    component.definition.collects === undefined
+  ) return Effect.mapEager(state, (state) => ({ state, reported: undefined }))
+  const reported = encodeJson(reportsSchemaOf(component.definition), collected)
   return Effect.flatMapEager(
     state,
     (state) => Effect.mapEager(reported, (reported) => ({ state, reported }))
@@ -156,7 +160,7 @@ export const reportedOf = (
   held: boolean
 ):
   | {
-    readonly collected: { readonly message: unknown }
+    readonly collected: ReadonlyArray<unknown>
     readonly held: boolean
   }
   | undefined =>
@@ -165,9 +169,9 @@ export const reportedOf = (
     return undefined
   }
   const exit = Effect.runSyncExit(
-    jsonCodecOf(component.definition.message).decode(reported)
+    jsonCodecOf(reportsSchemaOf(component.definition)).decode(reported)
   )
   return exit._tag === "Success"
-    ? { collected: { message: exit.value }, held }
+    ? { collected: exit.value as ReadonlyArray<unknown>, held }
     : undefined
 }

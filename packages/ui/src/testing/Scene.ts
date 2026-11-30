@@ -229,10 +229,10 @@ export interface Steps<C extends AnyComponent, Parts = never, Report = never>
   /**
    * Gives an owner of shared state the reports of its readers, as the
    * runtime collects them once a render pass settles, in no promised order.
-   * Runs the `onChange` of `shares`'s `collects` and sends its message when
-   * it differs from the one it last returned, starting from its message for
-   * no reports. A message step when it sends. Throws for a component whose
-   * `shares` has no `collects`. A scene of a headless component only.
+   * The owner reads them as `collected`. When they differ from the last
+   * ones, starting from none, it renders again and `collects.onChange`'s
+   * message, if it has one, is sent. Throws for a component whose `shares`
+   * has no `collects`. A scene of a headless component only.
    */
   collected(reports: ReadonlyArray<Report>): this
   /**

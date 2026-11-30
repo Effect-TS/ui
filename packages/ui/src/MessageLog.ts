@@ -307,6 +307,11 @@ export interface Update extends InstanceBase {
    */
   readonly shared?: Component.SharedRecord | undefined
   /**
+   * The reports `update` read as `$.collected`: what `Story.fromLog` gives
+   * it back. Only an owner whose `shares` has `collects` has them.
+   */
+  readonly collected?: ReadonlyArray<unknown> | undefined
+  /**
    * The `instance` of the provider whose Layer entries this instance's
    * feature slots read: itself for a component with a provided Layer, or the
    * one above whose services it renders with. Absent when the services it
@@ -1155,7 +1160,8 @@ const RunWire = {
  * Models, messages, props and events are encoded through the component's
  * Schemas, and a send's message through its owner's `receives`.
  * A shared value a reader's `Update` holds is encoded through the
- * `schema` of its owner's `shares`, or structurally without one. Command
+ * `schema` of its owner's `shares`, or structurally without one, and an
+ * owner's reports through its `collects.schema`. Command
  * args and a mount's args are encoded through the definition's `args`
  * Schema, field by field, and a field that doesn't encode falls back to a structural
  * encoding, best effort: a value with no JSON form becomes
@@ -1238,6 +1244,7 @@ export const Wire = Schema.Union([
     model: Schema.Json,
     queries: Schema.optionalKey(Schema.Json),
     shared: Schema.optionalKey(Schema.Json),
+    collected: Schema.optionalKey(Schema.Json),
     commands: Schema.Array(CommandWire),
     events: Schema.Array(Schema.Json),
     lists: Schema.Array(
@@ -1519,6 +1526,19 @@ export const makeEncoder = (options?: {
     }
     return { shared: cap(out) }
   }
+  const encodeCollected = (
+    component: Component.Any,
+    collected: ReadonlyArray<unknown> | undefined
+  ): { readonly collected?: Schema.Json } =>
+    collected === undefined ? {} : {
+      collected: cap(
+        encodeWith(
+          sharedReads.reportsSchemaOf(component.definition),
+          `${component.definition.name}.collects`,
+          collected
+        ) as Schema.Json
+      )
+    }
   // A message can carry a query's whole result, so messages are capped like Models and query results.
   const capped = (
     component: Component.Any,
@@ -1606,6 +1626,7 @@ export const makeEncoder = (options?: {
             model: capped(entry.component, "model", entry.model),
             ...encodeQueries(entry.component, entry.queries),
             ...encodeShared(entry.component, entry.shared),
+            ...encodeCollected(entry.component, entry.collected),
             commands: entry.commands.map(encodeCommand),
             events: events(entry),
             lists: entry.lists,
