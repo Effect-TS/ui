@@ -265,7 +265,6 @@ import * as Mount from "@effect/ui/Mount"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as UiStruct from "@effect/ui/UiStruct"
 import * as View from "@effect/ui/View"
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
@@ -312,6 +311,7 @@ import {
   inSafeArea,
   type Point
 } from "./internal/safeArea.ts"
+import { sleep } from "./internal/sleep.ts"
 import { ToolbarKey } from "./internal/toolbar.ts"
 import { layered, raiseAbove } from "./internal/topLayer.ts"
 import {
@@ -864,7 +864,7 @@ const wait = (name: string, completed: () => MenuMessage) =>
   Command.make(
     name,
     { args: { delay: Schema.Number }, mode: "switch" },
-    ({ delay }) => Effect.as(Effect.sleep(Duration.millis(delay)), completed())
+    ({ delay }) => Effect.as(sleep(delay), completed())
   )
 
 const WaitBeforeHoverOpen = wait(

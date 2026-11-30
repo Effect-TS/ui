@@ -176,7 +176,6 @@ import * as Renderer from "@effect/ui/Renderer"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as UiStruct from "@effect/ui/UiStruct"
 import * as View from "@effect/ui/View"
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
@@ -208,6 +207,7 @@ import {
 } from "./internal/navigation.ts"
 import { listenOutside } from "./internal/outside.ts"
 import { makeTrackPresence } from "./internal/presence.ts"
+import { sleep } from "./internal/sleep.ts"
 import { layered, portalBox, portalStyle } from "./internal/topLayer.ts"
 import {
   statusOf,
@@ -400,8 +400,6 @@ type NavigationMenuUpdate = Component.Update<
   NavigationMenuEvents,
   NavigationMenuProps
 >
-
-const sleep = (delay: number) => Effect.sleep(Duration.millis(delay))
 
 const wait = <M>(name: string, message: M) =>
   Command.make(

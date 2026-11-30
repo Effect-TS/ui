@@ -5176,6 +5176,67 @@ describe("BrowserHost", { concurrent: false }, () => {
     }).pipe(Effect.scoped, Effect.provide(HtmlScheduler.layer({ budget: 0 }))))
 
   it.effect(
+    "a click's Commands start before its listener returns, each running until its first wait",
+    () =>
+      Effect.gen(function*() {
+        const seen: Array<string> = []
+        const clipboard = {
+          writeText: (text: string) => {
+            seen.push(`writeText ${text}`)
+            return Promise.resolve()
+          }
+        }
+        const Message = UiSchema.TaggedEnum({
+          ClickedCopy: {},
+          Copied: {},
+          Counted: {}
+        })
+        const Copy = Command.make(
+          "Copy",
+          { args: { text: Schema.String } },
+          ({ text }) =>
+            Effect.as(
+              Effect.promise(() => clipboard.writeText(text)),
+              Message.Copied()
+            )
+        )
+        const Count = Command.make(
+          "Count",
+          { args: {} },
+          () => Effect.succeed(Message.Counted())
+        )
+        const Page = Html.component({
+          name: "Page",
+          model: Schema.String,
+          message: Message
+        }).make({
+          init: () => "",
+          update: ($, message) => {
+            seen.push(`update ${message._tag}`)
+            return message._tag === "ClickedCopy"
+              ? $.run(Copy.make({ text: "hello" }), Count.make())
+              : message._tag
+          },
+          view: (h, model) =>
+            h.button.on("click", Message.ClickedCopy()).children(model)
+        })
+        const app = yield* container
+        yield* BrowserHost.mountEffect(Page, {}, app)
+        app.querySelector("button")!.click()
+        seen.push("returned")
+        assert.deepStrictEqual(seen, [
+          "update ClickedCopy",
+          "writeText hello",
+          "update Counted",
+          "returned"
+        ])
+        yield* tick
+        assert.deepStrictEqual(seen.slice(4), ["update Copied"])
+        expect(app.textContent).toBe("Copied")
+      }).pipe(Effect.scoped)
+  )
+
+  it.effect(
     "renders once for the Commands of one flush that end together",
     () =>
       Effect.gen(function*() {

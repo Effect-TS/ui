@@ -735,6 +735,8 @@ const start = (
           })
         },
         follow: recording.follow,
+        apart: recording.apart,
+        unwired: true,
         report: reportTo(ctx, server?.failures),
         fallback: fallback === undefined ?
           undefined :
@@ -819,6 +821,8 @@ const start = (
       ? Effect.void
       : Effect.andThen(Fiber.awaitAll([...tree.owned]), awaitOwned)
   )
+  // Init Commands start once the host is wired: after hydration ends and routing attaches.
+  Kernel.leave(tree)
   return {
     root,
     deferred,

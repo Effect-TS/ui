@@ -256,7 +256,7 @@ describe("the worked example", () => {
     )
   })
 
-  it.effect("a save ends with its form: the running one is interrupted and the queued one never starts", () => {
+  it.effect("a save ends with its form: the running one is cut mid-request and the queued one never starts", () => {
     const { deps, server } = setup("/users/1")
     return run(
       deps,
@@ -271,16 +271,17 @@ describe("the worked example", () => {
         click(root, "Close")
         yield* TestHost.settle
         assert.isUndefined(root.query(Locator.tag("form")))
-        assert.deepStrictEqual(root.pending(), [])
+        // The user the first save patched is fetched again.
+        assert.deepStrictEqual(
+          root.pending().map((pending) => pending._tag),
+          ["Fetch"]
+        )
         yield* TestClock.adjust("200 millis")
         yield* TestHost.settle
         // Neither save reached the server: the first was cut mid-request.
         assert.strictEqual(server.calls.rename, 0)
         assert.notInclude(["B", "C"], server.users.get("1")?.name)
       }),
-      // The flush that removes the form runs before the first save's fiber takes a step, so the save
-      // never begins. A flush after that step cuts it mid-request instead, and the user it patched is
-      // fetched again.
       "queued"
     )
   })

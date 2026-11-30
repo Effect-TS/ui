@@ -35,9 +35,8 @@
  */
 import * as Command from "@effect/ui/Command"
 import type * as Html from "@effect/ui/html/Html"
-import * as Duration from "effect/Duration"
-import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
+import { sleep } from "./internal/sleep.ts"
 import { available } from "./ListNavigation.ts"
 
 const defaultDelay = 750
@@ -229,7 +228,7 @@ export const WaitReset: Command.Factory<
 > = Command.make(
   "Typeahead.waitReset",
   { args: { delay: Schema.optional(Schema.Number) }, mode: "switch" },
-  ({ delay }) => Effect.sleep(Duration.millis(delay ?? defaultDelay))
+  ({ delay }) => sleep(delay ?? defaultDelay)
 )
 
 /**

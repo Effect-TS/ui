@@ -1069,9 +1069,8 @@ describe("Runtime", () => {
           update: ($) => $.model,
           view: (h) => h.el("div", Child(h, { key: "c", props: {} }), "parent")
         })
+        // The Command dies as it starts, before mount returns.
         const root = yield* TestHost.mount(Parent, {})
-        assert.strictEqual(root.text(), "childparent")
-        yield* TestHost.settle
         assert.strictEqual(root.text(), "parent")
         const failed = root.log().find((entry) =>
           entry._tag === "Failed"
@@ -1222,6 +1221,7 @@ describe("Runtime", () => {
           "SessionStarted",
           "Mounted",
           "Update",
+          "CommandStarted",
           "Update",
           "CommandInterrupted",
           "CommandStarted",
@@ -1229,13 +1229,13 @@ describe("Runtime", () => {
           "CommandEnded"
         ])
         assert.strictEqual(
-          (root.log()[4] as MessageLog.CommandInterrupted).reason,
+          (root.log()[5] as MessageLog.CommandInterrupted).reason,
           "switch"
         )
-        const result = root.log()[6] as MessageLog.Update
+        const result = root.log()[7] as MessageLog.Update
         assert.strictEqual(result.source._tag, "Command")
         if (result.source._tag === "Command") {
-          assert.deepStrictEqual(result.source.issued, { seq: 4, index: 0 })
+          assert.deepStrictEqual(result.source.issued, { seq: 5, index: 0 })
         }
       })))
 
@@ -4004,6 +4004,55 @@ describe("Runtime", () => {
         ])
         Deferred.doneUnsafe(gates[1]!, Exit.void)
         yield* TestHost.settle
+      })))
+
+    it.effect("a run that ends as it starts sends its result as a fact of its own", () =>
+      provideHost(Effect.gen(function*() {
+        const Message = UiSchema.TaggedEnum({
+          Clicked: {},
+          Done: {},
+          Finished: {}
+        })
+        const Now = Command.make(
+          "test/Now",
+          { args: {} },
+          () => Effect.succeed(Message.Done())
+        )
+        const Then = Command.make(
+          "test/Then",
+          { args: {} },
+          () => Effect.succeed(Message.Finished())
+        )
+        const Button = Component.define({
+          name: "Button",
+          model: Schema.Number,
+          message: Message
+        }).make({
+          init: () => 0,
+          update: ($, message) =>
+            message._tag === "Clicked"
+              ? $.run(Now.make())
+              : message._tag === "Done"
+              ? $.set($.model + 1).run(Then.make())
+              : $.model + 1,
+          view: (h, n) => h.text(String(n))
+        })
+        const root = yield* TestHost.mount(Button, {})
+        root.send(Message.Clicked())
+        assert.strictEqual(root.model(), 2)
+        const updates = root.log().filter((entry) => entry._tag === "Update")
+        const starts = root.log().filter((entry) =>
+          entry._tag === "CommandStarted"
+        )
+        assert.deepStrictEqual(starts.map((entry) => entry.causedBy), [
+          updates[0]!.seq,
+          updates[1]!.seq
+        ])
+        assert.deepStrictEqual(updates.map((entry) => entry.causedBy), [
+          undefined,
+          undefined,
+          undefined
+        ])
       })))
 
     it.effect("a run whose result fails its instance names itself in Failed, which is its end", () =>
@@ -6959,6 +7008,152 @@ describe("Runtime", () => {
       assert.strictEqual(error._tag, "SettleError")
       assert.include(error.message, "/Loop Update")
       assert.include(error.message, "Again")
+    }).pipe(Effect.provide(TestHost.layer({ budget: 200 }))))
+
+  it.effect("Commands queued past the inline bound start in order with those issued after them", () =>
+    provideHost(Effect.gen(function*() {
+      const seen: Array<number> = []
+      const Msg = UiSchema.TaggedEnum({ Go: {}, Ran: { n: Schema.Number } })
+      const Mark = Command.make(
+        "test/Mark",
+        { args: { n: Schema.Number } },
+        ({ n }) =>
+          Effect.sync(() => {
+            seen.push(n)
+            return Msg.Ran({ n })
+          })
+      )
+      const Marks = Component.define({
+        name: "Marks",
+        model: Schema.Null,
+        message: Msg
+      }).make({
+        init: () => null,
+        update: ($, message) =>
+          message._tag === "Go"
+            ? $.run(
+              ...Array.from({ length: 102 }, (_, i) => Mark.make({ n: i + 1 }))
+            )
+            : message.n === 101
+            ? $.run(Mark.make({ n: 103 }))
+            : $.model,
+        view: (h) => h.text("")
+      })
+      const root = yield* TestHost.mount(Marks, {})
+      root.send(Msg.Go())
+      yield* TestHost.settle
+      assert.deepStrictEqual(seen.slice(99), [100, 101, 102, 103])
+    })))
+
+  it.effect("a stream interrupted by the message it sends as it starts stops at its first wait", () =>
+    provideHost(Effect.gen(function*() {
+      const gate = yield* Deferred.make<void>()
+      const seen: Array<string> = []
+      const Message = UiSchema.TaggedEnum({ Start: {}, Said: {} })
+      class Talk extends Command.Service<Talk>()("test/Talk", {
+        args: {},
+        success: Message,
+        stream: true
+      }) {
+        static readonly layer = this.toLayer(() =>
+          Stream.concat(
+            Stream.make(Message.Said()),
+            Stream.fromEffect(
+              Effect.andThen(
+                Deferred.await(gate),
+                Effect.sync(() => {
+                  seen.push("resumed")
+                  return Message.Said()
+                })
+              )
+            )
+          ).pipe(Stream.ensuring(Effect.sync(() => seen.push("finalized"))))
+        )
+      }
+      const Talker = Component.define({
+        name: "Talker",
+        model: Schema.Number,
+        message: Message
+      }).make({
+        init: () => 0,
+        update: ($, message) =>
+          message._tag === "Start"
+            ? $.run(Talk.make())
+            : $.set($.model + 1).run(Command.interrupt(Talk)),
+        view: (h, n) => h.text(String(n))
+      }).pipe(Component.provide(Talk.layer))
+      const root = yield* TestHost.mount(Talker, {})
+      root.send(Message.Start())
+      yield* TestHost.settle
+      yield* Deferred.succeed(gate, undefined)
+      yield* TestHost.settle
+      assert.deepStrictEqual(seen, ["finalized"])
+      assert.strictEqual(root.model(), 1)
+    })))
+
+  it.effect("a Command that sends to another root starts that root's Commands before the send returns", () =>
+    provideHost(Effect.gen(function*() {
+      const seen: Array<string> = []
+      const Msg = UiSchema.TaggedEnum({ Go: {} })
+      const Mark = Command.make(
+        "test/Mark",
+        { args: {} },
+        () => Effect.sync(() => seen.push("other started"))
+      )
+      const Other = Component.define({
+        name: "Other",
+        model: Schema.Null,
+        message: Msg
+      }).make({
+        init: () => null,
+        update: ($) => $.run(Mark.make().pipe(Command.asNoop)),
+        view: (h) => h.text("")
+      })
+      const other = yield* TestHost.mount(Other, {})
+      const Forward = Command.make(
+        "test/Forward",
+        { args: {} },
+        () =>
+          Effect.sync(() => {
+            other.send(Msg.Go())
+            seen.push("sent")
+          })
+      )
+      const Sender = Component.define({
+        name: "Sender",
+        model: Schema.Null,
+        message: Msg
+      }).make({
+        init: () => null,
+        update: ($) => $.run(Forward.make().pipe(Command.asNoop)),
+        view: (h) => h.text("")
+      })
+      const sender = yield* TestHost.mount(Sender, {})
+      sender.send(Msg.Go())
+      assert.deepStrictEqual(seen, ["other started", "sent"])
+    })))
+
+  it.effect("a loop of synchronous Commands yields after a bounded number of runs", () =>
+    Effect.gen(function*() {
+      const Msg = UiSchema.TaggedEnum({ Again: {} })
+      const Again = Command.make(
+        "Again",
+        { args: {} },
+        () => Effect.succeed(Msg.Again())
+      )
+      const Loop = Component.define({
+        name: "Loop",
+        model: Schema.Number,
+        message: Msg
+      }).make({
+        init: ($) => $.set(0).run(Again.make()),
+        update: ($) => $.set($.model + 1).run(Again.make()),
+        view: (h, n) => h.text(String(n))
+      })
+      const root = yield* TestHost.mount(Loop, {})
+      const runs = root.model()!
+      assert.isAbove(runs, 1)
+      assert.isBelow(runs, 1000)
     }).pipe(Effect.provide(TestHost.layer({ budget: 200 }))))
 
   it.effect("settle fails when a fiber outside the tree never stops", () =>

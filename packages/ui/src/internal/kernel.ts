@@ -10,6 +10,7 @@ import {
 } from "#dev"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
 import type * as Fiber from "effect/Fiber"
 import * as AsyncResult from "effect/reactivity/AsyncResult"
 import { TypeId as FeatureId } from "../Feature.ts"
@@ -17,6 +18,7 @@ import type * as MessageLog from "../MessageLog.ts"
 import type * as Renderer from "../Renderer.ts"
 import * as View from "../View.ts"
 import { propsEqual } from "./equal.ts"
+import { withScheduler } from "./fork.ts"
 import { segmentOf, slotSegment } from "./paths.ts"
 
 /** @internal */
@@ -234,7 +236,13 @@ export interface Tree {
     | undefined
   readonly schedule: (task: () => void) => void
   readonly follow?: ((late?: boolean) => <A>(f: () => A) => A) | undefined
+  /** Runs `f` as if from a task of its own, so what it logs follows from no current fact. */
+  readonly apart?: (<A>(f: () => A) => A) | undefined
   owned?: Set<Fiber.Fiber<unknown, unknown>> | undefined
+  /** How many entries into the tree are running. Its `starts` run when the outermost returns. */
+  entered: number
+  readonly starts: Array<() => void>
+  readonly context?: Context.Context<any> | undefined
   closing?: Set<Fiber.Fiber<any, any>> | undefined
   building?: Set<{ readonly flush: number }> | undefined
   flush?: (() => number) | undefined
@@ -602,11 +610,86 @@ const orphans = (from: number): void => {
   born.length = from
 }
 
+// A drain starts this many Commands, and the rest after a yield, so a loop of synchronous Commands can't freeze the page.
+const inlineStarts = 100
+
+/**
+ * Runs `f` as an entry into `tree`. The Commands issued while any entry
+ * into it runs start in order when the outermost one returns.
+ *
+ * @internal
+ */
+export const enter = <A>(tree: Tree, f: () => A): A => {
+  tree.entered++
+  try {
+    return f()
+  } finally {
+    leave(tree)
+  }
+}
+
+/**
+ * Queues a Command's start for when the outermost entry into `tree` returns,
+ * or starts it now outside any.
+ *
+ * @internal
+ */
+export const later = (tree: Tree, start: () => void): void => {
+  tree.starts.push(start)
+  if (tree.entered === 0) {
+    tree.entered = 1
+    leave(tree)
+  }
+}
+
+/**
+ * Ends an entry into `tree`. The outermost starts the queued Commands, as
+ * from a task of their own.
+ *
+ * @internal
+ */
+export const leave = (tree: Tree): void => {
+  if (tree.entered > 1 || tree.starts.length === 0) tree.entered--
+  else if (tree.apart === undefined) drain(tree)
+  else tree.apart(() => drain(tree))
+}
+
+const drain = (tree: Tree): void => {
+  const starts = tree.starts
+  let index = 0
+  try {
+    while (index < starts.length && index < inlineStarts) starts[index++]!()
+  } finally {
+    starts.splice(0, index)
+    if (starts.length === 0) tree.entered--
+    // The rest start after a yield. The entry stays open until then, so new starts queue behind them.
+    else {
+      Effect.runForkWith(
+        withScheduler(tree.context ?? (Context.empty() as Context.Context<any>))
+      )(Effect.andThen(Effect.yieldNow, Effect.sync(() => leave(tree))))
+    }
+  }
+}
+
 /** @internal */
 export const send = (
   inst: Instance,
   message: unknown,
   source?: unknown
+): void => {
+  const tree = inst.tree
+  tree.entered++
+  try {
+    receive(inst, message, source)
+  } finally {
+    leave(tree)
+  }
+}
+
+const receive = (
+  inst: Instance,
+  message: unknown,
+  source: unknown
 ): void => {
   const transitions = inst.tree.transitions
   if (transitions?.waits(inst)) {
@@ -770,6 +853,15 @@ export const flush = (
   tree: Tree,
   from = tree.slow?.flush && tree.slow.now()
 ): void => {
+  tree.entered++
+  try {
+    flushNow(tree, from)
+  } finally {
+    leave(tree)
+  }
+}
+
+const flushNow = (tree: Tree, from: bigint | undefined): void => {
   tree.scheduled = true
   tree.flushing = true
   for (;;) {
@@ -1794,6 +1886,9 @@ export interface Options {
   readonly onEmit?: Tree["onEmit"]
   readonly schedule?: Tree["schedule"] | undefined
   readonly follow?: Tree["follow"] | undefined
+  readonly apart?: Tree["apart"] | undefined
+  /** Keeps the mount's entry open, for the host to `leave` once it is wired. */
+  readonly unwired?: boolean | undefined
 }
 
 const initOf = (inst: Instance): Next => inst.component.init(inst.props)
@@ -1817,7 +1912,9 @@ export const mount = (
     dirty: [],
     scheduled: true,
     flushing: true,
-    closed: false
+    closed: false,
+    entered: 1,
+    starts: []
   }
   tree.transitions = host.transitions?.(tree)
   const ctx: Context.Context<any> = options.context ??
@@ -1837,6 +1934,7 @@ export const mount = (
   }
   place(host, container, instance.rendered!, null)
   flush(tree, from)
+  if (options.unwired !== true) leave(tree)
   return {
     instance,
     send: (message, source) => send(instance, message, source),

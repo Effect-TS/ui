@@ -265,7 +265,6 @@ import * as Renderer from "@effect/ui/Renderer"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as UiStruct from "@effect/ui/UiStruct"
 import * as View from "@effect/ui/View"
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
@@ -298,6 +297,7 @@ import {
   Point,
   pointOf
 } from "./internal/interaction.ts"
+import { sleep } from "./internal/sleep.ts"
 import { atDocumentOrigin } from "./internal/topLayer.ts"
 import { frameOf, whenFinished } from "./internal/transition.ts"
 import {
@@ -586,7 +586,7 @@ const WaitBeforeOpening = Command.make(
   },
   ({ delay, drawn }) =>
     Effect.gen(function*() {
-      yield* Effect.sleep(Duration.millis(delay))
+      yield* sleep(delay)
       if (drawn === null) return PopoverMessage.CompletedWaitBeforeOpening()
       const trigger = yield* Renderer.Refs.use((refs) =>
         refs.lookup(Trigger.at(drawn))
@@ -602,7 +602,7 @@ const WaitBeforeClosing = Command.make(
   { args: { delay: Schema.Number }, mode: "switch" },
   ({ delay }) =>
     Effect.as(
-      Effect.sleep(Duration.millis(delay)),
+      sleep(delay),
       PopoverMessage.CompletedWaitBeforeClosing()
     )
 )
@@ -612,7 +612,7 @@ const WaitBeforeClosingOnPress = Command.make(
   { args: {}, mode: "switch" },
   () =>
     Effect.as(
-      Effect.sleep(Duration.millis(patience)),
+      sleep(patience),
       PopoverMessage.CompletedWaitBeforeClosingOnPress()
     )
 )
