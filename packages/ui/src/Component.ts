@@ -2163,15 +2163,14 @@ type NotEffectObject = { readonly [Effect.TypeId]?: never }
 
 /** Any object but an Effect: a record, an array or a class instance. */
 type AnyObject =
-  | NotEffectObject
-  | (NotEffectObject & { readonly [key: string]: unknown })
+  & object
+  & (NotEffectObject | (NotEffectObject & { readonly [key: string]: unknown }))
 
 /**
  * Props that can't be an Effect. Props with no keys, such as `{}` or
  * `object`, take any object but an Effect, and `any` or `unknown` any value.
  */
-type PlainProps<Props> = unknown extends Props ?
-  Primitive | (object & AnyObject)
+type PlainProps<Props> = unknown extends Props ? Primitive | AnyObject
   : Props extends Primitive ? Props
   : Props & ([keyof Props] extends [never] ? AnyObject : NotEffectObject)
 
