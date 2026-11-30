@@ -97,6 +97,78 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     typed
   )
 
+  // Type after moving focus from a popup iframe to a background iframe.
+  const input = (name) => page.frame(name).locator("input")
+  const focus = (name) => input(name).evaluate((input) => input.focus())
+  for (
+    const [what, query, source, move] of [
+      [
+        "the same origin, via a second popup iframe after enabling modal mode",
+        "?trapFocus",
+        { srcdoc: "<input>" },
+        async (field) => {
+          await field.evaluate((field) =>
+            field.parentElement.querySelector("button").click()
+          )
+          await page.waitForFunction(() =>
+            document.querySelector("body > iframe").inert
+          )
+          // Both moves before the dialog's next frame.
+          await input("next").evaluate(async (input) => {
+            input.focus()
+            await Promise.resolve()
+            parent.frames.above.document.querySelector("input").focus()
+          })
+        }
+      ],
+      [
+        "another origin, with the dialog in a closed root",
+        "?shadow=closed",
+        { src: "data:text/html,<input>" },
+        async () => {
+          await focus("above")
+          await page.waitForTimeout(50)
+        }
+      ]
+    ]
+  ) {
+    await page.goto(url + "dialog.html" + query)
+    const field = await page.waitForFunction(() =>
+      (shadow ?? document).querySelector("[data-dialog-portal] input")
+    )
+    await field.evaluate(async (field, source) => {
+      const add = (parent, name) =>
+        new Promise((resolve) => {
+          const frame = Object.assign(document.createElement("iframe"), source)
+          frame.name = name
+          frame.onload = () => resolve(frame)
+          parent.append(frame)
+        })
+      // Exercise focus lookup through a child component's open shadow root.
+      const held = field.nextElementSibling.attachShadow({ mode: "open" })
+      await add(held, "inside")
+      await add(held, "next")
+      const above = await add(document.body, "above")
+      above.popover = "manual"
+      above.showPopover()
+    }, source)
+    await focus("inside")
+    await page.keyboard.type("in")
+    await move(field)
+    await page.keyboard.type("test")
+    const moved = {
+      inside: await input("inside").inputValue(),
+      above: await input("above").inputValue(),
+      dialog: await field.evaluate((field) => field.value)
+    }
+    expect(
+      moved.inside === "in" && moved.above === "" && moved.dialog === "test",
+      "Keys typed after focus moves from an iframe in the popup to an " +
+        "iframe above a modal, of " + what + ", stay in the dialog",
+      moved
+    )
+  }
+
   // A closed root hides where an event came from, so these need its own tree.
   // A modal's page is inert, so the layer above can only take focus with
   // trap-focus.

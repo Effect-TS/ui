@@ -100,10 +100,16 @@
  * inside a dialog with `modal: true` or `modal: "trap-focus"`. With `modal: true`,
  * the dialog also takes focus back when an outside press or script focuses
  * an ancestor of its portal. These ancestors can't be `inert` without
- * disabling the dialog too. Containment covers this document only: a modal
- * takes back focus moved from the page
- * into an iframe behind it, but not focus moved from one iframe's document
- * straight into another's.
+ * disabling the dialog too. It also takes back focus a script moves from
+ * the page or a popup iframe into an iframe behind it. Focus returns
+ * to the last focused element in the dialog's own document, or to the popup.
+ * It does not return to a field inside a popup iframe. When focus leaves a
+ * cross-origin popup iframe, the dialog takes it back on the next animation
+ * frame. Keys pressed before then reach the background iframe.
+ *
+ * The dialog can follow focus through open shadow roots and its own closed
+ * shadow root. It cannot follow focus leaving an iframe inside a child
+ * component's closed shadow root for a background iframe.
  *
  * **Modes**
  *
@@ -269,6 +275,7 @@ import {
 } from "./internal/attributes.ts"
 import { blockers } from "./internal/blocker.ts"
 import {
+  activeOf,
   byAttribute,
   focusable,
   focusedOf,
@@ -888,8 +895,35 @@ const TrackDialog = Mount.makeStream(
         if (lastFocused === null || !takes(lastFocused)) handOff(popup())
         return true
       }
-      // Focus moving into an iframe's document sends this one only `blur`.
-      const onBlur = () => queueMicrotask(() => reclaim(focusedNow()))
+      // Moves between iframes send no event to the parent document.
+      // Listen inside same-origin frames to reclaim focus before the next key.
+      // Poll for cross-origin moves and to restore listeners after navigation.
+      let polling = false
+      const follow = () => {
+        if (signal.aborted) return
+        reclaim(focusedNow())
+        // The document can't see into a closed root the dialog is in.
+        let focused = activeOf(rootOf(node)) ?? activeOf(document)
+        if (
+          !current.open || current.modal !== true ||
+          focused?.localName !== "iframe"
+        ) return
+        if (!polling) {
+          polling = true
+          frame(() => {
+            polling = false
+            follow()
+          })
+        }
+        while (focused?.localName === "iframe") {
+          // Null for another origin's document.
+          const inner = (focused as HTMLIFrameElement).contentDocument
+          if (inner === null) break
+          inner.defaultView?.addEventListener("blur", onBlur, { signal })
+          focused = activeOf(inner)
+        }
+      }
+      const onBlur = () => queueMicrotask(follow)
       const onFocusIn = (event: FocusEvent) => {
         const target = event.target as Node | null
         if (reclaim(target)) return
@@ -1021,6 +1055,10 @@ const TrackDialog = Mount.makeStream(
               !node.contains(focusedNow()))
         ) opening(focusedNow())
         if (next.open !== previous.open || next.modal !== previous.modal) hold()
+        // A mode change with focus already in an iframe sends no new `blur`.
+        if (next.modal !== previous.modal && node.contains(focusedNow())) {
+          follow()
+        }
         if (next.open !== previous.open) rewatch(stack)
         if (previous.open && !next.open) {
           pressed = undefined
