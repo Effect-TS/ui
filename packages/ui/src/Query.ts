@@ -230,15 +230,19 @@ export interface Service<
    * are interrupted when the Layer's Scope closes, waiting for cleanup before
    * releasing captured resources.
    */
-  toLayer<LE = never, LR = never>(
+  toLayer<LE = never, LR = never, R = never>(
     build:
-      | ((args: Args["Type"]) => Effect.Effect<Success["Type"], Error["Type"]>)
+      | ((
+        args: Args["Type"]
+      ) => Effect.Effect<Success["Type"], Error["Type"], R>)
       | Effect.Effect<
-        (args: Args["Type"]) => Effect.Effect<Success["Type"], Error["Type"]>,
+        (
+          args: Args["Type"]
+        ) => Effect.Effect<Success["Type"], Error["Type"], R>,
         LE,
         LR
       >
-  ): Layer.Layer<Self, LE, Exclude<LR, Scope.Scope>>
+  ): Layer.Layer<Self, LE, Exclude<LR, Scope.Scope> | Exclude<R, Cache>>
   /**
    * Returns the stored value when it's fresh, and fetches otherwise, joining
    * a fetch already in flight. The result of the fetch is stored.
@@ -385,7 +389,9 @@ export declare namespace Service {
  *
  * `toLayer` takes a fetcher function or an Effect that builds one once per
  * Layer build. Retries go inside the fetcher (`Effect.retry`); the cache never
- * retries.
+ * retries. The fetcher may require services: the Layer captures them when it's
+ * built, except `Query.Cache`, which each fetch gets from the cache running
+ * it. So a fetcher can `get` another query's server value.
  *
  * **Gotchas**
  *
@@ -539,8 +545,18 @@ const queryClass = (def: QueryDef) => {
         Base,
         Effect.gen(function*() {
           const scope = yield* Effect.scope
+          const captured = yield* Effect.context<never>()
           const fetcher = Effect.isEffect(build) ? yield* build : build
-          const built = makeBuild(fetcher)
+          // The fetch's own context wins, so the cache and span are the fetch's.
+          const provide = (context: Context.Context<never>) =>
+            Context.merge(captured, context)
+          const built = makeBuild((args, cursor) => {
+            const out: Effect.Effect<any, any> | Stream.Stream<any, any> =
+              fetcher(args, cursor)
+            return Effect.isEffect(out)
+              ? Effect.updateContext(out, provide)
+              : Stream.updateContext(out, provide) as any
+          })
           yield* Scope.addFinalizer(scope, closeBuild(built))
           return built.fetcher
         })
@@ -845,21 +861,21 @@ export interface InfiniteService<
   /** Defaults to `Schema.Never`. */
   readonly error: Error
   /** Builds a Layer providing the fetcher. */
-  toLayer<LE = never, LR = never>(
+  toLayer<LE = never, LR = never, R = never>(
     build:
       | ((
         args: Args["Type"],
         cursor: Option.Option<Cursor["Type"]>
-      ) => Effect.Effect<Page["Type"], Error["Type"]>)
+      ) => Effect.Effect<Page["Type"], Error["Type"], R>)
       | Effect.Effect<
         (
           args: Args["Type"],
           cursor: Option.Option<Cursor["Type"]>
-        ) => Effect.Effect<Page["Type"], Error["Type"]>,
+        ) => Effect.Effect<Page["Type"], Error["Type"], R>,
         LE,
         LR
       >
-  ): Layer.Layer<Self, LE, Exclude<LR, Scope.Scope>>
+  ): Layer.Layer<Self, LE, Exclude<LR, Scope.Scope> | Exclude<R, Cache>>
   /**
    * Returns the held pages when they're fresh, and otherwise loads the list
    * again from the first page, as many pages as it holds, joining a load in
@@ -1215,15 +1231,19 @@ export interface StreamService<
    * Builds a Layer providing the stream function. Streams are interrupted
    * when the Layer's Scope closes.
    */
-  toLayer<LE = never, LR = never>(
+  toLayer<LE = never, LR = never, R = never>(
     build:
-      | ((args: Args["Type"]) => Stream.Stream<Success["Type"], Error["Type"]>)
+      | ((
+        args: Args["Type"]
+      ) => Stream.Stream<Success["Type"], Error["Type"], R>)
       | Effect.Effect<
-        (args: Args["Type"]) => Stream.Stream<Success["Type"], Error["Type"]>,
+        (
+          args: Args["Type"]
+        ) => Stream.Stream<Success["Type"], Error["Type"], R>,
         LE,
         LR
       >
-  ): Layer.Layer<Self, LE, Exclude<LR, Scope.Scope>>
+  ): Layer.Layer<Self, LE, Exclude<LR, Scope.Scope> | Exclude<R, Cache>>
   /**
    * Returns the latest element while the stream is open. Otherwise opens it,
    * or joins the one opening, and returns its first element.
@@ -1311,6 +1331,9 @@ export interface StreamService<
  * - A stream that ends before its first element is a defect.
  * - A server render stores the first element and closes the stream. The
  *   client opens it once the fetch-free window closes.
+ * - A stream that reads `Other.changes(args)` follows that entry's server
+ *   value, so one entry can derive from another, in a mount as under
+ *   `Query.layer()`. A `get` in a `Service` fetcher reads once instead.
  *
  * **Gotchas**
  *
@@ -1327,6 +1350,7 @@ export interface StreamService<
  * - An element that already holds the change can arrive while the patch is
  *   live, so write idempotent patches, such as setting a title rather than
  *   adding to a count.
+ * - Two stream queries that follow each other never settle.
  * - `Stream.fromEffect` completes after one element, so the entry goes
  *   stale at once. In a test that wants a live entry, follow it with
  *   `Stream.never`.
@@ -5020,7 +5044,11 @@ const buildCache = (
   let disposed = false
 
   const now = (): number => clock.currentTimeMillisUnsafe()
-  const runFork = Effect.runForkWith(context)
+  // Every fiber the cache forks reads the cache, so a fetch can follow another entry.
+  const runFork = Effect.runForkWith(Context.add(context, Cache, {
+    [CacheTypeId]: CacheTypeId,
+    [queryCore.CacheCellTypeId]: () => self
+  } as queryCore.CacheCell))
   // A server cache lives for one request: a fetch nothing else parents stays under the request's span.
   const requestSpan = settleOnce
     ? Context.getOrUndefined(context, Tracer.ParentSpan)

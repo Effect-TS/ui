@@ -595,6 +595,12 @@ collected, `idleTimeToLive` after its last watcher leaves. A server render
 ships the first element, and the client opens the stream once hydration's
 fetch-free window closes.
 
+A stream query can follow another entry: `Evens.toLayer(() =>
+Items.changes({}).pipe(...))` keeps `Evens` derived from `Items`'s server
+value, shared by key and rendered on the server like any entry. The Layer then
+requires `Items`, and each fetch gets `Query.Cache` from the cache running
+it. Patches on `Items` don't reach `Evens`.
+
 In tests, `Story` steps such as `loaded("note", note)` take the query's
 name and write its result. To start from fetched data without sending
 `onChange`'s message, pass the results to `given`:

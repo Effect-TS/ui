@@ -883,6 +883,10 @@ describe("a query that follows another entry", { concurrent: false }, () => {
           yield* TestHost.settle
           assert.strictEqual(root.text(), "2,4")
           Queue.offerUnsafe(items, [6, 7, 8])
+          // The Items stream wakes on the Queue, outside the host's tasks.
+          yield* Effect.promise(() =>
+            new Promise((resume) => setTimeout(resume))
+          )
           yield* TestHost.settle
           assert.strictEqual(root.text(), "6,8")
         })
