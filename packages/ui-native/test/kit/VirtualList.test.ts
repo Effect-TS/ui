@@ -195,10 +195,30 @@ describe("VirtualList", () => {
     await list.close()
   })
 
+  it("uses the last layout when a row returns to its measured size within a batch", async () => {
+    const props = { count: 100, itemSize: 40 }
+    const list = await setup(props)
+    await list.layOut()
+    await list.measure(1, 60, 40)
+    for (const height of [80, 40]) {
+      list.fabric.emit(list.row(1), "topLayout", {
+        layout: { x: 0, y: 60, width: 300, height }
+      })
+    }
+    await list.settle()
+    await list.setProps({
+      ...props,
+      scrollTo: { target: Virtualizer.ScrollTarget.Index({ index: 3 }) }
+    })
+    assert.deepStrictEqual(list.scrolls(), [140])
+    await list.close()
+  })
+
   it("pins section headers, hands off at the next header, and preserves the visible row through resizing and prepending", async () => {
     const keys = Array.from({ length: 1000 }, (_, i) => "k" + i)
     const list = await setup({ keys, itemSize: 40, sticky: [0, 100, 400] })
     await list.layOut()
+    assert.deepStrictEqual(list.scrolls(), [])
     await list.scrollTo(20 + 300 * 40)
     assert.strictEqual(
       list.children(),

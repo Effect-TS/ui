@@ -518,15 +518,29 @@ export const VirtualList = Native.component({
         return finish(
           $,
           props,
-          moved({ ...model, spacer: message.at }, props, true)
+          moved(
+            { ...model, spacer: message.at },
+            props,
+            !model.atStart && model.scrollOffset >= originOf(model, props)
+          )
         )
       case "LaidOutItem": {
+        if (model.pending.length === 0) {
+          const { at, first, index, key, size } = message
+          const known = model.sizes[key ?? String(index)]
+          if (
+            known !== undefined && Virtualizer.same(known, size) &&
+            (!first ||
+              (model.placed?.index === index &&
+                Virtualizer.same(model.placed.at, at)))
+          ) return $
+        }
         const step = $.set({ ...model, pending: [...model.pending, message] })
         return model.pending.length === 0 ? step.run(Measure.make()) : step
       }
       case "Measured": {
         const plan = Virtualizer.plan(model, props)
-        const items: Array<Virtualizer.MeasuredItem> = []
+        const items = new Map<number, Virtualizer.MeasuredItem>()
         let placed = model.placed
         for (const { epoch, first, index, key, at, size } of model.pending) {
           if (
@@ -536,7 +550,7 @@ export const VirtualList = Native.component({
           if (first && index === plan.window[0]) {
             placed = { index, key: key ?? String(index), at }
           }
-          items.push({ index, key, top: at, left: 0, size })
+          items.set(index, { index, key, top: at, left: 0, size })
         }
         const next = { ...model, placed, pending: [] }
         // Native reports rows separately, sometimes from different layout passes.
@@ -550,7 +564,7 @@ export const VirtualList = Native.component({
             Virtualizer.Message.MeasuredItems({
               epoch: plan.epoch,
               width: model.width,
-              items
+              items: Array.from(items.values())
             })
           ),
           following(model, props)
@@ -719,25 +733,16 @@ export const VirtualList = Native.component({
         return b.forward((node) => node.style({ [axis]: size }))
       }
       const key = Virtualizer.keyOf(props, index)
-      const known = model.sizes[Virtualizer.sizeKey(props, index)]
       const first = !props.sticky?.length && index === anchor
-      const { placed } = model
-      return b.on("layout", ({ layout }) => {
-        const size = length(layout)
-        const at = main(layout)
-        return known !== undefined && Virtualizer.same(known, size) &&
-            (!first || (placed !== null && placed.index === index &&
-              Virtualizer.same(placed.at, at)))
-          ? undefined
-          : Message.LaidOutItem({
-            epoch: plan.epoch,
-            index,
-            key,
-            at,
-            size,
-            first
-          })
-      })
+      return b.on("layout", ({ layout }) =>
+        Message.LaidOutItem({
+          epoch: plan.epoch,
+          index,
+          key,
+          at: main(layout),
+          size: length(layout),
+          first
+        }))
     })
 
     const withSpacers = <Msg, R>(
