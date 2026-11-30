@@ -1331,9 +1331,11 @@ export interface StreamService<
  *   (such as a session or filter change); to rerun a read on publication
  *   instead, return `reactivity.stream(keys, read)` without declaring
  *   `reactivityKeys`.
- * - A typed failure is stored over the last value and closes the stream.
- *   Completion keeps the last value. Either way nothing reopens the stream
- *   until the entry is asked for again.
+ * - A typed failure is stored over the last value and closes the stream,
+ *   and nothing reopens it until the entry is asked for again.
+ * - Completion keeps the last value, and nothing reopens the stream until
+ *   the entry is asked for again, unless it holds a patch: then a watched
+ *   entry reopens at once.
  * - A stream that ends before its first element is a defect.
  * - A server render stores the first element and closes the stream. The
  *   client opens it once the fetch-free window closes.

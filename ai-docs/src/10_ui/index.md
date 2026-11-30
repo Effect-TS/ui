@@ -603,7 +603,11 @@ element confirms the patch, even an element for another row. To keep a write
 on screen until its own echo arrives, the command records what it wrote, and
 the stream shows each record newer than its row. Keep the records in a
 service, so each client has its own, and by team, so a stream reads only its
-own team's records:
+own team's records. Queue a row's renames with `mode: "queue"` and
+`group: ["id"]`. When two renames of a row overlap, a push that confirms the
+later one leaves the earlier one's patch applied over it, which shows the older
+title. A queue only orders the runs of one instance, so issue a row's renames
+from one component:
 
 ```ts
 // What this client wrote, by team and id, until that team's stream holds the version.
@@ -664,6 +668,8 @@ class Issues extends Query.StreamService<Issues>()("issues/Issues", {
 class RenameIssue extends Command.Service<RenameIssue>()("issues/RenameIssue", {
   args: { teamId: Schema.String, id: Schema.String, title: Schema.String },
   success: Issue,
+  mode: "queue",
+  group: ["id"],
   optimistic: ({ teamId, id, title }) => [
     Issues.patch({ teamId }, (rows) => {
       const row = rows.get(id)
