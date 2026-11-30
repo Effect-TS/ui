@@ -82,10 +82,11 @@ import {
 // presses. The dialogs also leave focus where it is as they open and
 // close. The picture is `inert`, so nothing in it takes focus.
 //
-// Positioning, VirtualKeyboard, ListNavigation, Typeahead and Dismissal
-// draw nothing themselves: the first four draw what the kit's pure
-// functions compute (see geometry.ts), and Dismissal shows a topmost
-// layer closing while the layer beneath it stays open.
+// Positioning, VirtualKeyboard, ListNavigation, Typeahead, Dismissal and
+// Swipe draw nothing themselves: the first four draw what the kit's pure
+// functions compute (see geometry.ts), Dismissal shows a topmost layer
+// closing while the layer beneath it stays open, and Swipe a row swiping
+// away.
 //
 // AlertDialog isn't drawn with the kit either: it is always modal and
 // always in the top layer, so it would block the article. Its picture is
@@ -1237,6 +1238,13 @@ const pictures: Record<Module, Picture> = {
         bar(h, 16)
       ),
       h.span.class("kit-keycap").children("esc")
+    ),
+  Swipe: (h) =>
+    h.div.class("kit-swipe").children(
+      h.div.class("kit-swipe-row").children(
+        bar(h, 24, true),
+        bar(h, 16)
+      )
     ),
   Typeahead: (h, on) => {
     const matched = typeaheadMatch(on)
