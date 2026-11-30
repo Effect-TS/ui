@@ -24,7 +24,15 @@ const padding = (element: Element, side: "start" | "end") =>
 const rect = (top: number, height: number, width = 300) =>
   DOMRect.fromRect({ x: 0, y: top, width, height })
 
-const layout = (page = false, listTop = 0, viewportHeight = 100) =>
+interface Geometry {
+  readonly height?: number
+  readonly listTop?: number
+  readonly page?: boolean
+}
+
+const layout = (
+  { height: viewportHeight = 100, listTop = 0, page = false }: Geometry
+) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const original = Element.prototype.getBoundingClientRect
@@ -110,14 +118,10 @@ const layout = (page = false, listTop = 0, viewportHeight = 100) =>
 
 const Steps = Effect.fnUntraced(function*(
   steps: ReadonlyArray<Partial<VirtualListProps>>,
-  { height, listTop = 0, ownViewport = false, page = false }: {
-    readonly height?: number
-    readonly listTop?: number
-    readonly ownViewport?: boolean
-    readonly page?: boolean
-  } = {}
+  options: Geometry & { readonly ownViewport?: boolean } = {}
 ) {
-  const geometry = yield* layout(page, listTop, height)
+  const { ownViewport = false, page = false } = options
+  const geometry = yield* layout(options)
   const events: Array<VirtualListEvents> = []
   const Message = UiSchema.TaggedEnum({ Advanced: {} })
   const Demo = Html.component({
@@ -631,13 +635,15 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), end(1006))
     }))
 
-  it.effect("holds a request at a fractional end, past the whole-pixel scroll range, through a layout sync", () =>
+  it.effect("holds a request at a fractional end, past the whole-pixel scroll range, through a layout sync and a shrink", () =>
     Effect.gen(function*() {
       const scrollTo = { target: VirtualListScrollTarget.End() }
-      const { next, scrollTo: scroll, scrollTop } = yield* Steps([
+      const { next, relayout, scrollTo: scroll, scrollTop } = yield* Steps([
         {},
         { scrollTo },
-        { scrollTo, count: 1002 }
+        { scrollTo, count: 1002 },
+        { scrollTo, count: 990 },
+        { scrollTo, count: 995 }
       ], { height: 100.6, listTop: 0.2 })
       scroll(1000 * itemSize)
       yield* tick
@@ -647,6 +653,13 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       document.querySelector(".list")!.append(document.createComment(""))
       yield* next
       assert.isAbove(scrollTop(), end + 2 * itemSize - 1)
+
+      // The shrink clamps the position, and the browser fires a scroll event.
+      yield* next
+      relayout()
+      yield* tick
+      yield* next
+      assert.isAbove(scrollTop(), end - 5 * itemSize - 1)
     }))
 
   it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>
