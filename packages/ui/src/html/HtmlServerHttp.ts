@@ -54,8 +54,9 @@ import * as HtmlServer from "./HtmlServer.ts"
  *
  * The status is 404 for the catch-all `"/*"` route and 200 otherwise.
  * `status` replaces that default, for what the route can't know, such as a
- * record that doesn't exist. Its `model` is `undefined` if the root
- * failed. `budget` and `static` are `renderToHtml`'s options.
+ * record that doesn't exist, or a 500 when `rendered.failures` isn't
+ * empty. It gets the route and the render. `budget` and `static` are
+ * `renderToHtml`'s options.
  *
  * The Layer captures the component's services when it is built, so provide
  * them with `Layer.provide`. It needs no request service.
@@ -149,7 +150,7 @@ export const layerHttp = <
     readonly budget?: Duration.Input | undefined
     readonly static?: boolean | undefined
     readonly status?:
-      | ((route: U["Type"], model: Model | undefined) => number)
+      | ((route: U["Type"], rendered: HtmlServer.Rendered<Model>) => number)
       | undefined
   }
 ): Layer.Layer<
@@ -199,7 +200,7 @@ export const layerHttp = <
         Effect.map((rendered) =>
           HttpServerResponse.text(options.document(rendered), {
             status: options.status
-              ? options.status(route, rendered.model)
+              ? options.status(route, rendered)
               : notFound
               ? 404
               : 200,

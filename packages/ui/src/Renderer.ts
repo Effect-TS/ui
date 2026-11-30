@@ -37,6 +37,7 @@ import type * as Kernel from "./internal/kernel.ts"
 import * as owners from "./internal/owners.ts"
 import * as runtime from "./internal/runtime.ts"
 import * as services from "./internal/services.ts"
+import type * as MessageLog from "./MessageLog.ts"
 import type * as Mount from "./Mount.ts"
 import type * as View from "./View.ts"
 
@@ -417,7 +418,7 @@ export type ServerNode =
 
 /**
  * The result of `prerender`: the tree to serialise, the state the client
- * adopts, the root's Model and the folded head.
+ * adopts, the root's Model, the folded head and the instances that failed.
  *
  * @stability experimental
  * @category models
@@ -430,6 +431,24 @@ export interface Prerendered<out Model, out H = unknown> {
   readonly model: Model | undefined
   /** The head folded with the root vocabulary's merge: an `HtmlHead` for `Html`. */
   readonly head: H
+  /** Each failure the render logged, in order: `[]` for a clean render. */
+  readonly failures: ReadonlyArray<ServerFailure>
+}
+
+/**
+ * An instance that failed during a server render. It rendered its
+ * `fallback` and is listed in `~deferred`, so the client builds it fresh,
+ * just like an instance deferred on purpose. Only this entry tells them
+ * apart, and its cause never reaches the state.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface ServerFailure {
+  readonly path: string
+  readonly in: MessageLog.FailedIn
+  readonly cause: Cause.Cause<unknown>
 }
 
 /**

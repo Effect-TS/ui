@@ -200,16 +200,20 @@ const bridge = (
     : (container, nodes) => host.unmounting!(container, nodes)
 })
 
-const reportTo =
-  (ctx: Context.Context<never>): Kernel.Tree["report"] =>
-  (path, where, cause) => {
-    Effect.runForkWith(ctx)(
-      Effect.logError(`${path} failed in ${where}`, cause)
-    )
-  }
+const reportTo = (
+  ctx: Context.Context<never>,
+  failures?: Array<Renderer.ServerFailure>
+): Kernel.Tree["report"] =>
+(path, where, cause) => {
+  failures?.push({ path, in: where as Renderer.ServerFailure["in"], cause })
+  Effect.runForkWith(ctx)(
+    Effect.logError(`${path} failed in ${where}`, cause)
+  )
+}
 
 interface Server {
   readonly fetches: boolean
+  readonly failures: Array<Renderer.ServerFailure>
   readonly hooks: typeof serverHooks
   readonly idle: typeof idleOf
 }
@@ -731,7 +735,7 @@ const start = (
           })
         },
         follow: recording.follow,
-        report: reportTo(ctx),
+        report: reportTo(ctx, server?.failures),
         fallback: fallback === undefined ?
           undefined :
           (cause) =>
@@ -995,6 +999,7 @@ export const prerender = (
           Scope.Scope,
           scope
         )
+        const failures: Array<Renderer.ServerFailure> = []
         const made = start(
           component,
           rootPath(component, options.key),
@@ -1007,7 +1012,7 @@ export const prerender = (
             mounts: new Map(),
             make: () => ({ base: serverHost.host, dom: undefined })
           },
-          { fetches: started, hooks: serverHooks, idle: idleOf }
+          { fetches: started, failures, hooks: serverHooks, idle: idleOf }
         )
         yield* Scope.addFinalizer(scope, made.close)
         const root = made.root
@@ -1036,7 +1041,13 @@ export const prerender = (
             ? yield* serialize.encodeProps(instance, props, ctx)
             : undefined
         )
-        return { nodes, state, model: root.model(), head: headOf(root) }
+        return {
+          nodes,
+          state,
+          model: root.model(),
+          head: headOf(root),
+          failures
+        }
       }),
       (scope, exit) => Scope.close(scope, exit)
     ))

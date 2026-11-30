@@ -4284,6 +4284,7 @@ describe("HtmlServer.document", () => {
     html: "<h1>Home</h1>",
     state: { "~static": true, note: "</script>" },
     model: undefined,
+    failures: [],
     head: "<title>Home</title>",
     htmlAttributes: "lang=\"en\"",
     bodyAttributes: ""
