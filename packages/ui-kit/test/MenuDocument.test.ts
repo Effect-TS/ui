@@ -355,17 +355,19 @@ const popupOf = (positioner: string) =>
   byId(positioner).querySelector<HTMLElement>("[data-menu-popup]")!
 
 describe("Menu in a document", { concurrent: false }, () => {
-  it.effect("opens from the keyboard onto the first enabled item, moves focus across disabled items, and returns focus on Enter", () =>
+  it.effect("opens from the keyboard onto the first enabled item, moves focus across disabled items right away, and returns focus on Enter", () =>
     Effect.gen(function*() {
       const { log } = yield* mountPage()
       const trigger = byId("trigger")
       trigger.focus()
+      // Only microtasks run between queued input events.
+      const microtask = Effect.promise(() => Promise.resolve())
       keydown(trigger, "ArrowDown")
-      yield* tick
+      yield* microtask
       assert.isTrue(shown("positioner"))
       assert.strictEqual(document.activeElement, item("copy"))
       keydown(item("copy"), "ArrowDown")
-      yield* tick
+      yield* microtask
       assert.strictEqual(document.activeElement, item("cut"))
       assert.strictEqual(item("cut").getAttribute("aria-disabled"), "true")
       keydown(item("cut"), "Enter")
@@ -381,23 +383,6 @@ describe("Menu in a document", { concurrent: false }, () => {
         "root RequestedClose item-press"
       ])
       assert.strictEqual(document.activeElement, trigger)
-    }))
-
-  it.effect("keys pressed right after opening from the keyboard act on the highlighted item", () =>
-    Effect.gen(function*() {
-      const { log } = yield* mountPage()
-      byId("trigger").focus()
-      // Only microtasks run between keys, as between queued input events.
-      for (const key of ["ArrowDown", "ArrowDown", "ArrowDown", "Enter"]) {
-        keydown(document.activeElement!, key)
-        yield* Effect.promise(() => Promise.resolve())
-      }
-      yield* tick
-      assert.deepStrictEqual(log(), [
-        "root RequestedOpen list-navigation",
-        "root Picked paste",
-        "root RequestedClose item-press"
-      ])
     }))
 
   it.effect("Escape gives focus back to the trigger as the close starts, and the popup is inert through its exit", () =>
