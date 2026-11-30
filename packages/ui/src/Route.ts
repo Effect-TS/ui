@@ -65,7 +65,7 @@
  * )
  *
  * Option.getOrThrow(AppRoute.parse("/people/1?tab=posts")).search // => { tab: "posts" }
- * AppRoute.print(AppRoute.Person({ params: { id: 2 } })) // => "/people/2"
+ * AppRoute.Person.href({ params: { id: 2 } }) // => "/people/2"
  * Option.getOrThrow(AppRoute.parse("/old/3")).params // => { id: 3 }
  * Option.getOrThrow(AppRoute.parse("/nope"))._tag // => "NotFound"
  * ```
@@ -317,6 +317,21 @@ export declare namespace Union {
   /**
    * One constructor per route, keyed by tag.
    *
+   * @stability experimental
+   * @category models
+   * @since 0.1.0
+   */
+  export type Constructors<Routes extends Record<string, Any>> = {
+    readonly [K in keyof Routes & string]: Constructor<
+      WithoutTag<Cases<Routes>[K]["~type.make.in"]>,
+      Cases<Routes>[K]["Type"]
+    >
+  }
+
+  /**
+   * A route's constructor, with `href`, which takes the same argument.
+   * `Router.navigable` adds `push` and `replace`.
+   *
    * **Details**
    *
    * A constructor takes what `make` takes, without `_tag`: `{ params, search }`.
@@ -328,10 +343,10 @@ export declare namespace Union {
    * @category models
    * @since 0.1.0
    */
-  export type Constructors<Routes extends Record<string, Any>> = {
-    readonly [K in keyof Routes & string]: (
-      ...args: Command.MakeArgs<WithoutTag<Cases<Routes>[K]["~type.make.in"]>>
-    ) => Cases<Routes>[K]["Type"]
+  export interface Constructor<In, A> {
+    (...args: Command.MakeArgs<In>): A
+    /** Prints the route as an absolute URL path under the base, as `print` does. */
+    readonly href: (...args: Command.MakeArgs<In>) => string
   }
 
   /**
@@ -933,7 +948,9 @@ const build = (
       throw new Error(`Route tag "${tag}" is reserved`)
     }
     const make = union.cases[tag]!.make
-    result[tag] = (args?: object) => make((args ?? {}) as any)
+    const constructor: any = (args?: object) => make((args ?? {}) as any)
+    constructor.href = (args?: object) => result.print(constructor(args))
+    result[tag] = constructor
   }
   return result
 }
@@ -950,7 +967,9 @@ const build = (
  * `AppRoute.Person({ params: { id: 1 } })`. A constructor is `make` with the
  * tag filled in, and `make` stays for a tag held in a variable. Both fill in
  * `params` and `search` when no field needs a value, and a field's decoding
- * default when it's left out.
+ * default when it's left out. Each constructor also has `href`, which takes the
+ * same argument and prints a link: `AppRoute.Person.href({ params: { id: 1 }
+ * })`. `Router.navigable` wraps the union to add `push` and `replace`.
  *
  * Declare a catch-all `"/*"` route, conventionally `NotFound`, whose tag is
  * `catchAll`: it ranks last, and a required search field that fails to

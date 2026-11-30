@@ -319,15 +319,16 @@ A body that leaves a typed error gives an unmatched Command, which `$.run`
 rejects.
 
 `Command.map`, `Command.asNoop` and `Command.match` are for a Command that
-can't know its caller's messages: one from a library, such as
-`Router.replace`, or one that two components issue. Map or silence one that
+can't know its caller's messages: one from a library, such as a route's
+`replace`, or one that two components issue. Map or silence one that
 can't fail with `Command.map` or `Command.asNoop`:
 
 ```ts
-Router.replace(AppRoute, route).pipe(
+// const AppNavigation = Router.navigable(AppRoute)
+AppNavigation.Search.replace().pipe(
   Command.map((outcome) => AppMessage.CompletedReplace({ outcome }))
 )
-Router.replace(AppRoute, route).pipe(Command.asNoop)
+AppNavigation.Search.replace().pipe(Command.asNoop)
 ```
 
 For one whose body can fail, `Command.match` maps both channels to messages.
@@ -1068,7 +1069,11 @@ uses, stay in that feature. A second feature is a sibling of `notes/`, with
 its types in `domain` next to `Note.ts`. Pages import features, shared
 components and queries, and none of them imports pages. Keep `AppRoute` in
 `routes.ts`, outside `pages/` and separate from `App.ts`; pages can then
-build links without importing the root component that imports them.
+build links, such as `AppRoute.Note.href({ params: { id } })`, without
+importing the root component that imports them. To navigate, wrap the union
+outside `routes.ts`, in the root or a navigation module, and call
+`Router.navigable(AppRoute).Index.push()`. Pages that only link then don't
+bundle the Router's Commands.
 
 From outside `domain` or `queries`, import them through subpath imports
 declared once in the app's `package.json`. You can map `#components/*` the

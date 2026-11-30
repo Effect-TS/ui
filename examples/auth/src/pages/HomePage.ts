@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html"
-import { AppRoute, LoggedOutRoute } from "../routes.ts"
+import { LoggedOutRoute } from "../routes.ts"
 
 const FeatureCard = <M>(h: Html.H<M>, title: string, description: string) =>
   h.div.class("bg-white rounded-lg shadow-md p-6").children(
@@ -16,7 +16,7 @@ export const HomePage = <M>(h: Html.H<M>) =>
       h.p.class("text-xl text-gray-600 mb-8").children(
         "A demonstration of authentication with a Model union and route guards in Effect UI."
       ),
-      h.a.attr("href", AppRoute.print(LoggedOutRoute.Login()))
+      h.a.attr("href", LoggedOutRoute.Login.href())
         .class(
           "inline-block px-8 py-3 bg-blue-500 text-white font-medium rounded-lg hover:bg-blue-600 transition"
         )

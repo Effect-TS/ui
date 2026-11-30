@@ -94,6 +94,17 @@ describe("Route", () => {
     expect(AppRoute.subset(["Home"])).type.not.toHaveProperty("Person")
   })
 
+  it("gives each constructor href, and a navigable union's push and replace, which take its argument", () => {
+    const Navigation = Router.navigable(AppRoute)
+    expect(Navigation.Person.push).type.toBeCallableWith({ params: { id: 1 } })
+    expect(Navigation.Person.push).type.not.toBeCallableWith({
+      params: { id: "1" }
+    })
+    expect(Navigation.subset(["Home"]).Home.replace).type.toBeCallableWith()
+    expect(AppRoute.Person.href({ params: { id: 1 } })).type.toBe<string>()
+    expect(AppRoute.Home).type.not.toHaveProperty("push")
+  })
+
   it("rejects reserved tags", () => {
     expect(Route.union).type.not.toBeCallableWith({ parse: Route.make("/") })
     expect(Route.union).type.not.toBeCallableWith({ Type: Route.make("/") })
@@ -133,7 +144,7 @@ describe("Router", () => {
       update: ($, message) =>
         message._tag === "Go"
           ? $.run(
-            Router.push(AppRoute, AppRoute.Home()).pipe(
+            Router.navigable(AppRoute).Home.push().pipe(
               Command.map(() => Message.Done())
             )
           )

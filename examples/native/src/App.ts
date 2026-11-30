@@ -303,7 +303,7 @@ export const Home = Native.component({
             rowLabel
           ),
           pressable(h, Message.ToggledList(), "Long list", rowButton, rowLabel),
-          Link(h, { href: AppRoute.print(AppRoute.About()) }).style(rowButton)
+          Link(h, { href: AppRoute.About.href() }).style(rowButton)
             .children(h.text.style(rowLabel).children("About"))
         ),
       h.input.value(model.notes).placeholder("Notes").prop("multiline", true)

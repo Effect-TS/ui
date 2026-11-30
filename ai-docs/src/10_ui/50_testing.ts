@@ -528,7 +528,10 @@ const ApiFake = Layer.sync(HttpClient.HttpClient, () => {
 })
 
 const AppTest = Layer.mergeAll(
-  Router.memory({ routes: AppRoute, url: "/notes/n1" }),
+  Router.memory({
+    routes: AppRoute,
+    url: AppRoute.Note.href({ params: { id: "n1" } })
+  }),
   ApiFake
 ).pipe(Layer.provideMerge(TestHost.layer()))
 
@@ -610,7 +613,10 @@ const timelineOf = (flush: TestHost.Flush) =>
     Effect.scoped,
     Effect.provide(
       Layer.mergeAll(
-        Router.memory({ routes: AppRoute, url: "/notes/n1" }),
+        Router.memory({
+          routes: AppRoute,
+          url: AppRoute.Note.href({ params: { id: "n1" } })
+        }),
         ApiFake
       ).pipe(Layer.provideMerge(TestHost.layer({ flush })))
     )

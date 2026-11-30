@@ -10,7 +10,7 @@ import {
 } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Duration, Effect, Option, Redacted, Schema } from "effect"
-import { AppRoute, LoggedOutRoute } from "../../routes.ts"
+import { LoggedOutRoute } from "../../routes.ts"
 
 const Rule = Validation.Rule
 
@@ -208,7 +208,7 @@ export const LoginPageNoDeps = Html.component({
         }),
         h.div.class("mt-6 text-center").children(
           h.span.class("text-gray-600").children("Back to "),
-          h.a.attr("href", AppRoute.print(LoggedOutRoute.Home())).class(
+          h.a.attr("href", LoggedOutRoute.Home.href()).class(
             "text-blue-500 hover:underline"
           ).children(
             "Home"

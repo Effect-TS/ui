@@ -71,7 +71,7 @@
  *   subscriptions: ({ model }) => [Router.subscription(AppRoute, model, (route) => Message.ChangedRoute({ route }))],
  *   view: (h, route) =>
  *     h.div(
- *       h.a.attr("href", AppRoute.print(AppRoute.Person({ params: { id: 1 } }))).children("Ada"),
+ *       h.a.attr("href", AppRoute.Person.href({ params: { id: 1 } })).children("Ada"),
  *       h.h1(route._tag)
  *     )
  * })
@@ -89,7 +89,7 @@
  *   yield* TestHost.settle
  *   root.model()?._tag // => "Person"
  * }).pipe(
- *   Effect.provide(Router.memory({ routes: AppRoute, url: "/people/1" })),
+ *   Effect.provide(Router.memory({ routes: AppRoute, url: AppRoute.Person.href({ params: { id: 1 } }) })),
  *   Effect.scoped,
  *   Effect.provide(TestHost.layer())
  * ))

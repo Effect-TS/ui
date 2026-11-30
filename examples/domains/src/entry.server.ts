@@ -6,7 +6,7 @@ import { Layer } from "effect"
 import { document } from "virtual:@effect/ui/document"
 import { App } from "./App.ts"
 import { bootstrapConfig, bootstrapSearch } from "./bootstrap.ts"
-import { AppRoute, homeUrl } from "./routes.ts"
+import { AppRoute } from "./routes.ts"
 import { DomainsApiLive } from "./server/DomainsApiLive.ts"
 import { Domains } from "./services/Domains.ts"
 
@@ -32,4 +32,7 @@ export default Layer.mergeAll(
   })
 ).pipe(Layer.provide(Domains.layerSample))
 
-export const prerender = [homeUrl, "/404"]
+export const prerender = [
+  AppRoute.Search.href(),
+  AppRoute.NotFound.href({ params: { "*": "404" } })
+]

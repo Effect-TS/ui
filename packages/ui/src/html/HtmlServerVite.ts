@@ -83,7 +83,7 @@
  * //
  * // import { document } from "virtual:@effect/ui/document"
  * // export default layerHttp(App, { routes: AppRoute, document, base: import.meta.env.BASE_URL })
- * // export const prerender = [AppRoute.print(AppRoute.Home())]
+ * // export const prerender = [AppRoute.Home.href()]
  * ```
  *
  * **Example** (Shell from another renderer)

@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html"
-import { homeUrl } from "../routes.ts"
+import { AppRoute } from "../routes.ts"
 
 export const NotFoundPage = <M>(h: Html.H<M>, path: string) =>
   h.main.class(
@@ -9,6 +9,8 @@ export const NotFoundPage = <M>(h: Html.H<M>, path: string) =>
       "404 — Page Not Found"
     ),
     h.p.class("text-gray-300").children(`The path "${path}" was not found.`),
-    h.a.attr("href", homeUrl).class("w-fit underline underline-offset-4")
+    h.a.attr("href", AppRoute.Search.href()).class(
+      "w-fit underline underline-offset-4"
+    )
       .children("← Back to Domains")
   )
