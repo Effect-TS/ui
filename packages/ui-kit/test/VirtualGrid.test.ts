@@ -55,7 +55,7 @@ const Page = (
                         "columnheader"
                       ),
                       index: column
-                    }).children("Column " + column)
+                    }).children(h.button.children("Column " + column))
                   )
                 ),
                 grid.body(h.div.class("body")).children(
@@ -321,7 +321,10 @@ describe("VirtualGrid", { concurrent: false }, () => {
 
   it.effect("keeps the focused cell and its neighbours rendered while both axes scroll away", () =>
     Effect.gen(function*() {
-      const { app, next, scrollTo } = yield* mount([base, base])
+      const { app, next, scrollTo } = yield* mount([base, base, {
+        ...base,
+        rows: { ...base.rows, count: 0 }
+      }])
       const button = at(
         app,
         ".row[data-index=\"3\"] .cell[data-index=\"2\"] button"
@@ -358,6 +361,25 @@ describe("VirtualGrid", { concurrent: false }, () => {
       yield* tick
       assert.deepStrictEqual(rows(app), span(97, 103))
       assert.deepStrictEqual(columns(app, 97), span(19, 24))
+
+      // With no body row left, the focus goes to the viewport, not a header.
+      at(app, ".row[data-index=\"98\"] .cell[data-index=\"20\"] button").focus()
+      yield* tick
+      yield* next
+      assert.strictEqual(document.activeElement, at(app, ".viewport"))
+    }).pipe(Effect.scoped))
+
+  it.effect("keeps the scroll offset when the row size changes", () =>
+    Effect.gen(function*() {
+      const { app, next, scrollTo } = yield* mount([base, {
+        ...base,
+        rows: { ...base.rows, size: 2 * rowSize }
+      }])
+      scrollTo(headerSize + 2000, 0)
+      yield* tick
+      assert.deepStrictEqual(rows(app), span(99, 105))
+      yield* next
+      assert.deepStrictEqual(rows(app), span(49, 53))
     }).pipe(Effect.scoped))
 
   it.effect("centres each axis on its requested index, past the header and from the right in RTL", () =>

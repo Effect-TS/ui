@@ -298,6 +298,8 @@ type Messages = ReadonlyArray<Virtualizer.Message>
 
 interface Seen {
   readonly start: number
+  // The axis's visible bounds when it was reported, to tell a new layout.
+  readonly bounds?: string
   readonly height: number
   readonly length: number
   readonly atStart: boolean
@@ -325,6 +327,8 @@ const TrackVirtualGrid = Mount.makeStream(
           f(args.rows, 0),
           f(args.columns, 1)
         ]
+        const boundsOf = ({ first, last }: Axis) =>
+          JSON.stringify([first, last])
         const indexOf = (element: Element) =>
           Number(element.getAttribute("data-index"))
 
@@ -400,20 +404,23 @@ const TrackVirtualGrid = Mount.makeStream(
           const was = reported
           if (
             was !== null && over === overflowing && scrolling === told &&
-            both(({ first, last }, i) => {
+            both((axis, i) => {
+              const { first, last } = axis
               const seen = now[i]
               const before = was[i]!
+              // An unchanged offset needs no report unless the layout moved.
               return scrolled[i] === null &&
                 Virtualizer.same(seen.height, before.height) &&
                 seen.atStart === before.atStart &&
                 seen.atEnd === before.atEnd &&
-                (Virtualizer.same(seen.start, before.start) ||
+                ((Virtualizer.same(seen.start, before.start) &&
+                  boundsOf(axis) === before.bounds) ||
                   (Virtualizer.within(first, seen.start) &&
                     Virtualizer.within(last, seen.start + seen.height)))
             }).every(Boolean)
           ) return
           const tell = scrolling !== told
-          reported = now
+          reported = both((axis, i) => ({ ...now[i], bounds: boundsOf(axis) }))
           overflowing = over
           told = scrolling
           send(both((_, i) => [
@@ -507,8 +514,9 @@ const TrackVirtualGrid = Mount.makeStream(
                 elements.at(-1)
             const all = (name: string) =>
               Array.from(grid.querySelectorAll<HTMLElement>(select(name)))
-            const line = row === null ? null : pick(all(rowAttr), row) ?? null
-            const cell = pick(
+            // A body cell with no body row left falls back to the viewport.
+            const line = row === null ? null : pick(all(rowAttr), row)
+            const cell = line === undefined ? undefined : pick(
               all(cellAttr).filter((cell) =>
                 cell.closest(select(rowAttr)) === line
               ),
