@@ -661,10 +661,17 @@ export const send = (
   }
   if (next.commands.length === 0) return applied(inst, next, seq)
   const tag = messageTag(message)
-  const outer = dev ? issuing(inst, tag) : undefined
-  issueAll(inst, next, seq, tag)
-  applied(inst, next, seq)
-  if (dev) issued(outer!)
+  if (!dev) {
+    issueAll(inst, next, seq, tag)
+    return applied(inst, next, seq)
+  }
+  const outer = issuing(inst, tag)
+  try {
+    issueAll(inst, next, seq, tag)
+    applied(inst, next, seq)
+  } finally {
+    issued(outer)
+  }
 }
 
 const messageTag = (message: unknown): string | undefined => {
@@ -723,9 +730,9 @@ export const wake = (tree: Tree): void => {
 
 /** @internal */
 export const markDirty = (inst: Instance): void => {
+  if (dev) dirtied(inst)
   if (inst.dirty) return
   inst.dirty = true
-  if (dev) dirtied(inst)
   inst.tree.dirty.push(inst)
   wake(inst.tree)
 }

@@ -189,8 +189,12 @@ export const issued = (outer: ReadonlyArray<Issuer>): void => {
   issuers = outer
 }
 
+/** Called before `inst` is marked dirty: an update owns its next render only if it made every mark. */
 export const dirtied = (inst: Instance): void => {
-  if (issuers.length > 0) dirtiedBy.set(inst, issuers)
+  const by = inst.dirty
+    ? dirtiedBy.get(inst)?.filter((issuer) => issuers.includes(issuer)) ?? []
+    : issuers
+  if (by.length > 0) dirtiedBy.set(inst, by)
   else dirtiedBy.delete(inst)
 }
 

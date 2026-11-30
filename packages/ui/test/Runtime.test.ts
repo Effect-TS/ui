@@ -1587,22 +1587,12 @@ describe("Runtime", () => {
 
     // A todo list whose rows own their runs, logging the warnings the runtime gives.
     const Todo = Schema.Struct({ id: Schema.String, title: Schema.String })
-    const db = { todos: [] as ReadonlyArray<typeof Todo.Type> }
+    type Todos = ReadonlyArray<typeof Todo.Type>
     class GetTodos extends Query.Service<GetTodos>()("todos/GetTodos", {
       success: Schema.Array(Todo),
       staleTime: "1 minute"
-    }) {
-      static readonly layer = this.toLayer(() => Effect.sync(() => db.todos))
-    }
-    const write = (
-      f: (
-        todos: ReadonlyArray<typeof Todo.Type>
-      ) => ReadonlyArray<typeof Todo.Type>
-    ) =>
-      Effect.sleep("50 millis").pipe(Effect.andThen(Effect.sync(() => {
-        db.todos = f(db.todos)
-      })))
-    const without = (id: string) => (todos: ReadonlyArray<typeof Todo.Type>) =>
+    }) {}
+    const without = (id: string) => (todos: Todos) =>
       todos.filter((t) => t.id !== id)
     class DeleteTodo extends Command.Service<DeleteTodo>()(
       "todos/DeleteTodo",
@@ -1610,23 +1600,16 @@ describe("Runtime", () => {
         args: { id: Schema.String },
         optimistic: ({ id }) => [GetTodos.patch({}, without(id))]
       }
-    ) {
-      static readonly layer = this.toLayer(({ id }) => write(without(id)))
-    }
-    const renamed =
-      (id: string, title: string) => (todos: ReadonlyArray<typeof Todo.Type>) =>
-        todos.map((t) => t.id === id ? { id, title } : t)
+    ) {}
+    const renamed = (id: string, title: string) => (todos: Todos) =>
+      todos.map((t) => t.id === id ? { id, title } : t)
     class RenameTodo extends Command.Service<RenameTodo>()(
       "todos/RenameTodo",
       {
         args: { id: Schema.String, title: Schema.String },
         optimistic: ({ id, title }) => [GetTodos.patch({}, renamed(id, title))]
       }
-    ) {
-      static readonly layer = this.toLayer(({ id, title }) =>
-        write(renamed(id, title))
-      )
-    }
+    ) {}
     const todos = (
       app: Component.Component<string, {}, any, any, any, any, any, any, never>,
       act: (root: TestHost.TestRoot<any, any, any>) => Effect.Effect<void>
@@ -1637,7 +1620,12 @@ describe("Runtime", () => {
           warnings.push(String((options.message as ReadonlyArray<unknown>)[0]))
         }
       })
-      db.todos = [{ id: "a", title: "x" }, { id: "b", title: "y" }]
+      // Each call has its own server, since tests run concurrently.
+      let server: Todos = [{ id: "a", title: "x" }, { id: "b", title: "y" }]
+      const write = (f: (todos: Todos) => Todos) =>
+        Effect.sleep("50 millis").pipe(Effect.andThen(Effect.sync(() => {
+          server = f(server)
+        })))
       return Effect.gen(function*() {
         const root = yield* TestHost.mount(app, {})
         yield* TestHost.settle
@@ -1645,11 +1633,16 @@ describe("Runtime", () => {
         yield* TestHost.settle
         yield* TestClock.adjust("1 second")
         yield* TestHost.settle
-        return { root, warnings, ids: db.todos.map((t) => t.id) }
+        return { root, warnings, ids: server.map((t) => t.id) }
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(DeleteTodo.layer, RenameTodo.layer).pipe(
-            Layer.provideMerge(GetTodos.layer)
+          Layer.mergeAll(
+            DeleteTodo.toLayer(({ id }) => write(without(id))),
+            RenameTodo.toLayer(({ id, title }) => write(renamed(id, title)))
+          ).pipe(
+            Layer.provideMerge(
+              GetTodos.toLayer(() => Effect.sync(() => server))
+            )
           )
         ),
         Effect.provide(Logger.layer([logger])),
@@ -1788,7 +1781,7 @@ describe("Runtime", () => {
         )
       }))
 
-    it.effect("a close after a row's patch has rendered doesn't warn about the row's run", () =>
+    it.effect("a close doesn't warn about a row's run whose patch renders before it or with it", () =>
       Effect.gen(function*() {
         const RowMessage = UiSchema.TaggedEnum({ Rename: {}, Ping: {} })
         const Row = Component.define({
@@ -1831,18 +1824,17 @@ describe("Runtime", () => {
               open ? Row(h, { props: { id: "a", title: "x" } }) : null
             ])
         })
-        // The rename's render runs with the ping, so the close alone removes the row.
-        const { warnings } = yield* todos(
-          List,
-          (root) =>
-            Effect.sync(() => {
-              click(root, "rename")
-              click(root, "ping")
-              assert.include(root.text(), "z,y")
-              click(root, "close")
-            })
-        )
-        assert.deepStrictEqual(warnings, [])
+        // The close alone removes the row, whether the ping renders the rename first or one render takes both.
+        for (
+          const clicks of [
+            ["rename", "ping", "close"],
+            ["rename", "close"],
+            ["close", "rename"]
+          ]
+        ) {
+          const { warnings } = yield* todos(List, clickAll(...clicks))
+          assert.deepStrictEqual(warnings, [], clicks.join())
+        }
       }))
 
     it.effect("a removed branch doesn't start a queued Stream Command while a sibling's cleanup holds its close", () =>
