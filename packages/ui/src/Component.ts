@@ -1205,20 +1205,6 @@ const stepWith = (
     change
   )
 
-// `next`'s Model, with its effects after `step`'s.
-const append = (
-  step: Step<any, any, any, any>,
-  next: Next<any, any, any, any>
-): Step<any, any, any, any> =>
-  makeStep(
-    next.model,
-    [...step.commands, ...next.commands],
-    [...step.emitted, ...next.events],
-    next.lists ? [...step.lists, ...next.lists] : step.lists,
-    next.sends ? [...step.sends, ...next.sends] : step.sends,
-    mergeTypes(step.viewTransitionTypes, next.viewTransition)
-  )
-
 type AnyUpdate = ($: Update<any, any, any, any>, msg: unknown) => unknown
 
 type AnyUpdate$ = Update<any, any, any, any> & {
@@ -1238,28 +1224,35 @@ const UpdateProto = {
   },
   combine(this: AnyUpdate$, ...updates: ReadonlyArray<AnyUpdate>) {
     const msg = this["~message"]
-    const step = updates.reduce(
-      (step: Step<any, any, any, any>, update) =>
-        append(
-          step,
-          toNext(
-            update(
-              makeUpdate(
-                step.model,
-                this.props,
-                this.queries,
-                this.reads,
-                msg,
-                this["~self"],
-                this.collected
-              ),
-              msg
-            )
-          )
-        ),
-      this
-    )
-    return step === this ? stepWith(this, {}) : step
+    let model = this.model
+    const commands: Array<Command.Command<any, any>> = [...this.commands]
+    const emitted = [...this.emitted]
+    const lists = [...this.lists]
+    const sends = [...this.sends]
+    let viewTransitionTypes = this.viewTransitionTypes
+    for (const update of updates) {
+      const next = toNext(
+        update(
+          makeUpdate(
+            model,
+            this.props,
+            this.queries,
+            this.reads,
+            msg,
+            this["~self"],
+            this.collected
+          ),
+          msg
+        )
+      )
+      model = next.model
+      commands.push(...next.commands)
+      emitted.push(...next.events)
+      if (next.lists !== undefined) lists.push(...next.lists)
+      if (next.sends !== undefined) sends.push(...next.sends)
+      viewTransitionTypes = mergeTypes(viewTransitionTypes, next.viewTransition)
+    }
+    return makeStep(model, commands, emitted, lists, sends, viewTransitionTypes)
   }
 }
 
@@ -1288,24 +1281,12 @@ const makeUpdate = (
     "~self": self
   })
 
-// The handler for `msg`: the function itself, or a record's own entry for its tag, so a tag such as
-// "toString" doesn't find an inherited method.
-const handlerOf = (
-  update: AnyUpdate | { readonly [tag: string]: AnyUpdate },
-  msg: any
-): AnyUpdate | undefined =>
-  typeof update === "function"
-    ? update
-    : Object.hasOwn(update, msg?._tag)
-    ? update[msg._tag]
-    : undefined
-
 const toUpdateFn = (
   update: AnyUpdate | { readonly [tag: string]: AnyUpdate }
 ): AnyUpdate =>
   typeof update === "function"
     ? update
-    : ($, msg) => handlerOf(update, msg)!($, msg)
+    : ($, msg) => update[(msg as { readonly _tag: string })._tag]($, msg)
 
 const initSet = (model: unknown) =>
   makeStep(
@@ -4332,6 +4313,17 @@ const both = <A extends ($: any) => ReadonlyArray<unknown>>(
 
 type LogicOptions = Parameters<typeof finish>[1]
 
+// One Struct of both Structs' fields, which keeps both Structs' checks.
+const merge = (
+  logic: Schema.Struct<Schema.Struct.Fields>,
+  host: Schema.Struct<Schema.Struct.Fields>
+) => {
+  const both = logic.mapFields((fields) => ({ ...fields, ...host.fields }), {
+    unsafePreserveChecks: true
+  })
+  return host.ast.checks ? both.check(...host.ast.checks) : both
+}
+
 // A logic finished by a host: the logic's pieces run first, and the host's add to them.
 const host = (
   logic: Any,
@@ -4389,10 +4381,7 @@ const host = (
       ? Schema.Union([definition.message, message])
       : definition.message,
     model: fields
-      ? Schema.Struct({
-        ...(definition.model as any).fields,
-        ...model!.fields
-      }) as any
+      ? merge(definition.model as any, model!) as any
       : definition.model,
     restore: fields && restore
       ? (model, props) => keep(model, restore(model, props))
@@ -4400,15 +4389,26 @@ const host = (
   }, {
     init: init
       ? ($) => {
-        const a = shared.init($)
-        const step = isStep(a) ? a as Step<any, any, any, any> : initSet(a)
+        const a = toNext(shared.init($))
         const b = toNext(init($))
-        // Only the host's fields, from the host's init.
-        return append(step, { ...b, model: keep(b.model, step.model) })
+        return makeStep(
+          // Only the host's fields, from the host's init.
+          keep(b.model, a.model),
+          [...a.commands, ...b.commands],
+          [...a.events, ...b.events],
+          noEffects,
+          noEffects,
+          undefined
+        )
       }
       : shared.init,
-    update: ($, msg) => {
-      const after = own && handlerOf(own, msg)
+    update: ($, msg: any) => {
+      // An own entry, so a tag such as "toString" doesn't find an inherited method.
+      const after = typeof own === "function"
+        ? own
+        : own && Object.hasOwn(own, msg?._tag)
+        ? own[msg._tag]
+        : undefined
       return !after
         ? kept($, msg)
         : isShared && !isShared(msg)

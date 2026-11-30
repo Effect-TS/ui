@@ -379,4 +379,24 @@ describe("Definition.logic", () => {
         })
       )
     }))
+
+  it("a hosted Model keeps the checks of the logic's Struct and the host's", () => {
+    const Closed = UiSchema.TaggedEnum({ Closed: {} })
+    const CheckedLogic = Component.define({
+      name: "Checked",
+      model: Schema.Struct({ n: Schema.Number }).check(
+        Schema.makeFilter((model) => model.n >= 0)
+      ),
+      message: Closed
+    }).logic({ init: () => ({ n: 0 }), update: { Closed: ($) => $.model } })
+    const Host = Html.component(CheckedLogic, {
+      model: Schema.Struct({ open: Schema.Boolean }).check(
+        Schema.makeFilter((model) => model.open)
+      )
+    }).make({ init: () => ({ open: true }), view: (h) => h.p("") })
+    const is = Schema.is(Host.definition.model)
+    assert.isTrue(is({ n: 0, open: true }))
+    assert.isFalse(is({ n: -1, open: true }))
+    assert.isFalse(is({ n: 0, open: false }))
+  })
 })
