@@ -294,7 +294,7 @@ class Runs implements Kernel.Runs {
     )
     let begun = now
     // A late start, in the flush or its commit, is caused by what issued it there.
-    const go = (inline: boolean, late?: boolean) => {
+    const go = (late?: boolean) => {
       if (run.done || inst.closed) return
       if (late) begun = follow(tree, true)
       const context = Context.add(
@@ -308,7 +308,7 @@ class Runs implements Kernel.Runs {
           ? Context.add(context, Scheduler.PreventSchedulerYield, true)
           : context,
         Effect.onExit(program, (exit) => Scope.close(scope, exit)),
-        inline
+        true
       )
       run.fiber = fiber
       fiber.addObserver((exit) => {
@@ -318,9 +318,9 @@ class Runs implements Kernel.Runs {
       })
     }
     if (routed.has(tree) && isNavigation(command)) {
-      defer(tree, () => go(true, true))
+      defer(tree, () => go(true))
     } else if (isOnCommit(command)) {
-      ;(tree.committed ??= []).push(() => go(true, true))
+      ;(tree.committed ??= []).push(() => go(true))
       Kernel.wake(tree)
     } else {
       begun = follow(tree, true)

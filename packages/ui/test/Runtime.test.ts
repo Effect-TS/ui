@@ -7010,6 +7010,41 @@ describe("Runtime", () => {
       assert.include(error.message, "Again")
     }).pipe(Effect.provide(TestHost.layer({ budget: 200 }))))
 
+  it.effect("Commands queued past the inline bound start in order with those issued after them", () =>
+    provideHost(Effect.gen(function*() {
+      const seen: Array<number> = []
+      const Msg = UiSchema.TaggedEnum({ Go: {}, Ran: { n: Schema.Number } })
+      const Mark = Command.make(
+        "test/Mark",
+        { args: { n: Schema.Number } },
+        ({ n }) =>
+          Effect.sync(() => {
+            seen.push(n)
+            return Msg.Ran({ n })
+          })
+      )
+      const Marks = Component.define({
+        name: "Marks",
+        model: Schema.Null,
+        message: Msg
+      }).make({
+        init: () => null,
+        update: ($, message) =>
+          message._tag === "Go"
+            ? $.run(
+              ...Array.from({ length: 102 }, (_, i) => Mark.make({ n: i + 1 }))
+            )
+            : message.n === 101
+            ? $.run(Mark.make({ n: 103 }))
+            : $.model,
+        view: (h) => h.text("")
+      })
+      const root = yield* TestHost.mount(Marks, {})
+      root.send(Msg.Go())
+      yield* TestHost.settle
+      assert.deepStrictEqual(seen.slice(99), [100, 101, 102, 103])
+    })))
+
   it.effect("a stream interrupted by the message it sends as it starts stops at its first wait", () =>
     provideHost(Effect.gen(function*() {
       const gate = yield* Deferred.make<void>()

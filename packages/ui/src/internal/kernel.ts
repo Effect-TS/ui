@@ -10,6 +10,7 @@ import {
 } from "#dev"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
 import type * as Fiber from "effect/Fiber"
 import * as AsyncResult from "effect/reactivity/AsyncResult"
 import { TypeId as FeatureId } from "../Feature.ts"
@@ -17,6 +18,7 @@ import type * as MessageLog from "../MessageLog.ts"
 import type * as Renderer from "../Renderer.ts"
 import * as View from "../View.ts"
 import { propsEqual } from "./equal.ts"
+import { withScheduler } from "./fork.ts"
 import { segmentOf, slotSegment } from "./paths.ts"
 
 /** @internal */
@@ -239,7 +241,8 @@ export interface Tree {
   owned?: Set<Fiber.Fiber<unknown, unknown>> | undefined
   /** How many entries into the tree are running. Its `starts` run when the outermost returns. */
   entered: number
-  readonly starts: Array<(inline: boolean) => void>
+  readonly starts: Array<() => void>
+  readonly context?: Context.Context<any> | undefined
   closing?: Set<Fiber.Fiber<any, any>> | undefined
   building?: Set<{ readonly flush: number }> | undefined
   flush?: (() => number) | undefined
@@ -607,7 +610,7 @@ const orphans = (from: number): void => {
   born.length = from
 }
 
-// A drain starts this many Commands inline, and the rest after a yield, so a loop of synchronous Commands can't freeze the page.
+// A drain starts this many Commands, and the rest after a yield, so a loop of synchronous Commands can't freeze the page.
 const inlineStarts = 100
 
 /**
@@ -627,15 +630,11 @@ export const enter = <A>(tree: Tree, f: () => A): A => {
 
 /**
  * Queues a Command's start for when the outermost entry into `tree` returns,
- * or starts it now outside any. `inline` is whether it may run its body in
- * this task.
+ * or starts it now outside any.
  *
  * @internal
  */
-export const later = (
-  tree: Tree,
-  start: (inline: boolean) => void
-): void => {
+export const later = (tree: Tree, start: () => void): void => {
   tree.starts.push(start)
   if (tree.entered === 0) {
     tree.entered = 1
@@ -659,15 +658,16 @@ const drain = (tree: Tree): void => {
   const starts = tree.starts
   let index = 0
   try {
-    while (index < starts.length) {
-      const start = starts[index]!
-      start(index++ < inlineStarts)
-    }
+    while (index < starts.length && index < inlineStarts) starts[index++]!()
   } finally {
-    // After a throw, the rest still start, after a yield.
-    for (; index < starts.length; index++) starts[index]!(false)
-    starts.length = 0
-    tree.entered--
+    starts.splice(0, index)
+    if (starts.length === 0) tree.entered--
+    // The rest start after a yield. The entry stays open until then, so new starts queue behind them.
+    else {
+      Effect.runForkWith(
+        withScheduler(tree.context ?? (Context.empty() as Context.Context<any>))
+      )(Effect.andThen(Effect.yieldNow, Effect.sync(() => leave(tree))))
+    }
   }
 }
 
