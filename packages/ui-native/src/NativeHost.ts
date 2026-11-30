@@ -18,7 +18,7 @@
  */
 import type * as Renderer from "@effect/ui/Renderer"
 import type * as Context from "effect/Context"
-import { focus, trackKeyboard } from "./internal/focus.ts"
+import { blurFocused, focus, trackKeyboard } from "./internal/focus.ts"
 import {
   commits,
   kinds,
@@ -250,10 +250,9 @@ export const make = (options: Options): {
   // up. Blur the focused input while it is still mounted, as React Native's
   // `TextInput` does when it unmounts.
   const leave = (n: NativeNode) => {
-    const focused = focus.node
-    if (focused === undefined || !under(focused, n)) return
+    if (!under(focus.node, n)) return
+    blurFocused()
     focus.node = undefined
-    command(focused, "blur")
   }
   // The LayoutAnimation config for the next commit that changes the tree.
   let layout: object | undefined
