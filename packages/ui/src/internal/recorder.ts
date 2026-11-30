@@ -32,7 +32,7 @@ export const make = (
   const numbers = new WeakMap<Kernel.Instance, number>()
   const seqs = new WeakMap<Kernel.Instance, number>()
   const causes = new WeakMap<Kernel.Instance, number | undefined>()
-  // The instances whose cause only query changes set.
+  // Render causes supplied only by query changes.
   const queried = new WeakSet<Kernel.Instance>()
   const outer: Array<number | Starting | undefined> = []
   let born = 0
@@ -151,9 +151,9 @@ export const make = (
         seqs.set(inst, next)
         break
       }
-      // An update or prop change that shares the render keeps it, and distinct
-      // query changes leave it without a cause. A mounting instance's first
-      // render isn't a `Render`, so it would keep the cause.
+      // Model and prop changes take precedence; distinct query origins clear the
+      // cause until the render. Skip mounting instances: their first render
+      // emits no `Render` entry to consume the cause.
       case "QueryChanged": {
         if (origin === undefined || inst.rendered === undefined) break
         if (!causes.has(inst)) {

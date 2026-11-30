@@ -1585,7 +1585,6 @@ describe("Runtime", () => {
         assert.strictEqual(server.requests, 2)
       })))
 
-    // A todo list whose rows own their runs, logging the warnings the runtime gives.
     const Todo = Schema.Struct({ id: Schema.String, title: Schema.String })
     type Todos = ReadonlyArray<typeof Todo.Type>
     class GetTodos extends Query.Service<GetTodos>()("todos/GetTodos", {
@@ -1710,12 +1709,10 @@ describe("Runtime", () => {
           })
         }
 
-        // The patch removes the row that owns the run, so it ends and the row comes back.
         const row = yield* todos(list("row"), clickAll("a"))
         assert.deepStrictEqual([row.ids, row.root.text()], [["a", "b"], "ab"])
         const log = row.root.log()
-        // Where the render falls among the scheduler's tasks decides whether the
-        // delete starts first, and only a run that never started warns.
+        // Flush order can let the delete start before unmount; then it must not warn.
         if (started(log, "todos/DeleteTodo")) {
           assert.deepStrictEqual(row.warnings, [])
         } else {
@@ -1793,8 +1790,7 @@ describe("Runtime", () => {
                 : [])
             ])
         })
-        // The started save and the queued one end with the row, but only the
-        // delete removed it, and it warns unless the flush order let it start.
+        // Only the delete caused the unmount; earlier saves must not warn.
         const own = yield* todos(
           List,
           (root) =>
@@ -1895,7 +1891,7 @@ describe("Runtime", () => {
         )
         const [byClose, close] = yield* unmounted("close", "rename b")
         assert.strictEqual(byClose, close)
-        // The rename only touched b, so neither patch names a's teardown.
+        // Distinct query origins share this render, so teardown stays unattributed.
         const [byDelete] = yield* unmounted("rename b", "delete a")
         assert.strictEqual(byDelete, undefined)
       }))

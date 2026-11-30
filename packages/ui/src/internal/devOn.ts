@@ -158,7 +158,7 @@ export const checkDeclarer = (inst: Instance, view: View.Outlet): void => {
   }
 }
 
-// An update that issues Commands, one object per send.
+// One object per send distinguishes dispatches of the same message.
 interface Dispatch {
   readonly inst: Instance
 }
@@ -167,7 +167,7 @@ interface Dispatch {
 const issuers: Array<Dispatch> = []
 const dispatchOf = new WeakMap<object, Dispatch>()
 const dirtiedBy = new WeakMap<Instance, ReadonlyArray<Dispatch>>()
-// The renders in progress that consume what made them dirty, innermost last.
+// Active renders and their dispatches, innermost last.
 const drawing: Array<
   { readonly inst: Instance; readonly by: ReadonlyArray<Dispatch> }
 > = []
@@ -181,13 +181,13 @@ export const issued = (): void => {
   issuers.pop()
 }
 
-/** Notes the update issuing `run`. */
 export const issuedRun = (run: object): void => {
   const dispatch = issuers.at(-1)
   if (dispatch !== undefined) dispatchOf.set(run, dispatch)
 }
 
-/** Called before `inst` is marked dirty: an instance's updates own its next render only if it made every mark. */
+// Called before marking dirty. Keep dispatches from an issuing instance only
+// if that instance was in scope for every mark before the render.
 export const dirtied = (inst: Instance): void => {
   const before = inst.dirty ? dirtiedBy.get(inst) : undefined
   const by = !inst.dirty
@@ -203,7 +203,7 @@ export const dirtied = (inst: Instance): void => {
   else dirtiedBy.delete(inst)
 }
 
-/** Starts the render of `inst`, which ends what made it dirty. */
+// Consume attribution so it cannot leak into a later render.
 export const drawStart = (inst: Instance): void => {
   const by = dirtiedBy.get(inst)
   if (by === undefined) return
@@ -215,7 +215,7 @@ export const drawEnd = (inst: Instance): void => {
   if (drawing.at(-1)?.inst === inst) drawing.pop()
 }
 
-/** Called as the instance owning `runs` closes: notes each run whose own update made the closing render. */
+// On owner close, match each run to its own dispatch in the active renders.
 export const doom = (runs: ReadonlyArray<object>): void => {
   for (const run of runs) {
     const dispatch = dispatchOf.get(run)
@@ -230,5 +230,5 @@ export const doom = (runs: ReadonlyArray<object>): void => {
   }
 }
 
-/** The instance whose render, made by `run`'s own update, closed its owner. */
+/** The instance whose render closed the run's owner. */
 export const doomedBy = (run: object): Instance | undefined => doomed.get(run)

@@ -59,7 +59,6 @@ type CleanupFailed = (
   cause: Cause.Cause<unknown>
 ) => unknown
 
-// Its own update made the render that removed its instance before it started.
 const warnDoomed = (inst: Kernel.Instance, run: Run): void => {
   if (run.span !== undefined) return
   const by = doomedBy(run)
