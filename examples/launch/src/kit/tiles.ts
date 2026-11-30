@@ -47,6 +47,8 @@ import {
   SortableList,
   Switch,
   Tabs,
+  TimeField,
+  TimeOfDay,
   Toaster,
   ToasterRelay,
   ToastProvider,
@@ -1141,6 +1143,24 @@ const pictures: Record<Module, Picture> = {
               )
             ),
             tabs.indicator(h.span.class("kit-indicator"))
+          )
+        )
+    }),
+  TimeField: (h, on) =>
+    TimeField(h, {
+      key: "TimeField",
+      props: {
+        value: on ? TimeOfDay.make("14:30") : null,
+        locale: "en-US"
+      },
+      onEmit: none,
+      view: (timeField) =>
+        h.div.class("kit-input kit-typing-wrap").children(
+          timeField.input(
+            h.input.class("kit-typing").attr(
+              "placeholder",
+              timeField.pattern
+            )
           )
         )
     }),

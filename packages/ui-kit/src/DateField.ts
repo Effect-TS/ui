@@ -136,31 +136,23 @@
  * @stability experimental
  * @since 0.1.0
  */
-import type * as Component from "@effect/ui/Component"
 import * as Html from "@effect/ui/html/Html"
-import * as Subscription from "@effect/ui/Subscription"
 import * as UiSchema from "@effect/ui/UiSchema"
-import * as View from "@effect/ui/View"
 import * as DateTime from "effect/DateTime"
-import * as Equal from "effect/Equal"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import * as Stream from "effect/Stream"
-import { defaults, flag, textInputDefaults } from "./internal/attributes.ts"
 import {
   CalendarDate,
-  CalendarLocale,
   dateKey,
   formatterOf,
   normalizeOptional
 } from "./internal/calendar.ts"
-import { input as hiddenInput } from "./internal/formInputs.ts"
 import {
   cached,
   formatControls,
-  type Locale as LocaleOption,
-  toAsciiDigits
+  type Locale as LocaleOption
 } from "./internal/number.ts"
+import * as TextField from "./internal/textField.ts"
 
 /**
  * Props for a `DateField`.
@@ -183,12 +175,7 @@ import {
  */
 export const DateFieldProps = Schema.Struct({
   value: Schema.NullOr(CalendarDate),
-  locale: Schema.optional(CalendarLocale),
-  name: Schema.optional(Schema.String),
-  form: Schema.optional(Schema.String),
-  disabled: Schema.optional(Schema.Boolean),
-  readOnly: Schema.optional(Schema.Boolean),
-  required: Schema.optional(Schema.Boolean)
+  ...TextField.PropsFields
 })
 
 /**
@@ -226,27 +213,6 @@ export const DateFieldEvents = UiSchema.TaggedEnum({
  * @since 0.1.0
  */
 export type DateFieldEvents = typeof DateFieldEvents.Type
-
-const DateFieldModel = Schema.Struct({
-  draft: Schema.NullOr(Schema.String)
-})
-
-type DateFieldModel = typeof DateFieldModel.Type
-
-const DateFieldMessage = UiSchema.TaggedEnum({
-  UpdatedInput: { value: Schema.String },
-  BlurredInput: { disabled: Schema.Boolean },
-  PressedEnter: {}
-})
-
-type DateFieldMessage = typeof DateFieldMessage.Type
-
-type DateFieldUpdate = Component.Update<
-  DateFieldModel,
-  DateFieldMessage,
-  DateFieldEvents,
-  DateFieldProps
->
 
 type DatePart = "year" | "month" | "day"
 
@@ -363,7 +329,7 @@ const parseLocaleDate = (
 
 const parseDate = (
   text: string,
-  locale: LocaleOption
+  { locale }: DateFieldProps
 ): DateTime.Utc | null => {
   const iso = isoDate.exec(text)
   const date = iso === null
@@ -371,30 +337,6 @@ const parseDate = (
     : makeDate(Number(iso[1]), Number(iso[2]), Number(iso[3]))
   return date ?? parseLocaleDate(text, locale)
 }
-
-const isLocked = (props: DateFieldProps): boolean =>
-  props.disabled === true || props.readOnly === true
-
-const idle: DateFieldModel = { draft: null }
-
-const commit = ($: DateFieldUpdate, keepOnInvalid: boolean) => {
-  if ($.model.draft === null) return $.model
-  const locale = $.props.locale
-  const text = toAsciiDigits($.model.draft.replace(formatControls, ""), locale)
-    .trim()
-  const date = text === "" ? null : parseDate(text, locale)
-  if (date === null && text !== "") return keepOnInvalid ? $.model : idle
-  return Equal.equals(date, normalizeOptional($.props.value))
-    ? idle
-    : $.set(idle).emit(DateFieldEvents.Committed({ date }))
-}
-
-// A browser may not fire blur when a focused input is disabled, so drop the
-// draft here.
-const lostFocus = Subscription.make(
-  "lostFocus",
-  Stream.make(DateFieldMessage.BlurredInput({ disabled: true }))
-)
 
 /**
  * A headless date field. Call it with the consumer's `h`, the `props`, and a
@@ -427,82 +369,30 @@ const lostFocus = Subscription.make(
 export const DateField = Html.component({
   name: "DateField",
   props: DateFieldProps,
-  model: DateFieldModel,
-  message: DateFieldMessage,
+  model: TextField.Model,
+  message: TextField.Message,
   events: DateFieldEvents,
   restore: false
 }).make({
-  init: () => idle,
-  update: {
-    UpdatedInput: ($, { value }) =>
-      isLocked($.props) ? $.model : { draft: value },
-    BlurredInput: ($, { disabled }) =>
-      disabled || isLocked($.props) ? idle : commit($, false),
-    PressedEnter: ($) => isLocked($.props) ? $.model : commit($, true)
-  },
-  subscriptions: ({ model, props }) => [
-    model.draft !== null && props.disabled === true && lostFocus
-  ],
+  init: TextField.init,
+  update: TextField.update(
+    parseDate,
+    (props: DateFieldProps) => normalizeOptional(props.value),
+    (date) => DateFieldEvents.Committed({ date })
+  ),
+  subscriptions: TextField.subscriptions,
   parts: (p, model) => {
-    const props = p.props
-    const disabled = props.disabled === true
-    const readOnly = props.readOnly === true
-    const required = props.required === true
-    const locked = disabled || readOnly
-    const value = normalizeOptional(props.value)
-    const { pattern } = localeOf(props.locale)
-    const inputValue = model.draft !== null && !disabled
-      ? model.draft
-      : formatDate(value, props.locale)
-    const isoValue = value === null ? "" : dateKey(value)
-    const hidden = props.name === undefined ? undefined : View.toNode(
-      hiddenInput()
-        .attrs({
-          type: "hidden",
-          name: props.name,
-          form: props.form,
-          value: isoValue
-        })
-        .value(isoValue)
-        .disabled(disabled)
-    )
+    const { locale } = p.props
+    const value = normalizeOptional(p.props.value)
     return {
       value,
-      inputValue,
-      pattern,
-      disabled,
-      readOnly,
-      required,
-      input: p.part("input", (b) =>
-        b
-          .attrs({
-            type: "text",
-            name: undefined,
-            form: props.form,
-            required: flag(required),
-            readonly: flag(readOnly),
-            "aria-disabled": undefined,
-            "data-disabled": flag(disabled),
-            "data-readonly": flag(readOnly),
-            "data-required": flag(required)
-          })
-          .disabled(disabled)
-          .value(inputValue)
-          .on("input", ({ value }) => DateFieldMessage.UpdatedInput({ value }))
-          .on("blur", (payload) =>
-            DateFieldMessage.BlurredInput({
-              disabled: payload.disabled === true
-            }))
-          .on("keydown", ({ alt, composing, ctrl, key, meta, shift }) =>
-            !locked && !composing && !alt && !ctrl && !meta && !shift &&
-              key === "Enter"
-              ? DateFieldMessage.PressedEnter()
-              : undefined)
-          .forward((node) => {
-            return new Html.Element<DateFieldMessage>("span")
-              .attr("style", "display:contents")
-              .children(defaults(node, textInputDefaults), hidden)
-          }))
+      pattern: localeOf(locale).pattern,
+      ...TextField.parts(
+        p,
+        model,
+        () => formatDate(value, locale),
+        value === null ? "" : dateKey(value)
+      )
     }
   }
 })

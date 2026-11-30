@@ -46,6 +46,7 @@ export const modules = [
   "Swipe",
   "Switch",
   "Tabs",
+  "TimeField",
   "Toast",
   "Toaster",
   "Toggle",

@@ -276,6 +276,12 @@ export * from "./Tabs.ts"
  * @stability experimental
  * @since 0.1.0
  */
+export * from "./TimeField.ts"
+
+/**
+ * @stability experimental
+ * @since 0.1.0
+ */
 export * from "./Toast.ts"
 
 /**
