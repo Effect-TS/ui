@@ -24,8 +24,9 @@
  *   other body, such as a `Blob`, fails with an `EncodeError`.
  * - A response body streams once: after `stream`, the other readers fail.
  * - `cookies` is always empty: native keeps them.
- * - `layer` installs `URL`, `URLSearchParams` and `AbortController` when
- *   they are missing, as `HttpClient` needs them.
+ * - `layer` installs `URL`, `URLSearchParams`, `AbortController` and
+ *   React Native's `FormData` when they are missing, as `HttpClient` needs
+ *   them.
  *
  * **Example** (NDJSON RPC over HTTP)
  *
@@ -64,6 +65,7 @@ import type * as Schema from "effect/Schema"
 import type * as Socket from "effect/socket/Socket"
 import * as Stream from "effect/Stream"
 import { URL, URLSearchParams } from "react-native/Libraries/Blob/URL"
+import NativeFormData from "react-native/Libraries/Network/FormData"
 import { perDevice } from "./kit/internal/device.ts"
 import * as Native from "./Native.ts"
 
@@ -283,6 +285,8 @@ const client = HttpClient.make((request, url, signal, fiber) => {
   const aborted = Effect.callback<never, HttpClientError.HttpClientError>(
     (resume) => {
       const onAbort = () => resume(Effect.fail(transportError(signal.reason)))
+      // The upload starts first, and may have closed the scope already.
+      if (signal.aborted) return onAbort()
       signal.addEventListener("abort", onAbort)
       return Effect.sync(() => signal.removeEventListener("abort", onAbort))
     }
@@ -541,8 +545,8 @@ class Controller {
 
 /**
  * Provides `HttpClient` on React Native's `Networking` native module. It
- * installs `URL`, `URLSearchParams` and `AbortController` when they are
- * missing, such as when the app doesn't import
+ * installs `URL`, `URLSearchParams`, `AbortController` and `FormData` when
+ * they are missing, such as when the app doesn't import
  * `@effect/ui-native/networking`.
  *
  * @stability experimental
@@ -555,5 +559,6 @@ export const layer: Layer.Layer<HttpClient.HttpClient> = HttpClient
     global.URL ??= URL
     global.URLSearchParams ??= URLSearchParams
     global.AbortController ??= Controller
+    global.FormData ??= NativeFormData
     return client
   }))

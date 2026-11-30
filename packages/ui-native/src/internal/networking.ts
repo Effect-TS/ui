@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import * as Base64 from "effect/encoding/Base64"
 import * as Result from "effect/Result"
 
@@ -15,14 +16,6 @@ export const make = (
   emit: (event: string, payload: ReadonlyArray<unknown>) => void,
   fetch: () => typeof globalThis.fetch
 ) => {
-  // React Native's FormData lists its parts for native; Node's doesn't.
-  ;(FormData.prototype as any).getParts ??= function(this: FormData) {
-    return Array.from(this, ([fieldName, value]) => ({
-      string: value,
-      fieldName,
-      headers: { "content-disposition": `form-data; name="${fieldName}"` }
-    }))
-  }
   const controllers = new Map<number, AbortController>()
   let nextId = 1
   // The controller is registered first, so a request can be aborted before
@@ -33,41 +26,65 @@ export const make = (
     const complete = (error: string | null) =>
       emit("didCompleteNetworkResponse", ios ? [id, error, false] : [id, error])
     try {
-      controller.signal.throwIfAborted()
+      const signal = controller.signal
+      signal.throwIfAborted()
       const response = await fetch()(url, {
         method,
         headers,
         body: bodyOf(method, headers, data, ios),
-        signal: controller.signal
+        signal
       })
+      // Read through a reader that an abort cancels, as a body from
+      // `setFetch` may not follow the signal.
+      const reader = response.body?.getReader()
+      const cancel = () => void reader?.cancel().catch(() => {})
+      signal.addEventListener("abort", cancel)
+      if (signal.aborted) cancel()
+      signal.throwIfAborted()
       emit("didReceiveNetworkResponse", [
         id,
         response.status,
         Object.fromEntries(response.headers),
         response.url
       ])
-      if (responseType === "base64") {
-        const bytes = new Uint8Array(await response.arrayBuffer())
-        emit("didReceiveNetworkData", [id, Base64.encode(bytes)])
-      } else if (query.incrementalUpdates && response.body) {
-        let decoder = new TextDecoder("utf-8", { fatal: ios })
-        let loaded = 0
-        const total = Number(response.headers.get("content-length") ?? -1)
-        for await (const bytes of response.body) {
-          loaded += bytes.length
-          let text: string
-          try {
-            text = decoder.decode(bytes, { stream: true })
-          } catch {
-            decoder = new TextDecoder("utf-8", { fatal: true })
-            continue
-          }
-          if (text !== "") {
-            emit("didReceiveNetworkIncrementalData", [id, text, loaded, total])
-          }
+      const incremental = responseType === "text" && query.incrementalUpdates
+      let decoder = new TextDecoder("utf-8", { fatal: ios })
+      const chunks: Array<Uint8Array> = []
+      let loaded = 0
+      const total = Number(response.headers.get("content-length") ?? -1)
+      for (;;) {
+        const next = await reader?.read()
+        if (next === undefined || next.done) break
+        const bytes = next.value
+        loaded += bytes.length
+        if (!incremental) {
+          chunks.push(bytes)
+          continue
         }
-      } else {
-        emit("didReceiveNetworkData", [id, await response.text()])
+        let text: string
+        try {
+          text = decoder.decode(bytes, { stream: true })
+        } catch {
+          decoder = new TextDecoder("utf-8", { fatal: true })
+          continue
+        }
+        if (text !== "") {
+          emit("didReceiveNetworkIncrementalData", [id, text, loaded, total])
+        }
+      }
+      signal.throwIfAborted()
+      if (!incremental) {
+        const bytes = new Uint8Array(loaded)
+        chunks.reduce((offset, chunk) => {
+          bytes.set(chunk, offset)
+          return offset + chunk.length
+        }, 0)
+        emit("didReceiveNetworkData", [
+          id,
+          responseType === "base64"
+            ? Base64.encode(bytes)
+            : new TextDecoder().decode(bytes)
+        ])
       }
       complete(null)
     } catch (error) {
@@ -120,6 +137,62 @@ export const make = (
     }
 }
 
+// Node's, kept for the body the fake hands `fetch`.
+const NodeFormData = globalThis.FormData
+
+/**
+ * React Native's `FormData`. Unlike Node's, it keeps a file part's
+ * `{ uri, name, type }` and lists its parts for native with `getParts`.
+ */
+class FormData {
+  readonly _parts: Array<[string, any]> = []
+  append(key: string, value: any) {
+    this._parts.push([key, value])
+  }
+  getAll(key: string) {
+    return this._parts.filter(([name]) => name === key).map(([, v]) => v)
+  }
+  getParts() {
+    return this._parts.map(([fieldName, value]) => {
+      const headers: Record<string, string> = {
+        "content-disposition": `form-data; name="${fieldName}"`
+      }
+      if (typeof value === "object" && value !== null) {
+        if (typeof value.name === "string") {
+          headers["content-disposition"] += `; filename="${
+            encodeURIComponent(value.name.replace(/\//g, "_"))
+          }"`
+        }
+        if (typeof value.type === "string") headers["content-type"] = value.type
+        return { ...value, headers, fieldName }
+      }
+      return { string: String(value), headers, fieldName }
+    })
+  }
+}
+
+let installs = 0
+let saved: unknown
+
+/**
+ * Makes `FormData` React Native's while the effect's scope is open, so a
+ * test builds a multipart body as an app does.
+ *
+ * @internal
+ */
+export const installFormData = Effect.acquireRelease(
+  Effect.sync(() => {
+    if (installs++ === 0) {
+      saved = globalThis.FormData
+      ;(globalThis as any).FormData = FormData
+    }
+  }),
+  () =>
+    Effect.sync(() => {
+      if (--installs === 0) (globalThis as any).FormData = saved
+    })
+)
+
 interface Query {
   readonly method: string
   readonly url: string
@@ -137,10 +210,12 @@ const bodyOf = (
 ): BodyInit | null => {
   if (/^(?:get|head)$/i.test(method)) return null
   if (data.formData !== undefined) {
-    const form = new FormData()
+    const form = new NodeFormData()
     for (const part of data.formData) {
       if (typeof part.string !== "string") {
-        throw new Error("The fake Networking module sends only text parts")
+        throw new Error(
+          `The fake Networking module can't read the file at ${part.uri}`
+        )
       }
       form.append(part.fieldName, part.string)
     }

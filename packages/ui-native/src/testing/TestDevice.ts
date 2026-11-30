@@ -14,7 +14,9 @@
  * events. Focus and blur commands do not fire events or show the keyboard;
  * fire those events explicitly and use `showKeyboard` when needed. Its
  * `Networking` module sends `NativeHttpClient`'s requests with `fetch`,
- * which `setFetch` replaces, and reports them as the platform does.
+ * which `setFetch` replaces, and reports them as the platform does. While
+ * the layer is up, `FormData` is React Native's; a file part's `uri` can't
+ * be read, so a request with one fails.
  *
  * A control sends its event at once. Run `TestHost.settle`, or a Play step,
  * to see the app's update. An alert, prompt or iOS share sheet the app
@@ -883,7 +885,7 @@ export const layer = (
   platform: Platform
 ): Layer.Layer<TestDevice | Native.Host> =>
   Layer.effectContext(
-    Effect.sync(() => {
+    Effect.map(networking.installFormData, () => {
       const [device, host] = build(platform)
       return Context.make(TestDevice, device).pipe(
         Context.add(Device, device),

@@ -10,6 +10,8 @@ import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import { assert, describe, it } from "vitest"
 
+const NodeFormData = FormData
+
 const run = <A, E>(
   platform: TestDevice.Platform,
   fetch: typeof globalThis.fetch,
@@ -31,15 +33,16 @@ describe("NativeHttpClient", () => {
     "on %s, streams a text body as it arrives and aborts the request once the stream stops",
     async (platform) => {
       let body!: ReadableStreamDefaultController<Uint8Array>
-      let signal!: AbortSignal
-      await run(platform, async (_url, init) => {
-        signal = init!.signal!
-        return new Response(
+      let cancelled = false
+      await run(platform, async () =>
+        // A body that ignores the request's signal, so only cancelling the
+        // reader stops it.
+        new Response(
           new ReadableStream({
-            start: (controller) => void (body = controller)
+            start: (controller) => void (body = controller),
+            cancel: () => void (cancelled = true)
           })
-        )
-      }, (client) =>
+        ), (client) =>
         Effect.gen(function*() {
           const response = yield* client.get("https://api.test/rpc")
           const first = yield* response.stream.pipe(
@@ -50,7 +53,8 @@ describe("NativeHttpClient", () => {
           )
           body.enqueue(new TextEncoder().encode("{\"id\":1}\n"))
           assert.deepStrictEqual(yield* Fiber.join(first), ["{\"id\":1}\n"])
-          assert.isTrue(signal.aborted)
+          yield* Effect.sleep(1)
+          assert.isTrue(cancelled)
         }))
     }
   )
@@ -87,11 +91,20 @@ describe("NativeHttpClient", () => {
           )
           yield* Scope.close(open, Exit.void)
 
+          // The upload closes the scope itself before the read can see it.
+          const own = yield* Scope.make()
+          const closing = yield* charge(
+            Stream.fromEffect(
+              Scope.close(own, Exit.void).pipe(Effect.andThen(Effect.never))
+            )
+          ).pipe(Scope.provide(own))
+
           assert.strictEqual(before.reason._tag, "TransportError")
           assert.strictEqual(
             (yield* Fiber.join(during)).reason._tag,
             "TransportError"
           )
+          assert.strictEqual(closing.reason._tag, "TransportError")
           yield* Effect.sleep(1)
           assert.strictEqual(pulled, 0)
           assert.strictEqual(sent, 0)
@@ -142,6 +155,21 @@ describe("NativeHttpClient", () => {
           ),
           { name: "Ada" }
         )
+        // Native uploads a file part from its uri, which the fake can't read.
+        const photo = new FormData()
+        photo.append("name", "Ada")
+        photo.append("photo", {
+          uri: "file:///photo.jpg",
+          name: "photo.jpg",
+          type: "image/jpeg"
+        } as any)
+        const failed = yield* Effect.flip(client.execute(
+          HttpClientRequest.post("https://api.test/form").pipe(
+            HttpClientRequest.bodyFormData(photo)
+          )
+        ))
+        assert.strictEqual(failed.reason._tag, "TransportError")
+        assert.include(String(failed.reason.cause), "file:///photo.jpg")
 
         const get = (path: string) =>
           Effect.flatMap(
@@ -165,5 +193,34 @@ describe("NativeHttpClient", () => {
           "TransportError"
         )
       }))
+  })
+
+  // Alone, as it changes globals the other tests use.
+  it("installs the globals a request needs where React Native lacks them", {
+    concurrent: false
+  }, async () => {
+    const names = ["URL", "URLSearchParams", "AbortController", "FormData"]
+    const saved = names.map((name) => (globalThis as any)[name])
+    // TestDevice's FormData is React Native's only while it's up.
+    await Effect.runPromise(Effect.scoped(Layer.build(TestDevice.layer("ios"))))
+    assert.strictEqual(globalThis.FormData, NodeFormData)
+    try {
+      for (const name of names) delete (globalThis as any)[name]
+      await Effect.runPromise(
+        Effect.scoped(Layer.build(NativeHttpClient.layer))
+      )
+      const request = HttpClientRequest.post("https://api.test/form").pipe(
+        HttpClientRequest.bodyFormDataRecord({ name: "Ada" })
+      )
+      assert.deepStrictEqual(
+        (request.body as any).formData.getParts().map((part: any) =>
+          part.string
+        ),
+        ["Ada"]
+      )
+      for (const name of names) assert.isFunction((globalThis as any)[name])
+    } finally {
+      names.forEach((name, i) => ((globalThis as any)[name] = saved[i]))
+    }
   })
 })
