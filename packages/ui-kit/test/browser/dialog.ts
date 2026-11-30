@@ -4,25 +4,22 @@ import { BrowserHost, Html } from "@effect/ui/html"
 import { Effect, Layer, Schema } from "effect"
 
 const search = new URLSearchParams(location.search)
-const Message = UiSchema.TaggedEnum({ RequestedClose: {}, SwitchedModal: {} })
+const Message = UiSchema.TaggedEnum({ RequestedClose: {} })
 
 const Page = Html.component({
   name: "Page",
   props: Schema.Struct({}),
-  model: Schema.Struct({ open: Schema.Boolean, modal: Schema.Boolean }),
+  model: Schema.Struct({ open: Schema.Boolean }),
   message: Message
 }).make({
-  init: () => ({ open: true, modal: !search.has("trapFocus") }),
-  update: {
-    RequestedClose: ($) => $.evolve({ open: false }),
-    SwitchedModal: ($) => $.evolve({ modal: !$.model.modal })
-  },
+  init: () => ({ open: true }),
+  update: { RequestedClose: () => ({ open: false }) },
   view: (h, model) =>
     Dialog(h, {
       props: {
         open: model.open,
         holdExit: search.has("holdExit"),
-        modal: model.modal || "trap-focus"
+        modal: search.has("trapFocus") ? "trap-focus" : true
       },
       onEmit: {
         RequestedOpen: () => undefined,
@@ -32,10 +29,7 @@ const Page = Html.component({
       view: (dialog) =>
         h.div(
           dialog.portal(h.div)?.children(
-            dialog.popup(h.div).children(
-              h.input,
-              h.button.on("click", Message.SwitchedModal())
-            )
+            dialog.popup(h.div).children(h.input)
           )
         )
     })
