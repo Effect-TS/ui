@@ -496,10 +496,14 @@ const TrackVirtualList = Mount.makeStream(
         }
         const scroller = () =>
           viewport ?? document.scrollingElement ?? document.documentElement
+        // A position a shrinking list clamped hasn't moved. The scroll range
+        // is in whole pixels and the position isn't, so an unchanged one can
+        // lie past it.
         const moved = () => {
+          const top = scrollTop()
           const element = scroller()
-          return !Virtualizer.same(
-            scrollTop(),
+          return !Virtualizer.same(top, seen) && !Virtualizer.same(
+            top,
             Math.min(seen, element.scrollHeight - element.clientHeight)
           )
         }

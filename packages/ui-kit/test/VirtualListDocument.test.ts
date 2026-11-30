@@ -24,12 +24,12 @@ const padding = (element: Element, side: "start" | "end") =>
 const rect = (top: number, height: number, width = 300) =>
   DOMRect.fromRect({ x: 0, y: top, width, height })
 
-const layout = (page = false, listTop = 0) =>
+const layout = (page = false, listTop = 0, viewportHeight = 100) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const original = Element.prototype.getBoundingClientRect
       const windowScrollTo = window.scrollTo
-      const height = page ? window.innerHeight : 100
+      const height = page ? window.innerHeight : viewportHeight
       let stored = 0
       const scroller = () =>
         page
@@ -46,7 +46,7 @@ const layout = (page = false, listTop = 0) =>
         Math.min(stored, listTop + listHeight() - height)
       ))
       Element.prototype.getBoundingClientRect = function(this: Element) {
-        if (this.classList.contains("viewport")) return rect(0, 100)
+        if (this.classList.contains("viewport")) return rect(0, height)
         if (this.classList.contains("list")) {
           return rect(listTop - top(), listHeight())
         }
@@ -62,14 +62,15 @@ const layout = (page = false, listTop = 0) =>
       const relayout = () => target().dispatchEvent(new Event("scroll"))
       const install = () => {
         const element = scroller()
+        // As in a browser, the sizes are whole pixels and the scroll
+        // height is never below the client height.
         Object.defineProperty(element, "clientHeight", {
           configurable: true,
-          value: height
+          value: Math.round(height)
         })
         Object.defineProperty(element, "scrollHeight", {
           configurable: true,
-          // As in a browser, never below the client height.
-          get: () => Math.max(height, listTop + listHeight())
+          get: () => Math.round(Math.max(height, listTop + listHeight()))
         })
         Object.defineProperty(element, "scrollTop", {
           configurable: true,
@@ -109,13 +110,14 @@ const layout = (page = false, listTop = 0) =>
 
 const Steps = Effect.fnUntraced(function*(
   steps: ReadonlyArray<Partial<VirtualListProps>>,
-  { listTop = 0, ownViewport = false, page = false }: {
+  { height, listTop = 0, ownViewport = false, page = false }: {
+    readonly height?: number
     readonly listTop?: number
     readonly ownViewport?: boolean
     readonly page?: boolean
   } = {}
 ) {
-  const geometry = yield* layout(page, listTop)
+  const geometry = yield* layout(page, listTop, height)
   const events: Array<VirtualListEvents> = []
   const Message = UiSchema.TaggedEnum({ Advanced: {} })
   const Demo = Html.component({
@@ -627,6 +629,24 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* next
       yield* next
       assert.strictEqual(scrollTop(), end(1006))
+    }))
+
+  it.effect("holds a request at a fractional end, past the whole-pixel scroll range, through a layout sync", () =>
+    Effect.gen(function*() {
+      const scrollTo = { target: VirtualListScrollTarget.End() }
+      const { next, scrollTo: scroll, scrollTop } = yield* Steps([
+        {},
+        { scrollTo },
+        { scrollTo, count: 1002 }
+      ], { height: 100.6, listTop: 0.2 })
+      scroll(1000 * itemSize)
+      yield* tick
+      const end = scrollTop()
+      assert.isAbove(end, 1000 * itemSize - 100.5)
+      yield* next
+      document.querySelector(".list")!.append(document.createComment(""))
+      yield* next
+      assert.isAbove(scrollTop(), end + 2 * itemSize - 1)
     }))
 
   it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>
