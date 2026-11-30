@@ -65,6 +65,8 @@ const Config = Schema.Struct({
   triggers: Schema.Boolean,
   detached: Schema.Boolean,
   marked: Schema.Boolean,
+  // The consumer's own `autofocus`, on a field `initialFocus` doesn't mark.
+  autofocus: Schema.optional(Schema.Boolean),
   keepMounted: Schema.optional(Schema.Boolean),
   finalFocus: Schema.optional(Schema.Boolean),
   openMethod: OpenMethod,
@@ -235,7 +237,10 @@ const Page = Html.component({
                       })
                     ]
                     : null,
-                  h.input.attr("id", "first"),
+                  h.input.attrs({
+                    id: "first",
+                    autofocus: props.autofocus ? "" : undefined
+                  }),
                   props.marked
                     ? dialog.initialFocus(h.input.attr("id", "second"))
                     : h.input.attr("id", "second"),
@@ -1412,9 +1417,14 @@ describe("Dialog in a document", { concurrent: false }, () => {
       assert.strictEqual(document.activeElement, projected)
     }))
 
-  it.effect("initialFocus: false takes back the focus the browser gives the dialog's first field", () =>
+  it.effect("initialFocus: false takes back the focus the browser gives an autofocus field as the portal shows", () =>
     Effect.gen(function*() {
-      yield* mountPage({ a: false, modal: "trap-focus", initialFocus: false })
+      yield* mountPage({
+        a: false,
+        modal: "trap-focus",
+        initialFocus: false,
+        autofocus: true
+      })
       byId("trigger").focus()
       byId("trigger").click()
       yield* tick
