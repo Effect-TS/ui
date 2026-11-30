@@ -91,7 +91,6 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import * as Native from "../Native.ts"
 import type { NativeNode } from "../NativeHost.ts"
-import { stickyHeaderOptions } from "./Animation.ts"
 
 const scrollEndDelay = 100
 
@@ -706,7 +705,7 @@ export const VirtualList = Native.component({
       const viewport = length(event)
       const content = horizontal ? event.contentWidth : event.contentHeight
       const start = startOf(model, props, offset, plan)
-      const nativeDock = event.nativeAnimatedScrollEvents === true
+      const nativeDock = event.platform === "macos"
       // Most scroll events leave the same items visible and send nothing.
       // A waiting request's plan is around its target, not the viewport, so
       // the scroll that reaches the target is sent, as is every scroll that
@@ -750,6 +749,15 @@ export const VirtualList = Native.component({
     }
 
     const itemPart = p.part("view", (b, index: number) => {
+      if (nativeDock && props.sticky?.includes(index)) {
+        b = b.forward((node) => ({
+          ...View.build(
+            node.style({ zIndex: 10 }).prop("collapsable", false),
+            []
+          ),
+          tag: "virtualListStickyHeader"
+        }))
+      }
       if (index === pinned && shift > 0) {
         b = b.forward((node) =>
           node.style({ [horizontal ? "left" : "top"]: shift, zIndex: 10 })
@@ -776,7 +784,6 @@ export const VirtualList = Native.component({
       children: ReadonlyArray<View.Node<Msg, R>>,
       owner: View.Owner | undefined
     ) => {
-      const headers: Array<number> = []
       const out: Array<View.Node<Msg, R>> = []
       const before = spacer("before", plan.before + reserveOf(props), true)
       let k = 0
@@ -788,9 +795,6 @@ export const VirtualList = Native.component({
           const gap = plan.gaps.get(index)
           if (k === 0) out.push(before)
           else if (gap !== undefined) out.push(spacer("between:" + index, gap))
-          if (nativeDock && props.sticky?.includes(index)) {
-            headers.push(out.length)
-          }
           k++
         }
         out.push(child)
@@ -799,7 +803,7 @@ export const VirtualList = Native.component({
         }
       }
       if (k === 0) out.push(before, spacer("after", plan.after))
-      return { children: out, headers }
+      return out
     }
 
     return {
@@ -841,22 +845,7 @@ export const VirtualList = Native.component({
             const owner = built.owned?.find((layer) =>
               layer.handlers.scroll === onScroll
             )?.owner
-            const { children, headers } = withSpacers(built.children, owner)
-            if (headers.length === 0) {
-              return { ...built, children }
-            }
-            return {
-              ...built,
-              props: {
-                ...built.props,
-                stickyHeaders: stickyHeaderOptions(
-                  headers,
-                  undefined,
-                  model.scrollOffset
-                )
-              },
-              children
-            }
+            return { ...built, children: withSpacers(built.children, owner) }
           })),
       item: View.wrapPart(
         itemPart,

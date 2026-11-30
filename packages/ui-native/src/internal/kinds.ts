@@ -27,9 +27,7 @@ const relay = (name: string) => (n: NativeNode, event: any, host: ViewHost) =>
     n,
     name,
     {
-      ...(host.os === "macos" && event?.nativeAnimatedScrollEvents === true
-        ? { nativeAnimatedScrollEvents: true } as const
-        : {}),
+      ...(host.os === "macos" ? { platform: host.os } : {}),
       x: event?.contentOffset?.x ?? 0,
       y: event?.contentOffset?.y ?? 0,
       contentWidth: event?.contentSize?.width ?? 0,
@@ -240,6 +238,7 @@ export const layouts = new Map<string, object>()
  */
 export const kinds = new Map<string, ViewKind>([
   ["view", { viewName: "RCTView" }],
+  ["virtualListStickyHeader", { viewName: "EffectUIStickyHeader" }],
   ["scroll", scroll],
   ["text", text],
   ["input", input]

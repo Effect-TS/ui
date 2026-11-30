@@ -9,7 +9,6 @@ import * as UiSchema from "@effect/ui/UiSchema"
 import * as Virtualizer from "@effect/ui/Virtualizer"
 import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
-import * as FakeAnimated from "../utils/FakeAnimated.ts"
 import * as FakeFabric from "../utils/FakeFabric.ts"
 
 const Message = UiSchema.TaggedEnum({ Set: { props: Schema.Unknown } })
@@ -42,15 +41,9 @@ const setup = async (initial: VirtualListProps, nativeDock = false) => {
       })
   })
   const events: Array<VirtualListEvents> = []
-  const animated = FakeAnimated.make()
-  animated.ios(true)
   const mounted = await FakeFabric.mount(
     (root) => Renderer.mount(Screen, {}, root),
-    {
-      os: nativeDock ? "macos" : "ios",
-      module: (name) =>
-        name === "NativeAnimatedModule" ? animated.module : undefined
-    }
+    { os: nativeDock ? "macos" : "ios" }
   )
   const settle = async () => {
     for (let i = 0; i < 4; i++) await mounted.settle()
@@ -92,7 +85,6 @@ const setup = async (initial: VirtualListProps, nativeDock = false) => {
   }
   const scrollTo = (y: number, length = 40020) =>
     emit(scroll(), "topScroll", {
-      ...(nativeDock ? { nativeAnimatedScrollEvents: true } : {}),
       contentOffset: { x: 0, y },
       contentSize: { width: 300, height: length },
       layoutMeasurement: { width: 300, height: 400 }
@@ -109,7 +101,6 @@ const setup = async (initial: VirtualListProps, nativeDock = false) => {
     ).map(([, name, args]) => name === "scrollToEnd" ? "end" : args[1])
   return {
     ...mounted,
-    animated,
     settle,
     scroll,
     content,
@@ -227,7 +218,7 @@ describe("VirtualList", () => {
   })
 
   it.each([false, true])(
-    "pins and hands off headers and anchors a resizing list (native scroll events: %s)",
+    "pins and hands off headers and anchors a resizing list (macOS: %s)",
     async (nativeDock) => {
       const keys = Array.from({ length: 1000 }, (_, i) => "k" + i)
       const list = await setup(
@@ -269,32 +260,15 @@ describe("VirtualList", () => {
       assert.strictEqual(list.events[list.events.length - 1]!.first, 301)
 
       await list.scrollTo(20 + 400 * 80 - 16)
-      const header = list.row(100)
-      const next = list.row(400)
-      list.fabric.place(list.content(), [0, 0, 300, grown])
-      list.fabric.place(header, [0, 8020, 300, 80])
-      list.fabric.place(next, [0, 32020, 300, 80])
-      await list.emit(header, "topLayout", {
-        layout: { x: 0, y: 8020, width: 300, height: 80 }
-      })
-      // Native scrolls before JavaScript receives the offset.
-      list.animated.scroll(list.scroll().tag, { y: 32004 })
       if (nativeDock) {
-        assert.deepStrictEqual(list.animated.view(header.tag)?.transform, [{
-          translateY: 23920
-        }])
+        assert.strictEqual(list.row(100).viewName, "EffectUIStickyHeader")
+        assert.strictEqual(list.row(400).viewName, "EffectUIStickyHeader")
+        assert.strictEqual(list.row(399).viewName, "RCTView")
       } else {
-        assert.strictEqual(header.props.top, 23920)
+        assert.strictEqual(list.row(100).props.top, 23920)
       }
       await list.scrollTo(20 + 400 * 80 + 8)
-      list.animated.scroll(list.scroll().tag, { y: 32028 })
-      if (nativeDock) {
-        assert.deepStrictEqual(list.animated.view(next.tag)?.transform, [{
-          translateY: 8
-        }])
-      } else {
-        assert.strictEqual(list.row(400).props.top, 8)
-      }
+      if (!nativeDock) assert.strictEqual(list.row(400).props.top, 8)
       await list.setProps({
         keys: ["prepended", ...keys],
         itemSize: 40,

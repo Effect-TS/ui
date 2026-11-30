@@ -368,7 +368,7 @@
 				ONLY_ACTIVE_ARCH = YES;
 				OTHER_CFLAGS = "$(inherited)";
 				OTHER_CPLUSPLUSFLAGS = "$(inherited)";
-				REACT_NATIVE_PATH = "${PODS_ROOT}/../../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos";
+				REACT_NATIVE_PATH = "${PODS_ROOT}/../../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
 				USE_HERMES = true;
@@ -425,7 +425,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				OTHER_CFLAGS = "$(inherited)";
 				OTHER_CPLUSPLUSFLAGS = "$(inherited)";
-				REACT_NATIVE_PATH = "${PODS_ROOT}/../../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos";
+				REACT_NATIVE_PATH = "${PODS_ROOT}/../../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos";
 				SDKROOT = iphoneos;
 				USE_HERMES = true;
 				VALIDATE_PRODUCT = YES;

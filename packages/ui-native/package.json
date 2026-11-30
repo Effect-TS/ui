@@ -59,6 +59,8 @@
   },
   "files": [
     "src/**/*.ts",
+    "macos/*.mm",
+    "EffectUINative.podspec",
     "dist/**/*.js",
     "dist/**/*.js.map",
     "dist/**/*.d.ts",
@@ -106,10 +108,14 @@
     "effect": "^4.1.4",
     "flow-remove-types": "^2.343.0",
     "react-native": ">=0.83.0",
+    "react-native-macos": ">=0.83.0",
     "sucrase": "^3.35.1",
     "vite": "^8.0.0"
   },
   "peerDependenciesMeta": {
+    "react-native-macos": {
+      "optional": true
+    },
     "flow-remove-types": {
       "optional": true
     },
