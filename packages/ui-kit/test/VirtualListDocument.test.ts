@@ -68,7 +68,8 @@ const layout = (page = false, listTop = 0) =>
         })
         Object.defineProperty(element, "scrollHeight", {
           configurable: true,
-          get: () => listTop + listHeight()
+          // As in a browser, never below the client height.
+          get: () => Math.max(height, listTop + listHeight())
         })
         Object.defineProperty(element, "scrollTop", {
           configurable: true,
@@ -593,6 +594,39 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* settle
       assert.isBelow(unfollowed, end(1018))
       assert.strictEqual(scrollTop(), unfollowed)
+    }))
+
+  it.effect("keeps a scroll that a layout sync sees before its scroll event, and a request made after it", () =>
+    Effect.gen(function*() {
+      const followEnd = { behavior: "smooth" } as const
+      const send = { target: VirtualListScrollTarget.End(), id: "send" }
+      const again = { target: VirtualListScrollTarget.End(), id: "again" }
+      const end = (count: number) => count * itemSize - 100
+      const viewport = () => document.querySelector<HTMLElement>(".viewport")!
+      const { next, scrollTop } = yield* Steps([
+        { followEnd, scrollTo: send },
+        { followEnd, scrollTo: send, count: 1002 },
+        { followEnd, scrollTo: send, count: 1004 },
+        { count: 1004, scrollTo: again },
+        { count: 1006, scrollTo: again }
+      ])
+      const { settle } = yield* frames
+      yield* next
+      yield* settle
+      assert.strictEqual(scrollTop(), end(1002))
+
+      // Neither the held request nor following the end writes over the scroll.
+      viewport().scrollTo({ top: 4000 })
+      document.querySelector(".list")!.append(document.createComment(""))
+      yield* next
+      yield* settle
+      assert.strictEqual(scrollTop(), 4000)
+
+      // A request placed where the scroll went is still held after the event.
+      viewport().scrollTo({ top: end(1004) })
+      yield* next
+      yield* next
+      assert.strictEqual(scrollTop(), end(1006))
     }))
 
   it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>
