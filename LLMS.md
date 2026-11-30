@@ -1070,10 +1070,10 @@ its types in `domain` next to `Note.ts`. Pages import features, shared
 components and queries, and none of them imports pages. Keep `AppRoute` in
 `routes.ts`, outside `pages/` and separate from `App.ts`; pages can then
 build links, such as `AppRoute.Note.href({ params: { id } })`, without
-importing the root component that imports them. Code that navigates to a known
-route wraps the union with `Router.navigable(AppRoute)` and calls
-`AppNavigation.Index.push()`. Wrap it outside `routes.ts`, in the root or a
-navigation module, so pages that only link don't bundle the Router's Commands.
+importing the root component that imports them. To navigate, wrap the union
+outside `routes.ts`, in the root or a navigation module, and call
+`Router.navigable(AppRoute).Index.push()`. Pages that only link then don't
+bundle the Router's Commands.
 
 From outside `domain` or `queries`, import them through subpath imports
 declared once in the app's `package.json`. You can map `#components/*` the

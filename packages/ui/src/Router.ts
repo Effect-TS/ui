@@ -74,7 +74,7 @@
  *   view: (h, model) => h.el("p", model.route._tag)
  * })
  *
- * // The initial route comes from the Router, here at "/about".
+ * // The initial route comes from the Router.
  * const mount = TestHost.mount(App, Router.props(AppRoute)).pipe(
  *   Effect.provide(Router.memory({ routes: AppRoute, url: AppRoute.About.href() }))
  * )

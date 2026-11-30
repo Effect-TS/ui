@@ -10,9 +10,8 @@ import { AppRoute } from "./routes.ts"
 // the route under the Router's base, so call it in the view. Search defaults
 // are left out, so `AppRoute.Search.href()` is `/search`.
 //
-// `routes.ts` exports the bare union, so pages that only link don't load the
-// Router's Commands. The root navigates, so it wraps the union with
-// `Router.navigable` for `push` and `replace`.
+// The root navigates, so it wraps the bare union with `Router.navigable` for
+// `push` and `replace`.
 const AppNavigation = Router.navigable(AppRoute)
 
 export const AppMessage = UiSchema.TaggedEnum({
