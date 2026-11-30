@@ -266,7 +266,6 @@ describe("FileDrop", () => {
 
       yield* play.click(control)
       yield* TestFiles.choose([file("b.png", "image/png")])
-      yield* TestHost.settle
       yield* play.expect(Locator.attr("data-testid", "names")).toHaveText(
         "a.png,b.png"
       )
