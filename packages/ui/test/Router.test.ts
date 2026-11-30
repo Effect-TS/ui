@@ -970,6 +970,44 @@ describe("Router", { concurrent: false }, () => {
       Effect.provide(Router.memory({ routes: AppRoute, url: "/people/1" }))
     ))
 
+  it("ignores a fractional move in memoryHistory", () => {
+    const history = Router.memoryHistory("/")
+    history.push("/other", undefined)
+    history.go(-0.5)
+    assert.strictEqual(history.index(), 1)
+    assert.strictEqual(history.current().url, "/other")
+  })
+
+  it.effect("returns blocked when a block's mapper throws, and the Router still reverts a pop", () => {
+    const history = Router.memoryHistory("/")
+    const Throwing = Component.define({
+      name: "Throwing",
+      model: Schema.Null,
+      message: Schema.Never
+    }).make({
+      init: () => null,
+      update: ($) => $.model,
+      subscriptions: () => [
+        Router.blocked("a", (): never => {
+          throw new Error("mapper")
+        })
+      ],
+      view: (h) => h.el("div")
+    })
+    return run(
+      Router.make({ routes: AppRoute, history }),
+      Effect.gen(function*() {
+        const router = yield* Router.Router
+        yield* router.push(AppRoute.Person({ params: { id: 1 } }))
+        yield* TestHost.mount(Throwing, {})
+        yield* TestHost.settle
+        assert.strictEqual(yield* router.push(AppRoute.Home()), "blocked")
+        history.go(-1)
+        assert.strictEqual(history.index(), 1)
+      })
+    )
+  })
+
   it.effect("settles a navigation once the new page's Layer is built", () => {
     const { layer, settled } = setup()
     return run(

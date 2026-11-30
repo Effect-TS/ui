@@ -783,15 +783,19 @@ export const blocked = <Msg = never>(
     "@effect/ui/Router/blocked",
     key,
     (key) =>
-      Stream.callback<Msg, never, Router>((queue) =>
-        Router.use((router) =>
-          router.block(
-            key,
-            f && ((attempt) => {
-              Queue.offerUnsafe(queue, f(attempt))
-            })
+      // Mapped in the Stream, so a defect in `f` fails the Subscription, not the navigation.
+      Stream.map(
+        Stream.callback<Attempt, never, Router>((queue) =>
+          Router.use((router) =>
+            router.block(
+              key,
+              f && ((attempt) => {
+                Queue.offerUnsafe(queue, attempt)
+              })
+            )
           )
-        )
+        ),
+        (attempt) => f!(attempt)
       )
   )
 
@@ -2232,11 +2236,11 @@ const build = (
       // Back and forward can't be blocked, only reverted. Within the page they aren't.
       if (holds.length > 0 && !quiet) {
         if (target !== index) {
-          stopped({ _tag: "Go", index: target })
           // Kept before the move back, which a synchronous history reports at once.
           if (left !== undefined) reverted = { index, ...left }
           reverting++
           history.go(index - target)
+          stopped({ _tag: "Go", index: target })
         }
         return
       }
@@ -2496,7 +2500,10 @@ export const memoryHistory = (url: string = "/"): History & {
     },
     go: (delta) => {
       const target = index + delta
-      if (delta === 0 || target < 0 || target >= entries.length) return
+      if (
+        delta === 0 || !Number.isInteger(delta) || target < 0 ||
+        target >= entries.length
+      ) return
       index = target
       const entry = entries[index]!
       for (const listener of listeners) listener(entry.url, entry.state)
