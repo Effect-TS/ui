@@ -61,11 +61,10 @@
  * margin can collapse with the one the list writes.
  *
  * With `horizontal: true` the list scrolls along the inline axis, from the
- * inline start, which is the right edge in a right-to-left `direction`.
- * Sizes are widths, and lanes are rows, such as a CSS grid that flows by
- * column. Make the list as wide as its items, such as a flex row with
- * `inline-size: max-content`: in a narrower list the items shrink to fit.
- * For rows and columns that both scroll, use `VirtualGrid`.
+ * right edge in a right-to-left `direction`. Sizes are widths and lanes are
+ * rows. Make the list as wide as its items, such as a flex row with
+ * `inline-size: max-content`, or the items shrink to fit. For rows and
+ * columns that both scroll, use `VirtualGrid`.
  *
  * With `layout: "absolute"` the items are taken out of the flow and each is
  * placed with a `transform` in a single lane, the full width of the list, so
@@ -77,14 +76,13 @@
  *
  * **Sizes**
  *
- * An item is `itemSize` tall, or wide in a horizontal list, or `sizes[index]`
- * when `sizes` is given, until
- * it's measured. An item that hasn't been measured takes the average of the
- * ones that have, when no `sizes` entry covers it. With `measure: false`
- * those numbers are exact, items aren't measured, and each item writes its
- * `block-size`, or `inline-size` when horizontal, with
- * `box-sizing: border-box`, so its padding, border and
- * content can't make it taller. A CSS `min-height` above the size still
+ * An item is `itemSize` tall (wide when horizontal), or `sizes[index]` when
+ * `sizes` is given, until it's measured. An item that hasn't been measured
+ * takes the average of the ones that have, when no `sizes` entry covers it.
+ * With `measure: false` those numbers are exact, items aren't measured, and
+ * each item writes its `block-size` (`inline-size` when horizontal) with
+ * `box-sizing: border-box`, so its padding, border and content can't make it
+ * taller. A CSS `min-height` above the size still
  * wins. Sizes are kept by index, or by key when `keys` is given, and dropped
  * when the list's width or its number of lanes changes, or when `dataset`
  * does.
@@ -137,10 +135,9 @@
  * left out, so pad an element around the list instead. A `<tbody>` list
  * writes neither and adds spacer rows instead, and with `layout: "absolute"`
  * the list writes `position: relative` and each item `position`, `inset-inline`,
- * `top` and `transform`. A horizontal list writes `padding-inline-start`,
- * `padding-inline-end` and `margin-inline-start` in place of the block ones.
- * A `viewport` needs a bounded height, or width when horizontal, and an
- * `overflow` that scrolls.
+ * `top` and `transform`. A horizontal list writes the inline padding and
+ * margin in place of the block ones. A `viewport` needs a bounded height
+ * (width when horizontal) and an `overflow` that scrolls.
  *
  * **Limits**
  *
@@ -279,9 +276,8 @@ export type VirtualListScrollTo = Virtualizer.ScrollTo
 
 /**
  * The element that scrolls the list when no `viewport` part is applied:
- * `"nearest"`, the closest ancestor whose `overflow-y` scrolls, or `overflow-x`
- * for a horizontal list, or the closest
- * ancestor that `selector` matches. The list looks for it again each time it
+ * `"nearest"`, the closest ancestor whose `overflow-y` (`overflow-x` when
+ * horizontal) scrolls, or the closest ancestor that `selector` matches. The list looks for it again each time it
  * renders, the window resizes, or the `class`, `style`, `hidden` or `open`
  * of an ancestor changes, so a shell that starts or stops scrolling takes or
  * gives back the list.
@@ -472,8 +468,7 @@ const TrackVirtualList = Mount.makeStream(
           key: item.getAttribute("data-key")
         })
 
-        // Positions run along the scroll axis: down, or along the inline
-        // axis from its start, which is the right edge in RTL.
+        // Positions run along the scroll axis, from the right edge in RTL.
         let flip = 1
         const startOf = (rect: DOMRectReadOnly) =>
           args.horizontal ? flip > 0 ? rect.left : -rect.right : rect.top
@@ -1186,7 +1181,6 @@ export const VirtualList = Html.component({
       : 0
     const inset = reserve + fill
     const absolute = props.layout === "absolute"
-    // The logical axis the list scrolls along.
     const axis = props.horizontal === true ? "inline" : "block"
     const first = props.firstPosition ?? 1
     const setSize = String(props.setSize ?? count)

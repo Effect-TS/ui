@@ -38,22 +38,20 @@
  * its `setSize`, so a header row takes `firstPosition: 2` on `rows`. The
  * cell that has the focus, or holds the element that has it, stays rendered
  * with the cells around it wherever either axis scrolls, so Tab and Shift+Tab
- * reach the cells next to it in its row. They don't cross into a column that
- * isn't rendered: from the last column, Tab goes to the first rendered
- * column of the next row. Removing the focused cell
- * moves focus to the cell now at its row and column, clamped to the grid,
- * then to `viewport`, which sets `tabindex="0"` while its content overflows
- * and `tabindex="-1"` otherwise. Arrow keys move nothing: the roles are
- * `table`, not `grid`, for that reason.
+ * reach its neighbours in its row, but not columns that aren't rendered.
+ * Removing the focused cell moves focus to the cell now at its row and column,
+ * clamped to the grid, then to `viewport`, which sets `tabindex="0"` while
+ * its content overflows and `tabindex="-1"` otherwise. Arrow keys move
+ * nothing, which is why the roles are `table`, not `grid`.
  *
  * **Layout**
  *
  * Sizes are exact: a row is `size` tall and a column `size` wide, or
  * `sizes[index]` when `sizes` is given, and nothing is measured. Rows are in
- * the flow of `body`, cells in the flow of each row, which is a flex row, so
- * `position: sticky` works on a header. The rows are windowed against the
- * top of `body`, so a header above it scrolls with the grid. Columns run
- * from the inline start, the right edge in a right-to-left `direction`.
+ * the flow of `body` and cells in the flow of each flex row, so
+ * `position: sticky` works on a header. Rows are windowed from the top of
+ * `body`, so a header above it is accounted for. Columns run from the right
+ * edge in a right-to-left `direction`.
  *
  * **Scrolling**
  *
@@ -170,7 +168,10 @@ export const VirtualGridAxis = Schema.Struct({
    * up to the viewport's size.
    */
   overscan: Schema.optional(Schema.Number),
-  /** How many to render before the viewport is known, and on the server. One and the overscan when omitted. */
+  /**
+   * How many to render before the viewport is known, and on the server. One
+   * and the overscan when omitted.
+   */
   initialCount: Schema.optional(Schema.Number),
   /**
    * Scrolls this axis to a target, and again for each request that differs
@@ -228,12 +229,10 @@ const { _tag: _, ...scrolled } = Virtualizer.Events.cases.Scrolled.fields
  *
  * **Details**
  *
- * `ScrolledRows` and `ScrolledColumns` carry the fields of `VirtualList`'s
- * `Scrolled` for their axis, with offsets from the start of `body`: `first`
- * and `last`, the first and last visible row or column, `atStart`, `atEnd`,
- * `scrolling`, `offset`, `height`, the viewport's size along the axis, and
- * `length`. Each is emitted when its `first`, `last`, `atStart`, `atEnd`
- * or `scrolling` changes.
+ * `ScrolledRows` and `ScrolledColumns` carry `VirtualList`'s `Scrolled`
+ * fields for their axis, with offsets from the start of `body` and `height`
+ * the viewport's size along the axis. Each is emitted when its `first`,
+ * `last`, `atStart`, `atEnd` or `scrolling` changes.
  *
  * @stability experimental
  * @category models
@@ -281,8 +280,7 @@ const Axis = Schema.Struct({
   first: Virtualizer.Bounds,
   last: Virtualizer.Bounds,
   fresh: Schema.NullOr(Virtualizer.ScrollTo),
-  // The request with the span it brings into view, aligned against the
-  // viewport the mount measures.
+  // The span the request brings into view. The mount aligns it.
   request: Schema.NullOr(Schema.Struct({
     scrollTo: Virtualizer.ScrollTo,
     start: Schema.Number,
@@ -298,7 +296,7 @@ type Messages = ReadonlyArray<Virtualizer.Message>
 
 interface Seen {
   readonly start: number
-  // The axis's visible bounds when it was reported, to tell a new layout.
+  // The visible bounds at the report, to detect a layout change.
   readonly bounds?: string
   readonly height: number
   readonly length: number
@@ -348,8 +346,7 @@ const TrackVirtualGrid = Mount.makeStream(
         // aren't taken for the user's.
         const position = () => [viewport.scrollTop, viewport.scrollLeft]
         let seen = position()
-        // A focused cell replaced without new args, such as by a new key,
-        // hands the focus to the cell now at its row and column. This runs
+        // Refocuses a cell replaced without new args, such as by a new key,
         // before the focusout timer forgets where it was.
         const mutationObserver = typeof MutationObserver === "undefined"
           ? null
@@ -362,9 +359,7 @@ const TrackVirtualGrid = Mount.makeStream(
           return seen.some((at, i) => !Virtualizer.same(at, was[i]!))
         }
 
-        // How far the viewport's start is past the body's on each axis, from
-        // the inline start for columns, with the viewport's size and the
-        // body's.
+        // The viewport's offset into the body on each axis, and both sizes.
         const measure = (): readonly [Seen, Seen] | null => {
           const body = grid.querySelector(select(bodyAttr))
           const view = viewport.getBoundingClientRect()
@@ -498,8 +493,7 @@ const TrackVirtualGrid = Mount.makeStream(
           }))
         }
 
-        // Restore focus after removal only if it hasn't moved to another
-        // element.
+        // Only when the focus hasn't moved elsewhere.
         const refocus = () => {
           if (focused === null) return
           const active = activeOf(document)
@@ -577,8 +571,7 @@ const TrackVirtualGrid = Mount.makeStream(
         viewport.addEventListener("scroll", onScroll, options)
         viewport.addEventListener("scrollend", onScrollEnd, options)
         grid.addEventListener("focusin", onFocus, options)
-        // The focus leaves one element before it reaches the next, so the
-        // cell it goes to is known a moment later.
+        // The next focused element is only known after focusout.
         grid.addEventListener("focusout", () => {
           clearTimeout(focusTimer)
           focusTimer = setTimeout(onFocus, 0)
