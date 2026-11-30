@@ -5,8 +5,8 @@ import { mounted } from "./node.ts"
 import { observe } from "./observe.ts"
 
 /**
- * The view native last reported focused, until it reports it blurred or the
- * view leaves the tree, and the soft keyboard's height while it's shown.
+ * Tracks the focused view and the soft keyboard's height while shown.
+ * Clears the view on blur or when it leaves the tree.
  * `unreliable` is set on Android before API 30, whose keyboard events can be
  * missing, so the keyboard counts as possibly shown, as in React Native.
  *

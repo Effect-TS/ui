@@ -246,9 +246,8 @@ export const make = (options: Options): {
   ) => {
     if (n.shadow !== undefined) ui.dispatchCommand(n.shadow, name, args)
   }
-  // Native reports no blur for a view it unmounts, so the keyboard would stay
-  // up. Blur the focused input while it is still mounted, as React Native's
-  // `TextInput` does when it unmounts.
+  // Unmounting does not blur the input. Blur before unlinking so the mounted
+  // check in blurFocused still passes and native can dismiss the keyboard.
   const leave = (n: NativeNode) => {
     if (!under(focus.node, n)) return
     blurFocused()

@@ -372,7 +372,6 @@ describe("NativeHost", () => {
     host.insertBefore(root, form, undefined)
     host.insertBefore(root, other, undefined)
     host.commit!()
-    // FakeFabric drops a command to an unmounted view, as native does.
     const blurs = () =>
       fabric.commands.filter(([, name]) => name === "blur").length
     const focus = () =>
