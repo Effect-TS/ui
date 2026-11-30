@@ -215,7 +215,8 @@ export const make = (hooks: services.RootHooks, root: Root): Routed => {
       hooks.afterFlush(handle, {
         flush: root.flush(),
         title: instance.tree.head?.title,
-        buildsPendingSince: root.buildsPendingSince
+        buildsPendingSince: root.buildsPendingSince,
+        decoding: state.holding
       })
     },
     detach: () => {

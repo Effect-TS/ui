@@ -700,6 +700,42 @@ describe("history restore of a page whose hydration hasn't settled", {
     }
   )
 
+  it.effect("the initial location and a Back settle once the form's state decodes", () => {
+    const history = Router.memoryHistory("/")
+    const settled: Array<[string, boolean]> = []
+    return Effect.gen(function*() {
+      const { open, root } = yield* visit("late form")
+      assert.deepStrictEqual(settled, [])
+      yield* open
+      yield* tick
+      assert.deepStrictEqual(settled, [["initial", true]])
+      root.send(Msg.Go())
+      yield* tick
+      const latch = yield* Deferred.make<void>()
+      gate = Deferred.await(latch)
+      history.go(-1)
+      yield* tick
+      assert.deepStrictEqual(settled, [["initial", true], ["push", false]])
+      yield* Deferred.succeed(latch, undefined)
+      yield* tick
+      assert.deepStrictEqual(settled, [["initial", true], ["push", false], [
+        "pop",
+        true
+      ]])
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Router.make({
+        routes: Routes,
+        history,
+        onSettled: ({ location }) =>
+          settled.push([
+            location.action,
+            document.querySelector("input") !== null
+          ])
+      }))
+    )
+  })
+
   it.effect("Back runs a component with restore: false from init while another component waits", () => {
     const history = Router.memoryHistory("/")
     return Effect.gen(function*() {
@@ -829,6 +865,7 @@ describe("history restore of a page whose hydration hasn't settled", {
 
   it.effect("Back restores what the user typed in a form a push closed as an earlier Back's state decoded", () => {
     const history = Router.memoryHistory("/")
+    const settled: Array<string> = []
     return Effect.gen(function*() {
       const { app, open, root } = yield* visit("late form")
       yield* open
@@ -845,13 +882,23 @@ describe("history restore of a page whose hydration hasn't settled", {
       yield* tick
       root.send(Msg.Go())
       yield* tick
+      // The push settles without waiting for the superseded Back to decode.
+      const pushed = ["initial 0", "push 1", "push 3"]
+      assert.deepStrictEqual(settled, pushed)
       yield* Deferred.succeed(latch, undefined)
+      yield* tick
+      assert.deepStrictEqual(settled, pushed)
       history.go(-1)
       yield* tick
       assert.strictEqual(app.querySelector("input")!.value, "typed")
     }).pipe(
       Effect.scoped,
-      Effect.provide(Router.make({ routes: Routes, history }))
+      Effect.provide(Router.make({
+        routes: Routes,
+        history,
+        onSettled: ({ location }) =>
+          settled.push(`${location.action} ${location.seq}`)
+      }))
     )
   })
 

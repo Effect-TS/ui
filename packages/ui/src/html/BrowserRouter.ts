@@ -326,8 +326,10 @@ const make = (
     let stopWaiting = () => {}
 
     const onSettled = (settled: Router.Settled) => {
-      stopWaiting()
+      // The browser owns scroll and focus on load, and the late `#hash` watcher keeps waiting.
       const { action, hash } = settled.location
+      if (action === "initial") return
+      stopWaiting()
       if (settled.quiet) {
         // Within the page: no announcement and no focus move, and scroll only for a pop or when asked.
         if (scroll && settled.scroll) {

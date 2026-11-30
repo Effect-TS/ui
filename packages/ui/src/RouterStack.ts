@@ -172,11 +172,6 @@ export interface Options {
   readonly load?: ((href: string) => void) | undefined
   /** Leaves the app, for a move back past the first entry. By default nothing happens. */
   readonly exit?: (() => void) | undefined
-  /**
-   * Called once per navigation, when it settles, with the title the top
-   * screen sets with `Head`.
-   */
-  readonly onSettled?: Router.Options["onSettled"]
 }
 
 /**
@@ -207,8 +202,7 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
           history.index() + delta < 0 ? options.exit?.() : history.go(delta),
         load: options.load ?? (() => {})
       },
-      restore: false,
-      onSettled: options.onSettled
+      restore: false
     })
   }))
 

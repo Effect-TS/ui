@@ -98,11 +98,6 @@ export interface Options {
     | ReadonlyArray<string>
     | ((url: string) => string | undefined)
     | undefined
-  /**
-   * Called once per navigation, when it settles, with the title the top
-   * screen sets with `Head`.
-   */
-  readonly onSettled?: Router.Options["onSettled"]
 }
 
 /**
@@ -203,8 +198,7 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
               Effect.provideService(Native.Device, device)
             )
           )
-        },
-        onSettled: options.onSettled
+        }
       })
     )
   }))
