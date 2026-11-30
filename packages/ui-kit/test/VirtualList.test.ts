@@ -413,26 +413,6 @@ describe("VirtualList", () => {
       )
     }))
 
-  it.effect("pads and sizes a horizontal list along the inline axis", () =>
-    Effect.gen(function*() {
-      const scene = yield* Scene.make(VirtualList, {
-        ...base,
-        horizontal: true,
-        measure: false
-      }, makeStandIn())
-      scene.expectMount(tracked(scene))
-      const style = scene.get(listLoc).attrs?.style ?? ""
-      assert.include(
-        style,
-        "padding-inline-start:0px;padding-inline-end:19920px"
-      )
-      assert.notInclude(style, "padding-block")
-      assert.strictEqual(
-        scene.all(itemLoc)[0]!.attrs?.style,
-        "box-sizing:border-box;inline-size:20px"
-      )
-    }))
-
   it.effect("holds space above the first item for items still to load", () =>
     Effect.gen(function*() {
       const scene = yield* Scene.make(

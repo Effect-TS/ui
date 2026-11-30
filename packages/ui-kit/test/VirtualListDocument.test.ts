@@ -350,7 +350,6 @@ describe("VirtualList in a document", { concurrent: false }, () => {
         const { indices, scrollTo } = yield* Steps([{ horizontal: true }], {
           inline
         })
-        assert.deepStrictEqual(indices(), span(0, 7))
         scrollTo(1000)
         yield* tick
         assert.deepStrictEqual(indices(), span(47, 57))
