@@ -907,10 +907,12 @@ const TrackVirtualList = Mount.makeStream(
           ) {
             send(Virtualizer.Message.RequestedScroll({ scrollTo: fresh }))
           }
+          // A request made while the list is hidden waits until it shows.
           if (
             request !== null &&
             (applied === null ||
-              !Virtualizer.sameScrollTo(applied, request.scrollTo))
+              !Virtualizer.sameScrollTo(applied, request.scrollTo)) &&
+            !hidden()
           ) {
             halt()
             applied = request.scrollTo

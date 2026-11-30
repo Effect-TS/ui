@@ -642,33 +642,35 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), end(1006))
     }))
 
-  it.effect("applies a request made while the viewport is hidden, and holds it through another hide", () =>
+  it.effect("applies a request made while the viewport is hidden once it shows, and holds it through growth and another hide", () =>
     Effect.gen(function*() {
       const scrollTo = { target: VirtualListScrollTarget.End() }
-      const { hide, next, scrollTo: scroll, scrollTop } = yield* Steps([
+      const { hide, next, scrollTop } = yield* Steps([
         {},
         { scrollTo },
-        { scrollTo, count: 1002 }
+        { scrollTo, count: 1002 },
+        { scrollTo, count: 1004 }
       ])
       const end = (count: number) => count * itemSize - 100
       const sync = Effect.gen(function*() {
         document.querySelector(".list")!.append(document.createComment(""))
         yield* tick
       })
-      scroll(4000)
-      yield* tick
-
+      // The scroll's event fires once the viewport is hidden.
+      document.querySelector<HTMLElement>(".viewport")!.scrollTo({ top: 4000 })
       hide(true)
       yield* next
       hide(false)
       yield* sync
       assert.strictEqual(scrollTop(), end(1000))
+      yield* next
+      assert.strictEqual(scrollTop(), end(1002))
 
       hide(true)
       yield* sync
       hide(false)
       yield* next
-      assert.strictEqual(scrollTop(), end(1002))
+      assert.strictEqual(scrollTop(), end(1004))
     }))
 
   it.effect("holds a request at a fractional end up to 1px from the whole-pixel scroll range, until a scroll of 0.5px", () =>
