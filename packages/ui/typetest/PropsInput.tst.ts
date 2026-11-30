@@ -110,6 +110,16 @@ describe("props of other shapes", () => {
     expect(Play.make(Optional, undefined)).type.not.toRaiseError()
   })
 
+  it("{} props take any value but a nullish one or a failing Effect", () => {
+    const NonNullish = withProps(
+      Schema.declare<{}>((value): value is {} => value != null)
+    )
+    expect(Play.make(NonNullish, "text")).type.not.toRaiseError()
+    expect(Play.make(NonNullish, { a: 1 })).type.not.toRaiseError()
+    expect(Play.make).type.not.toBeCallableWith(NonNullish, null)
+    expect(Play.make).type.not.toBeCallableWith(NonNullish, failing)
+  })
+
   it("object props take any object but a failing Effect", () => {
     const ObjectProps = withProps(Schema.ObjectKeyword)
     expect(Play.make(ObjectProps, { a: 1 })).type.not.toRaiseError()

@@ -2168,11 +2168,14 @@ type AnyObject =
 
 /**
  * Props that can't be an Effect. Props with no keys, such as `{}` or
- * `object`, take any object but an Effect, and `any` or `unknown` any value.
+ * `object`, take any value they allow but an Effect, and `any` or
+ * `unknown` any value.
  */
 type PlainProps<Props> = unknown extends Props ? Primitive | AnyObject
   : Props extends Primitive ? Props
-  : Props & ([keyof Props] extends [never] ? AnyObject : NotEffectObject)
+  :
+    & Props
+    & ([keyof Props] extends [never] ? Primitive | AnyObject : NotEffectObject)
 
 /**
  * The events of a component.
