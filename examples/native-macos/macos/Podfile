@@ -11,13 +11,11 @@ target 'EffectUi-macOS' do
   # Run CLI discovery from the JS package so it resolves the macOS platform plugin.
   use_native_modules!(%w[pnpm --dir .. exec react-native config])
 
-  # Flags change depending on the env values.
   flags = get_default_flags()
 
   use_react_native!(
     :path => react_native_path,
     :fabric_enabled => ENV['RCT_NEW_ARCH_ENABLED'] == '1',
-    # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 

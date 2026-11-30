@@ -15,8 +15,6 @@ struct EffectUiApp: App {
   }
 }
 
-// MARK: - App Delegate
-
 class AppDelegate: NSObject, NSApplicationDelegate {
   private let reactNativeDelegate: ReactNativeDelegate
   let reactNativeFactory: RCTReactNativeFactory
@@ -32,8 +30,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 }
 
-// MARK: - React Native Delegate
-
 class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
   override func sourceURL(for bridge: RCTBridge) -> URL? {
     bundleURL()
@@ -47,8 +43,6 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
 #endif
   }
 }
-
-// MARK: - React Native SwiftUI View
 
 struct ReactNativeView: NSViewRepresentable {
   let factory: RCTReactNativeFactory

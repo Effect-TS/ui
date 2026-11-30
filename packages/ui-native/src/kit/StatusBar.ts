@@ -67,7 +67,7 @@ export type Animation = "none" | "fade" | "slide"
 
 const name = "StatusBarManager"
 
-// iOS's setters also take the animation, as macOS's stand-ins do.
+// Only Android's setters lack the animation argument.
 const android = (d: Native.Device) => d.os === "android"
 
 /**

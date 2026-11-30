@@ -1275,9 +1275,8 @@ const mapping = (axis: "x" | "y", tag: number) => ({
   animatedValueTag: tag
 })
 
-// react-native-macos 0.83 sends the scroll events for native animations
-// with the view's `NSView.tag`, which is -1, so none reach the values bound
-// to a scroll view. There the driver sets them from `onScroll`, a frame late.
+// react-native-macos 0.83 tags native animation scroll events with
+// `NSView.tag`, which is -1, so none reach the bound values.
 const relay = (n: NativeNode, type: string, payload: any) => {
   if (type !== "topScroll" || n.host.os !== "macos") return
   const d = drivers.get(n.host)
@@ -1298,7 +1297,7 @@ const bind = (d: Driver, s: Source, view: number, os: string) => {
     if (tag === undefined) continue
     if (s.bound !== 0) {
       m.removeAnimatedEventFromView(s.bound, "onScroll", tag)
-      // Both platforms bind `onScrollEnded` with `onScroll`, but only
+      // Every platform binds `onScrollEnded` with `onScroll`, but only
       // Android removes it with `onScroll`.
       if (os !== "android") {
         m.removeAnimatedEventFromView(s.bound, "onScrollEnded", tag)
@@ -1479,7 +1478,7 @@ const listen = (d: Driver, tag: number, n: NativeNode) => {
   const device = n.host.device
   if (!listening.has(device)) {
     listening.add(device)
-    // iOS sends the events only while the module counts a listener.
+    // iOS and macOS send the events only while the module counts a listener.
     if (n.host.os !== "android") m.addListener?.("onAnimatedValueUpdate")
     device.on("onAnimatedValueUpdate", (data: any) => {
       const n = heard.get(data?.tag)

@@ -100,9 +100,8 @@ export const plugin = (options?: Options | undefined): Plugin => {
     name: "@effect/ui-native/vitest",
     // Ahead of Vite's resolver, which would find react-native itself.
     enforce: "pre",
-    // react-native-macos stands in for react-native, as its CLI has Metro
-    // do. React Native before 0.87 has no `asset-registry` entry point, only
-    // the file.
+    // Swaps in react-native-macos, as its CLI has Metro do. React Native
+    // before 0.87 has only the `asset-registry` file, not the entry point.
     async resolveId(source, importer, resolveOptions) {
       const fork = platform === "macos" && /^react-native(?:\/|$)/.test(source)
       if (!fork && source !== "react-native/asset-registry") return null
