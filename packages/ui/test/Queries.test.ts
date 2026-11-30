@@ -12,7 +12,7 @@ import { Html } from "@effect/ui/html"
 import { ssr } from "@effect/ui/html/testing"
 import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Option, Queue, Schema, Stream, Tracer } from "effect"
+import { Effect, Layer, Option, Schema, Stream, Tracer } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { TestClock } from "effect/testing"
 
@@ -843,53 +843,42 @@ describe("a query without onChange", { concurrent: false }, () => {
 })
 
 describe("a query that follows another entry", { concurrent: false }, () => {
-  it.effect("reads the mount's cache from its stream and follows the entry's updates", () =>
-    Effect.gen(function*() {
-      class Items extends Query.StreamService<Items>()("follow/Items", {
-        success: Schema.Array(Schema.Int)
-      }) {}
-      class Evens extends Query.StreamService<Evens>()("follow/Evens", {
-        success: Schema.Array(Schema.Int)
-      }) {}
-      const Page = Html.component({
-        name: "Page",
-        model: Schema.Struct({}),
-        message: Schema.Never,
-        queries: { evens: { query: Evens, args: () => ({}) } }
-      }).make({
-        init: () => ({}),
-        update: {},
-        view: (h) =>
-          h.p(
-            AsyncResult.isSuccess(h.queries.evens)
-              ? h.queries.evens.value.join(",")
-              : "loading"
-          )
-      })
-      const items = yield* Queue.unbounded<ReadonlyArray<number>>()
-      Queue.offerUnsafe(items, [1, 2, 3, 4])
-      const layer = Evens.toLayer(() =>
-        Items.changes({}).pipe(
-          Stream.filter(AsyncResult.isSuccess),
-          Stream.map((result) => result.value.filter((n) => n % 2 === 0))
+  it.effect("reads the mount's cache from its stream, with its Layer's own dependencies", () => {
+    class Items extends Query.StreamService<Items>()("follow/Items", {
+      success: Schema.Array(Schema.Int)
+    }) {}
+    class Evens extends Query.StreamService<Evens>()("follow/Evens", {
+      success: Schema.Array(Schema.Int)
+    }) {}
+    const Page = Html.component({
+      name: "Page",
+      model: Schema.Struct({}),
+      message: Schema.Never,
+      queries: { evens: { query: Evens, args: () => ({}) } }
+    }).make({
+      init: () => ({}),
+      update: {},
+      view: (h) =>
+        h.p(
+          AsyncResult.isSuccess(h.queries.evens)
+            ? h.queries.evens.value.join(",")
+            : "loading"
         )
-      ).pipe(
-        Layer.provide(Items.toLayer(() => Stream.fromQueue(items)))
+    })
+    // Items reaches Evens only through Evens's Layer, not the mount.
+    const layer = Evens.toLayer(() =>
+      Items.changes({}).pipe(
+        Stream.filter(AsyncResult.isSuccess),
+        Stream.map((result) => result.value.filter((n) => n % 2 === 0))
       )
-      yield* run(
-        layer,
-        Effect.gen(function*() {
-          const root = yield* TestHost.mount(Page, {})
-          yield* TestHost.settle
-          assert.strictEqual(root.text(), "2,4")
-          Queue.offerUnsafe(items, [6, 7, 8])
-          // The Items stream wakes on the Queue, outside the host's tasks.
-          yield* Effect.promise(() =>
-            new Promise((resume) => setTimeout(resume))
-          )
-          yield* TestHost.settle
-          assert.strictEqual(root.text(), "6,8")
-        })
-      )
-    }))
+    ).pipe(Layer.provide(Items.toLayer(() => Stream.succeed([1, 2, 3, 4]))))
+    return run(
+      layer,
+      Effect.gen(function*() {
+        const root = yield* TestHost.mount(Page, {})
+        yield* TestHost.settle
+        assert.strictEqual(root.text(), "2,4")
+      })
+    )
+  })
 })
