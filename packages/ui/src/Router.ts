@@ -830,9 +830,9 @@ export const props = <U extends Routes>(
  * held route, to keep a Model value in step with the URL, such as a draft that
  * resets on Back. The first location is suppressed as it is for a root, so
  * nothing is delivered at mount while its props hold the Router's route. When
- * it is the only subscriber under its parent, a navigation reaches its
- * `update` before its next view, so no view shows the new route with the old
- * value.
+ * the root and that component are the only subscribers, a navigation reaches
+ * the component's `update` before its first view of the new route, so no view
+ * shows the new route with the old value.
  *
  * Use this helper rather than `Router.changes` directly: the browser Router
  * times scroll, announcements and focus from the flush in which the root
@@ -846,11 +846,13 @@ export const props = <U extends Routes>(
  * its props still hold the previous route.
  *
  * Only the subscriber being delivered to waits for its `update` before it
- * renders. Subscribers that share a parent which heard the navigation first,
- * as siblings mounted by an earlier navigation do, render with that parent
- * when the first of them is delivered to: the view of each later one runs
- * once with the new route and its old Model. Each renders again after its own
- * `update`, before the flush commits, so the stale view isn't shown.
+ * renders. With more subscribers below the root, delivering to one renders
+ * every ancestor that already heard the navigation, and the others with it.
+ * Two forms mounted by an earlier navigation hear the next one after the
+ * root, whether they are siblings or each sits in its own wrapper: the view of
+ * the second runs once with the new route and its old Model. It renders again
+ * after its own `update`, before the flush commits, so the stale view isn't
+ * shown.
  *
  * **Example** (A draft that follows the URL)
  *
