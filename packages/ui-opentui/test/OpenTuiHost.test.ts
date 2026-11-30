@@ -421,7 +421,11 @@ describe("OpenTuiHost", () => {
       ]
       let created = 0
       let disposed = 0
-      const next = () => outcomes.shift()!()
+      let calls = 0
+      const next = () => {
+        calls++
+        return outcomes.shift()!()
+      }
       const app = yield* OpenTuiTest.mount(ClipboardApp, {}, {
         clipboard: () => {
           created++
@@ -461,6 +465,10 @@ describe("OpenTuiHost", () => {
       expect(disposed).toBe(0)
       app.setup.renderer.destroy()
       expect(disposed).toBe(1)
+      app.root.send(ClipboardMessage.RequestedWrite({ text: "late" }))
+      yield* app.settle
+      expect(app.root.model()?.results.at(-1)).toBe("failed")
+      expect(calls).toBe(6)
     }))
 
   it.effect("reuses keepAlive children across hide/show and destroys parked nodes on expiry, owner teardown, lazy fallback, and error fallback disposal", () =>

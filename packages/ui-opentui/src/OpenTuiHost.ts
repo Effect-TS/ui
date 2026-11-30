@@ -387,8 +387,8 @@ const makeHostService = (
       if (!renderer.isDestroyed) renderer.destroy()
     },
     clipboardService: () => {
+      if (renderer.isDestroyed) throw new Error("Renderer is destroyed")
       if (clipboard === undefined) {
-        if (renderer.isDestroyed) throw new Error("Renderer is destroyed")
         const created = (options?.clipboard ?? defaultClipboard)(renderer)
         clipboard = created
         renderer.once(OT.CliRenderEvents.DESTROY, () => {
