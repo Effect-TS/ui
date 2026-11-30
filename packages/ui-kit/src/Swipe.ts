@@ -67,7 +67,7 @@
  * - An exiting element can be grabbed again. Pass `directions: []` while it
  *   exits to prevent that.
  *
- * **Example: dismiss a banner to either side**
+ * **Example** (Dismissing a banner to either side)
  *
  * ```ts import.meta.vitest
  * import { Mount, UiSchema } from "@effect/ui"
