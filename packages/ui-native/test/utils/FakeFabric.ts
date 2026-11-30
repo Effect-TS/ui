@@ -53,6 +53,10 @@ export const make = () => {
   // The LayoutAnimation configured for the next completeRoot, and each one's.
   let layout: object | undefined
   const layouts: Array<object | undefined> = []
+  // Lays out each commit, and mounts a task's last one after the task.
+  let layOut: ((nodes: ReadonlyArray<ShadowNode>) => void) | undefined
+  let mounted: ((nodes: ReadonlyArray<ShadowNode>) => void) | undefined
+  let mounting = false
   let handler:
     | ((handle: unknown, type: string, payload: unknown) => void)
     | undefined
@@ -128,6 +132,14 @@ export const make = () => {
       live = next
       layouts.push(layout)
       layout = undefined
+      layOut?.(set)
+      if (mounted !== undefined && !mounting) {
+        mounting = true
+        setTimeout(() => {
+          mounting = false
+          mounted?.(committed)
+        }, 0)
+      }
     },
     registerEventHandler(h) {
       handler = h
@@ -157,6 +169,18 @@ export const make = () => {
     responders,
     /** The LayoutAnimation config of each completeRoot, `undefined` for none. */
     layouts,
+    /**
+     * Lays out each commit with `f`, as Fabric does before `completeRoot`
+     * returns, and calls `mount` with the last one after the JS task, as
+     * React Native mounts a task's commits together.
+     */
+    layOutWith: (
+      f: (nodes: ReadonlyArray<ShadowNode>) => void,
+      mount?: (nodes: ReadonlyArray<ShadowNode>) => void
+    ) => {
+      layOut = f
+      mounted = mount
+    },
     /** Places the view with `tag` on screen, for hit tests and `measure`. */
     place: (n: ShadowNode, rect: readonly [number, number, number, number]) =>
       rects.set(n.tag, rect),

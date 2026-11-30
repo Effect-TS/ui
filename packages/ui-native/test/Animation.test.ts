@@ -257,28 +257,28 @@ const Headers = Native.component({
     Inset: ($, { top }) => $.evolve({ inset: () => top }),
     Pressed: ($) => $.evolve({ presses: (n) => n + 1 })
   },
-  view: (h, model) =>
-    h.scroll.prop("contentInset", { top: model.inset }).pipe(
-      model.sticky
-        ? Animation.stickyHeaders([0, 2], {
-          hiddenOnScroll: model.hiddenOnScroll,
-          inverted: model.inverted
-        })
-        : identity
-    ).children(
+  view: (h, model) => {
+    const header = model.sticky
+      ? Animation.stickyHeader({
+        hiddenOnScroll: model.hiddenOnScroll,
+        inverted: model.inverted
+      })
+      : identity
+    return h.scroll.prop("contentInset", { top: model.inset }).children(
       // Not a child native counts.
       RefreshControl(h),
       h.view.style({
         height: 50,
         zIndex: 3,
         transform: [{ scale: model.presses > 1 ? 3 : 2 }]
-      }).on("press", { _tag: "Pressed" }).children(
+      }).on("press", { _tag: "Pressed" }).pipe(header).children(
         h.text("A " + model.presses)
       ),
       h.view.style({ height: 300 }),
-      h.view.style({ height: 40 }).children(h.text("B")),
+      h.view.style({ height: 40 }).pipe(header).children(h.text("B")),
       h.view.style({ height: 600 })
     )
+  }
 })
 
 // A header that is a scroll view with a header of its own.
@@ -290,10 +290,13 @@ const Nested = Native.component({
   init: () => ({ inner: true }),
   update: { Flip: ($) => $.evolve({ inner: (inner) => !inner }) },
   view: (h, model) =>
-    h.scroll.pipe(Animation.stickyHeaders([0])).children(
-      h.scroll.style({ height: 50, zIndex: 3 }).pipe(
-        model.inner ? Animation.stickyHeaders([0]) : identity
-      ).children(h.view.style({ height: 20 })),
+    h.scroll.children(
+      h.scroll.style({ height: 50, zIndex: 3 }).pipe(Animation.stickyHeader())
+        .children(
+          h.view.style({ height: 20 }).pipe(
+            model.inner ? Animation.stickyHeader() : identity
+          )
+        ),
       h.view.style({ height: 600 })
     )
 })
@@ -561,6 +564,31 @@ describe("Animation", { concurrent: false }, () => {
       }
     })
   }
+
+  it("measures only the headers and their scroll view when a header changes", async () => {
+    animated.ios(true)
+    const t = await headers("ios")
+    t.place(0, 350)
+    await t.settle()
+    const ui = t.fabric.ui
+    const measure = ui.getBoundingClientRect
+    const measured = new Set<number>()
+    ui.getBoundingClientRect = (node, transform) => {
+      measured.add((node as FakeFabric.ShadowNode).tag)
+      return measure(node, transform)
+    }
+    try {
+      t.root.send({ _tag: "Pressed" })
+      await t.settle()
+      const rows = [300, 600].map((height) =>
+        t.find((n) => n.props.height === height).tag
+      )
+      assert.isTrue(measured.has(t.a().tag))
+      assert.isFalse(rows.some((tag) => measured.has(tag)))
+    } finally {
+      ui.getBoundingClientRect = measure
+    }
+  })
 
   it("hides a docked header while scrolling down, docks inverted headers at the bottom, and below a top inset", async () => {
     animated.ios(true)

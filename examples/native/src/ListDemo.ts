@@ -1,9 +1,10 @@
 // A long list on `VirtualList`: 10,000 rows of mixed heights in sections,
 // with jumps, rows added at either end and rows that grow.
-import { Pressable, VirtualList } from "@effect/ui-native/kit"
+import { Animation, Pressable, VirtualList } from "@effect/ui-native/kit"
 import * as Native from "@effect/ui-native/Native"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Virtualizer from "@effect/ui/Virtualizer"
+import { identity } from "effect/Function"
 import * as Schema from "effect/Schema"
 
 const Message = UiSchema.TaggedEnum({
@@ -145,7 +146,9 @@ export const ListDemo = Native.component({
                 const row = model.rows[index]!
                 const header = row % section === 0
                 return list.item({
-                  element: h.view.key(keys[index]!).style(
+                  element: h.view.key(keys[index]!).pipe(
+                    header ? Animation.stickyHeader() : identity
+                  ).style(
                     header
                       ? {
                         backgroundColor: "#1f2937",

@@ -42,9 +42,14 @@
  * `scrolling` turns `true` when a drag begins and `false` when the
  * momentum after it ends, or 100ms after a drag that has none.
  *
- * `sticky` keeps the last sticky item at or before the viewport's start
- * mounted at its own offset, such as the header of the section on screen.
- * It does not pin the item to the viewport.
+ * `sticky` keeps the last sticky item before the rendered ones mounted at
+ * its own offset, so the header of the section on screen is there. Mark
+ * those items with `Animation.stickyHeader` to dock them. Then a vertical
+ * list keeps the items it renders where native laid them out: a changed
+ * estimate, a row measured above them or items added before them leave
+ * them in place, and the spacers between them take the difference. So a
+ * docked header doesn't move under the native driver, which on iOS would
+ * show it out of place for a frame.
  *
  * **Example** (A list of rows)
  *
@@ -91,6 +96,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import { props as setters } from "../internal/kinds.ts"
 import * as Native from "../Native.ts"
 import type { NativeNode } from "../NativeHost.ts"
 
@@ -636,8 +642,10 @@ export const VirtualList = Native.component({
         )
     )
 
+    // Marked for docked headers, which keep the items in place.
+    const marks = setters.has("virtualListSpacer")
     const spacer = (name: string, size: number, placed = false) => {
-      const element = new Native.ViewElement<
+      let element = new Native.ViewElement<
         never,
         never,
         Native.ViewEvents,
@@ -645,6 +653,12 @@ export const VirtualList = Native.component({
       >("view")
         .key("virtual-list:" + name)
         .style({ [axis]: Math.max(0, size) })
+      if (marks) {
+        element = element.prop(
+          "virtualListSpacer",
+          placed ? plan.items[0] === 0 : name
+        )
+      }
       return View.toNode(placed ? spacerPart(element) : element)
     }
 

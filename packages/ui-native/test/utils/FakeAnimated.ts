@@ -34,6 +34,7 @@ export const make = (
   const kept = new Map<number, Record<string, unknown>>()
   const queued: Array<() => void> = []
   let ios = false
+  let late = false
   let open = false
   const need = (tag: number) => {
     const node = nodes.get(tag)
@@ -207,7 +208,7 @@ export const make = (
       (...args: Array<any>) => {
         if (!ios || name.endsWith("OperationBatch")) return (op as any)(...args)
         queued.push(() => (op as any)(...args))
-        if (flushed.includes(name)) {
+        if (flushed.includes(name) && !late) {
           for (const run of queued.splice(0)) run()
         }
       }
@@ -215,9 +216,18 @@ export const make = (
   ) as typeof module
   return {
     module: deferred,
-    /** Holds graph operations as iOS does, until one it flushes. */
-    ios: (on: boolean) => {
+    /**
+     * Holds graph operations as iOS does, until one it flushes. With `lag`,
+     * the ones it flushes also wait for `flush`, as iOS may run them after
+     * the mount of the same JS task shows.
+     */
+    ios: (on: boolean, lag = false) => {
       ios = on
+      late = lag
+    },
+    /** Runs the held graph operations, as iOS does after a mount. */
+    flush: () => {
+      for (const run of queued.splice(0)) run()
     },
     /** The animated props view `tag` shows, live or kept from the driver. */
     view: shown,

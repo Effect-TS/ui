@@ -52,9 +52,12 @@ describe("Native.Element", () => {
   })
 
   it("pipes a root's builder, keeping its class", () => {
-    expect(h.scroll.pipe(Animation.stickyHeaders([0]))).type.toBe<
+    expect(h.scroll.pipe(Animation.source("list"))).type.toBe<
       Native.ScrollElement<never, never, Native.ScrollEvents, "scroll">
     >()
-    expect(h.view.pipe).type.not.toBeCallableWith(Animation.stickyHeaders([0]))
+    expect(h.view.pipe).type.not.toBeCallableWith(Animation.source("list"))
+    expect(h.text.pipe(Animation.stickyHeader())).type.toBe<
+      Native.TextElement<never, never, Native.TextEvents, "text">
+    >()
   })
 })

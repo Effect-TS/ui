@@ -13,8 +13,8 @@
  * `set` shows values on a `named` element at once, with no render, so a
  * `Pan` can move a view with each touch.
  *
- * `stickyHeaders` docks children of a scroll view as it scrolls past them,
- * as React Native's `stickyHeaderIndices` does.
+ * `stickyHeader` docks a child of a scroll view as it scrolls past it, as
+ * React Native's `stickyHeaderIndices` does.
  *
  * Nothing about an animation is kept in the Model. The `animationEnd` event
  * fires when every target of the element has been reached, so `update` can
@@ -50,10 +50,10 @@
  * )
  *
  * // Section titles that dock at the top as the list scrolls past them.
- * h.scroll.pipe(Animation.stickyHeaders([0, 2])).children(
- *   h.text("Fruit"),
+ * h.scroll.children(
+ *   h.view.pipe(Animation.stickyHeader()).children(h.text("Fruit")),
  *   fruit,
- *   h.text("Vegetables"),
+ *   h.view.pipe(Animation.stickyHeader()).children(h.text("Vegetables")),
  *   vegetables
  * )
  *
@@ -70,6 +70,7 @@
  */
 import * as View from "@effect/ui/View"
 import { dual } from "effect/Function"
+import { hold, installHold, record, unhold } from "../internal/hold.ts"
 import { commits, listeners, precommits, props } from "../internal/kinds.ts"
 import { container, mounted, rootOf, surface } from "../internal/node.ts"
 import { rectOf } from "../internal/touch.ts"
@@ -397,64 +398,61 @@ export const source: {
 )
 
 /**
- * Docks children of the scroll view at the top while it scrolls past them,
- * as React Native's `stickyHeaderIndices` does. `indices` count the
- * scroll view's children, and each header is pushed up by the next one.
+ * Docks the element at the top of the scroll view around it while the
+ * scroll passes it, as React Native's `stickyHeaderIndices` does. Mark
+ * children of the scroll view; the next marked child pushes a docked one
+ * up.
  *
  * **Details**
  *
  * - `hiddenOnScroll`, as `stickyHeaderHiddenOnScroll`: a docked header
  *   hides as the list scrolls down and comes back as it scrolls up.
- * - `inverted`, as `invertStickyHeaders`: headers dock at the bottom,
+ * - `inverted`, as `invertStickyHeaders`: the header docks at the bottom,
  *   for a list that starts at its end.
  *
- * The native driver moves the headers on the UI thread. Shortly after the
- * scroll stops, their position is committed, so a press on a docked header
- * lands on it. A header shows above the rows (`zIndex` 10) and the driver
- * owns its `transform`; its own come back once it stops being a header.
- * Headers dock below a `contentInset` top.
+ * The native driver moves the headers on the UI thread, from where native
+ * laid them out. Shortly after the scroll stops, their position is
+ * committed, so a press on a docked header lands on it. A header shows
+ * above the rows (`zIndex` 10) and the driver owns its `transform`; its
+ * own come back once it stops being a header. Headers dock below a
+ * `contentInset` top.
  *
  * **Gotchas**
  *
- * Headers dock along `y` only. A `scrollEventThrottle` of 17 ms or more
- * makes docking lag the scroll. On Android, don't set
- * `removeClippedSubviews` on the scroll view.
+ * Only a direct child of the scroll view docks. Headers dock along `y`
+ * only. A `scrollEventThrottle` of 17 ms or more makes docking lag the
+ * scroll. On Android, don't set `removeClippedSubviews` on the scroll view.
+ *
+ * When a docked header's layout moves, iOS shows it off by as much for a
+ * frame, until the driver has its new place. A vertical `VirtualList` whose
+ * `sticky` items are headers keeps the items it renders where native laid
+ * them out.
  *
  * @stability experimental
  * @category combinators
  * @since 0.1.0
  */
-export const stickyHeaders: {
+export const stickyHeader: {
   (
-    indices: ReadonlyArray<number>,
     options?: StickyOptions
-  ): <B extends Native.ViewElement<any, any, any, "scroll">>(self: B) => B
-  <B extends Native.ViewElement<any, any, any, "scroll">>(
+  ): <B extends Native.Element<any, any, any, any, any>>(self: B) => B
+  <B extends Native.Element<any, any, any, any, any>>(
     self: B,
-    indices: ReadonlyArray<number>,
     options?: StickyOptions
   ): B
 } = /* @__PURE__ */ dual(
   (args) => View.isElementBuilder(args[0]),
-  (
-    self: Native.ViewElement<unknown>,
-    indices: ReadonlyArray<number>,
-    options?: StickyOptions
-  ) => {
+  (self: Native.Element<unknown>, options?: StickyOptions) => {
     installSticky()
-    return self.prop(
-      "stickyHeaders",
-      indices.length === 0 ? undefined : {
-        indices,
-        hiddenOnScroll: options?.hiddenOnScroll === true,
-        inverted: options?.inverted === true
-      }
-    )
+    return self.prop("stickyHeader", {
+      hiddenOnScroll: options?.hiddenOnScroll === true,
+      inverted: options?.inverted === true
+    })
   }
 )
 
 /**
- * Options of {@link stickyHeaders}.
+ * Options of {@link stickyHeader}.
  *
  * @stability experimental
  * @category models
@@ -637,28 +635,29 @@ interface Source {
   inset: number
   x?: number | undefined
   y?: number | undefined
+  /** Where native last reported its view scrolled to. */
+  seen?: { readonly x: number; readonly y: number } | undefined
   /** A scroll view's sticky headers' own, kept while it is in the tree. */
   pinned?: boolean | undefined
 }
 
 interface Sticky {
-  options:
-    | {
-      readonly indices: ReadonlyArray<number>
-      readonly hiddenOnScroll: boolean
-      readonly inverted: boolean
-    }
-    | undefined
   /** The name of the source the headers follow, private to the scroll view. */
   readonly source: string
-  /** The children at `indices`, as of the last commit. */
-  kids: ReadonlyArray<NativeNode | undefined>
+  /** The marked children, in order, as of the last commit. */
+  kids: ReadonlyArray<NativeNode>
   readonly headers: Set<NativeNode>
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
+interface Marked {
+  readonly hiddenOnScroll: boolean
+  readonly inverted: boolean
+}
+
 interface Header {
   readonly st: Sticky
+  options: Marked
   /** The layout `layer` is for, to rebuild it only when that changes. */
   key: string | undefined
   /** The transform shown in place of the node's own. */
@@ -676,6 +675,8 @@ interface Driver {
   readonly sources: Map<string, Source>
   /** The scroll views with sticky headers. */
   readonly sticky: Map<NativeNode, Sticky>
+  /** The elements marked as headers. */
+  readonly marked: Map<NativeNode, Marked>
 }
 
 /** The part of `NativeAnimatedModule` the driver uses. */
@@ -724,12 +725,15 @@ const kept = new WeakMap<NativeNode, Record<string, unknown>>()
 const stickySources = new WeakMap<NativeNode, string>()
 // The devices whose value reports are followed.
 const listening = new WeakSet<Native.Device>()
-// The sticky headers' part of the driver, set by the first `stickyHeaders`
+// The sticky headers' part of the driver, set by the first `stickyHeader`
 // so that apps that dock no headers bundle none of it.
 let docking:
   | {
-    /** Lays the headers out from the last commit. */
-    readonly measure: (d: Driver) => void
+    /**
+     * Holds the items and lays the headers out from the last commit, and
+     * whether that changed the tree.
+     */
+    readonly measure: (d: Driver) => boolean
     readonly listen: (d: Driver, tag: number, n: NativeNode) => void
     readonly unlisten: (d: Driver, tag: number) => void
   }
@@ -750,20 +754,30 @@ const install = () => {
   props.set("animationSource", setSource)
   props.set("animationName", setName)
   commits.add(flush)
+  listeners.add(follow)
 }
 
 const installSticky = () => {
   if (docking !== undefined) return
   install()
-  props.set("stickyHeaders", setSticky)
+  props.set("stickyHeader", setHeader)
   props.set("zIndex", keep("zIndex"))
   props.set("transform", keep("transform"))
   props.set("onLayout", keep("onLayout"))
   precommits.add(assign)
-  listeners.add(follow)
+  precommits.add(recordItems)
+  installHold()
   docking = {
     measure: (d) => {
-      for (const [n, st] of d.sticky) if (mounted(n)) measure(d, n, st)
+      const at = scrolledIn(d)
+      let dirty = false
+      for (const [n, st] of d.sticky) {
+        if (!mounted(n)) continue
+        hold(n, (k) => d.marked.get(k)?.inverted === false, at(st.source, "y"))
+        measure(d, n, st)
+        dirty ||= rootOf(n).dirty
+      }
+      return dirty
     },
     listen,
     unlisten: (d, tag) => {
@@ -807,9 +821,35 @@ const restore = (n: NativeNode, keys: ReadonlyArray<string>) => {
 }
 
 // Lays the headers out again when native changes the layout of one, or of
-// a scroll view with headers, which React Native follows with `onLayout`.
-const follow = (n: NativeNode, type: string) => {
+// a scroll view with headers, which React Native follows with `onLayout`,
+// and keeps where each source is scrolled to.
+const follow = (n: NativeNode, type: string, payload: any) => {
   if (type === "topLayout" && kept.has(n)) n.host.commit()
+  else if (type === "topScroll") {
+    const d = drivers.get(n.host)
+    if (d != null) {
+      for (const s of d.sources.values()) {
+        if (s.node === n) s.seen = payload?.contentOffset
+      }
+    }
+  }
+}
+
+// How deep `flush` has nested commits, to put what docking changed in the
+// commit native mounts at the end of this JS task.
+let again = 0
+
+// Notes where the items of each scroll view with headers are before the
+// commit, for `hold`. A nested commit keeps what the first one noted.
+const recordItems = (host: Native.ViewHost) => {
+  const d = drivers.get(host)
+  if (d != null && again === 0) record(d.sticky.keys())
+}
+
+// Where the source's value node is now, as native scrolled it.
+const scrolledIn = (d: Driver) => (source: string, axis: "x" | "y") => {
+  const s = d.sources.get(source)
+  return s === undefined ? 0 : (s.seen?.[axis] ?? s.start) + s.inset
 }
 
 const driverOf = (host: Native.ViewHost): Driver | null => {
@@ -826,7 +866,8 @@ const driverOf = (host: Native.ViewHost): Driver | null => {
         batching: false,
         entries: new Map(),
         sources: new Map(),
-        sticky: new Map()
+        sticky: new Map(),
+        marked: new Map()
       }
     )
   }
@@ -886,6 +927,17 @@ const show = (d: Driver, n: NativeNode, host: Native.ViewHost) => {
     if (released && entry.graph?.props.some((c) => c.view !== 0)) {
       host.recreate(n.outer ?? n)
     }
+    // Native has no graph for the view yet, and iOS may mount it before the
+    // graph, so its props show the first frame.
+    if (entry.graph === undefined) {
+      const at = scrolledIn(d)
+      for (const key in spec) {
+        const layer = spec[key]!
+        if (layer !== entry.spec?.[key]) {
+          host.set(n, key, resolve(layer.from ?? layer.value, true, at))
+        }
+      }
+    }
     entry.spec = spec
     return
   }
@@ -902,9 +954,10 @@ const show = (d: Driver, n: NativeNode, host: Native.ViewHost) => {
   // Fabric flattens a view with no visual props, leaving the driver nothing
   // to update.
   host.set(n, "collapsable", false)
+  const at = scrolledIn(d)
   for (const key in spec) {
     const layer = spec[key]!
-    host.set(n, key, resolve(layer.from ?? layer.value, true))
+    host.set(n, key, resolve(layer.from ?? layer.value, true, at))
   }
 }
 
@@ -925,48 +978,43 @@ const setSource = (n: NativeNode, name: unknown, host: Native.ViewHost) => {
   if (typeof name === "string") sourceOf(d, name).node = n
 }
 
-const setSticky = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
+const setHeader = (n: NativeNode, value: unknown, host: Native.ViewHost) => {
   const d = driverOf(host)
   if (d === null) return
-  const options = value as Sticky["options"]
-  const st = d.sticky.get(n)
-  if (st !== undefined) st.options = options
-  else if (options !== undefined) {
+  if (value === undefined) d.marked.delete(n)
+  else d.marked.set(n, value as Marked)
+}
+
+// Before a commit: makes the marked children of each scroll view's content
+// its headers, and forgets scroll views without headers or out of the tree.
+const assign = (host: Native.ViewHost) => {
+  const d = drivers.get(host)
+  if (d == null) return
+  const found = new Map<NativeNode, Array<NativeNode>>()
+  for (const h of d.marked.keys()) {
+    const top = rootOf(h).kind
+    // A node outside a surface or a kept child's container has been dropped.
+    if (top !== surface && top !== container) {
+      d.marked.delete(h)
+      continue
+    }
+    const n = h.parent?.parent
+    if (n !== undefined && n.inner === h.parent) found.set(n, [])
+  }
+  for (const [n, kids] of found) {
+    for (let k = n.inner!.first; k !== undefined; k = k.next) {
+      if (d.marked.has(k)) kids.push(k)
+    }
+    if (d.sticky.has(n)) continue
     replace(n, { onLayout: true })
     let source = stickySources.get(n)
     if (source === undefined) {
       stickySources.set(n, source = "sticky " + (lastTag += 1))
     }
-    d.sticky.set(n, {
-      options,
-      source,
-      kids: [],
-      headers: new Set(),
-      timer: undefined
-    })
+    d.sticky.set(n, { source, kids, headers: new Set(), timer: undefined })
   }
-}
-
-// Before a commit: makes the children at each scroll view's indices its
-// headers, and forgets scroll views without headers or out of the tree.
-const assign = (host: Native.ViewHost) => {
-  const d = drivers.get(host)
-  if (d == null) return
   for (const [n, st] of d.sticky) {
-    const top = rootOf(n).kind
-    const options = st.options
-    const live = options !== undefined &&
-      (top === surface || top === container)
-    const kids: Array<NativeNode | undefined> = []
-    if (live) {
-      let i = 0
-      for (let k = n.inner!.first; k !== undefined; k = k.next) {
-        // A wrapper such as `RefreshControl` isn't a child native counts.
-        if (k.kind.attach !== undefined) continue
-        const at = options.indices.indexOf(i++)
-        if (at !== -1) kids[at] = k
-      }
-    }
+    const kids = found.get(n) ?? []
     st.kids = kids
     for (const h of st.headers) {
       if (kids.includes(h)) continue
@@ -978,14 +1026,25 @@ const assign = (host: Native.ViewHost) => {
       restore(h, d.sticky.has(h) ? keys.slice(0, 2) : keys)
     }
     for (const h of kids) {
-      if (h === undefined || st.headers.has(h)) continue
+      const options = d.marked.get(h)!
+      const header = headers.get(h)
+      if (header !== undefined) {
+        header.options = options
+        continue
+      }
       st.headers.add(h)
-      headers.set(h, { st, key: undefined, layer: undefined, value: undefined })
+      headers.set(h, {
+        st,
+        options,
+        key: undefined,
+        layer: undefined,
+        value: undefined
+      })
       // As React Native's `ScrollViewStickyHeader`, above the rows.
       replace(h, { zIndex: 10, transform: undefined, onLayout: true })
       translate(d, h)
     }
-    if (live) {
+    if (kids.length > 0) {
       // As React Native's `ScrollView`: the offset starts at `contentOffset`
       // plus a top inset, which iOS reports as a negative offset at rest.
       // The value stays bound until the view leaves the tree, so headers
@@ -1002,6 +1061,7 @@ const assign = (host: Native.ViewHost) => {
     } else {
       clearTimeout(st.timer)
       d.sticky.delete(n)
+      unhold(n)
       restore(n, headers.has(n) ? [] : ["onLayout"])
     }
   }
@@ -1011,16 +1071,16 @@ const assign = (host: Native.ViewHost) => {
 // the headers out, as React Native's `ScrollViewStickyHeader` does.
 const measure = (d: Driver, n: NativeNode, st: Sticky) => {
   const content = rectOf(n.inner!, false)
-  const height = st.options?.inverted ? rectOf(n, false)?.[3] : undefined
+  let height: number | undefined
   // Each header meets the next one's top.
   let next: number | undefined
   for (let i = st.kids.length - 1; i >= 0; i--) {
-    const h = st.kids[i]
-    const rect = h === undefined || content == null
-      ? undefined
-      : rectOf(h, false)
+    const h = st.kids[i]!
+    const rect = content == null ? undefined : rectOf(h, false)
     const y = rect == null ? undefined : rect[1]! - content![1]!
-    if (h !== undefined) translate(d, h, y, rect?.[3], next, height)
+    const inverted = headers.get(h)?.options.inverted
+    if (inverted) height ??= rectOf(n, false)?.[3]
+    translate(d, h, y, rect?.[3], next, inverted ? height : undefined)
     next = y
   }
 }
@@ -1036,8 +1096,8 @@ const translate = (
   height?: number
 ) => {
   const header = headers.get(h)!
-  const { source, options } = header.st
-  const { hiddenOnScroll, inverted } = options!
+  const { source } = header.st
+  const { hiddenOnScroll, inverted } = header.options
   const key = [at, size, next, height, hiddenOnScroll, inverted].join()
   if (key === header.key) return
   header.key = key
@@ -1117,37 +1177,43 @@ const sourceOf = (d: Driver, name: string): Source => {
   return s
 }
 
-// A style key's value, with scrolls at offset 0 when `at0`, or else
-// `undefined` if it holds an expression.
-const resolve = (value: Layer["value"], at0: boolean): unknown => {
+// A style key's value, with scrolls where `at` has them, or at 0, when
+// `now`, or else `undefined` if it holds an expression.
+const resolve = (
+  value: Layer["value"],
+  now: boolean,
+  at?: Scrolled
+): unknown => {
   if (typeof value === "number") return value
   if (!Array.isArray(value)) {
-    return at0 ? evaluate(value as Expression) : undefined
+    return now ? evaluate(value as Expression, at) : undefined
   }
   const out: Array<object> = []
   for (const item of value as Transforms) {
     for (const key in item) {
       const v = item[key as TransformKey]!
-      if (typeof v !== "number" && !at0) return undefined
-      out.push({ [key]: evaluate(v) })
+      if (typeof v !== "number" && !now) return undefined
+      out.push({ [key]: evaluate(v, at) })
     }
   }
   return out
 }
 
-const evaluate = (v: Value): number => {
+type Scrolled = (source: string, axis: "x" | "y") => number
+
+const evaluate = (v: Value, scrolled?: Scrolled): number => {
   if (typeof v === "number") return v
   switch (v._tag) {
     case "Scroll":
-      return 0
+      return scrolled?.(v.source, v.axis) ?? 0
     case "Add":
-      return evaluate(v.left) + evaluate(v.right)
+      return evaluate(v.left, scrolled) + evaluate(v.right, scrolled)
     case "Multiply":
-      return evaluate(v.left) * evaluate(v.right)
+      return evaluate(v.left, scrolled) * evaluate(v.right, scrolled)
     case "DiffClamp":
-      return Math.min(Math.max(evaluate(v.input), v.min), v.max)
+      return Math.min(Math.max(evaluate(v.input, scrolled), v.min), v.max)
     case "Interpolate": {
-      const x = evaluate(v.input)
+      const x = evaluate(v.input, scrolled)
       const at = v.inputRange
       const to = v.outputRange
       const last = at.length - 1
@@ -1214,7 +1280,18 @@ const flush = (host: Native.ViewHost) => {
   }
   const d = drivers.get(host)
   if (d == null) return
-  docking?.measure(d)
+  // Fabric lays a commit out before it returns, and React Native mounts a
+  // task's commits together, so a header shows where it docks in its first
+  // frame.
+  if (docking?.measure(d) === true && again < 2) {
+    again++
+    try {
+      host.commit()
+    } finally {
+      again--
+    }
+    return
+  }
   for (const [n, e] of d.entries) {
     const top = rootOf(n).kind
     // A node outside a surface or a kept child's container has been dropped.

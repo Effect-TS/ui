@@ -150,6 +150,19 @@ NativeApp.register(NativeApp.mount(App, {}))
         "src/networking.ts",
         app(`import "@effect/ui-native/networking"`, "")
       )
+      const list = (pin: string) =>
+        app(
+          `import { Animation, VirtualList } from "@effect/ui-native/kit"`,
+          `VirtualList(h, {
+  props: { count: 100, itemSize: 48, sticky: [0] },
+  view: (list) =>
+    list.list(h.scroll).children(
+      list.items.map((index) => list.item({ element: h.view${pin}, index }))
+    )
+})`
+        )
+      write("src/list.ts", list(""))
+      write("src/pinned.ts", list(".pipe(Animation.stickyHeader())"))
       const bundle = async (entry: string) => {
         const config = await NativeMetro.withEffectUi<NativeMetro.MetroConfig>(
           { projectRoot: root, resolver: { sourceExts: ["ts", "js"] } },
@@ -168,6 +181,9 @@ NativeApp.register(NativeApp.mount(App, {}))
       assert.notInclude(css, "processBoxShadow")
       assert.notInclude(css, "AndroidSwitch")
       assert.notInclude(css, "activityIndicator")
+      // A list that doesn't dock its headers keeps none of the hold.
+      assert.notInclude(await bundle("src/list.ts"), "installHold")
+      assert.include(await bundle("src/pinned.ts"), "installHold")
       const networking = await bundle("src/networking.ts")
       assert.include(networking, "react-native/Libraries/Core/setUpXHR")
     },
