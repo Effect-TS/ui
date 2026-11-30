@@ -1664,8 +1664,6 @@ describe("Runtime", () => {
           view: (h) =>
             h.el("main", [Toolbar(h, { props: {} }), List(h, { props: {} })])
         })
-        // The causedBy of row a's Unmounted and CommandInterrupted, and the seq
-        // of the update at `by`.
         const teardown = Effect.fnUntraced(
           function*(by: string, ...clicks: ReadonlyArray<string>) {
             const root = yield* TestHost.mount(App, {})
@@ -1695,7 +1693,6 @@ describe("Runtime", () => {
             )
           )
         )
-        // The row's own delete patches the list, which unmounts the row.
         const [unmounted, interrupted, own] = yield* teardown(
           "/App/List[]/Row[a]",
           "delete a"

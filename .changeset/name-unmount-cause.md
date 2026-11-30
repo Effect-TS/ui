@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-A render caused by a query change now carries that change's `causedBy`, so the `Unmounted` and `CommandInterrupted` entries of a row removed by an optimistic patch name the update that issued it.
+Preserve `causedBy` through query-driven renders so `Unmounted` and `CommandInterrupted` link back to the issuing update. Model and prop changes take precedence; distinct query origins sharing a render leave it unattributed.

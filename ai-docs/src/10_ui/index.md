@@ -323,18 +323,19 @@ A mapped Command takes its own value in `s.resolve`, or its typed error in
 
 #### Issue Commands from an instance that stays mounted
 
-Every Command run belongs to the instance that issued it and is interrupted
-when that instance unmounts, whatever its kind or mode. A run that hasn't
-started never does, and its optimistic patches roll back. So a row whose
-optimistic delete removes it issues the delete from the list: from the row,
-the patch unmounts the row, the run is interrupted and the row comes back.
-Likewise, a save that must outlive its page is issued by the layout.
+Every Command run belongs to the instance that issued it. On unmount, the
+runtime requests interruption of started runs and cancels pending runs,
+regardless of the Command's kind or mode.
 
-`Effect.uninterruptible` around a handler lets a run that has started finish
-after its instance unmounts. It can't keep a run that hasn't started, such as
-one queued behind its group, and the run's result or failure reaches no
-`update`. For the row's own optimistic delete, the message log links the
-interruption back to the delete update.
+Issue an optimistic row delete from the list. If the row issues it, the
+patch removes the row, interrupting the delete; the patch rolls back and
+the row reappears. Issue a save from the layout if it must outlive the page.
+For the row's own optimistic delete, the message log links the interruption
+back to the delete update.
+
+Wrapping a handler in `Effect.uninterruptible` lets a started run finish
+after unmount, but its result or failure reaches no `update`. It cannot
+preserve a pending run, such as one queued behind its group.
 
 #### Tracing a workflow
 

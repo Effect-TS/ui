@@ -33,8 +33,9 @@ export const make = (
 ): Recording => {
   const numbers = new WeakMap<Kernel.Instance, number>()
   const seqs = new WeakMap<Kernel.Instance, number>()
-  // A render's cause: a model or prop change's seq, a query change's negated
-  // seq, which those override, or 0 when distinct query changes share it.
+  // Pending render cause: positive seq for model/props, negative for queries,
+  // zero for distinct query origins. Model/props take precedence. Seqs start
+  // at 1; rendering restores positive seqs and omits zero from the log.
   const causes = new WeakMap<Kernel.Instance, number>()
   const outer: Array<number | Starting | undefined> = []
   let born = 0
