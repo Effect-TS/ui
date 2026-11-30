@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import * as Stream from "effect/Stream"
 import { assert, describe, it } from "vitest"
 import * as FakeDevice from "./utils/FakeDevice.ts"
 import * as FakeFabric from "./utils/FakeFabric.ts"
@@ -152,7 +153,6 @@ const NestedApp = makeApp(true)
 
 const start = async (launched: string | null = null, nested = false) => {
   let router: Router.Router | undefined
-  const titles: Array<string | undefined> = []
   const back = FakeDevice.module()
   const linking = FakeDevice.module({
     getInitialURL: () => Promise.resolve(launched),
@@ -169,8 +169,7 @@ const start = async (launched: string | null = null, nested = false) => {
       const context = yield* Layer.build(
         NativeRouter.layer({
           routes: AppRoute,
-          prefixes: ["myapp://"],
-          onSettled: ({ title }) => titles.push(title)
+          prefixes: ["myapp://"]
         })
       )
       router = Context.get(context, Router.Router)
@@ -214,7 +213,6 @@ const start = async (launched: string | null = null, nested = false) => {
       await settle()
     },
     router: router!,
-    titles,
     shown,
     press,
     back: back_,
@@ -456,11 +454,19 @@ describe("NativeRouter", { concurrent: false }, () => {
 
   it("settles with the top screen's title, and announces nothing", async () => {
     const app = await start()
+    // Subscribed after the first screen settled, which it still sees.
+    const titles = Effect.runPromise(
+      app.router.settled.pipe(
+        Stream.map(({ title }) => title),
+        Stream.take(3),
+        Stream.runCollect
+      )
+    )
     await app.press("Ada")
     await app.settle()
     await app.back()
     await app.settle()
-    assert.deepStrictEqual(app.titles, ["Person 1", "Home"])
+    assert.deepStrictEqual(await titles, ["Home", "Person 1", "Home"])
     assert.deepStrictEqual(app.announced(), [])
     await app.close()
   })

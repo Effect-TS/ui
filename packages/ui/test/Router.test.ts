@@ -269,11 +269,11 @@ describe("Router", { concurrent: false }, () => {
       assert.strictEqual(yield* router.navigate("/other"), "navigated")
       yield* TestHost.settle
       assert.strictEqual(root.text(), "Home")
-      assert.deepStrictEqual(settled, [])
+      assert.deepStrictEqual(settled, ["Home"])
       root.send(Message.Follow({ on: true }))
       yield* TestHost.settle
       assert.strictEqual(root.text(), "Other")
-      assert.deepStrictEqual(settled, ["Other"])
+      assert.deepStrictEqual(settled, ["Home", "Other"])
     }).pipe(
       Effect.provide(Router.make({
         routes,
@@ -400,6 +400,7 @@ describe("Router", { concurrent: false }, () => {
             done
           ) => [done.location.action, done.location.url, done.title]),
           [
+            ["initial", "/", "Home · App"],
             ["push", "/people/1", "Loading · App"]
           ]
         )
@@ -415,6 +416,7 @@ describe("Router", { concurrent: false }, () => {
           "Person 1 · App"
         )
         assert.deepStrictEqual(settled.map((done) => done.location.action), [
+          "initial",
           "push",
           "pop",
           "pop"
@@ -761,14 +763,14 @@ describe("Router", { concurrent: false }, () => {
         yield* TestHost.settle
         assert.strictEqual(history.index(), 1)
         assert.strictEqual(root.model()?.route._tag, "Person")
-        assert.strictEqual(settled.length, 1)
+        assert.strictEqual(settled.length, 2)
 
         click(root, "Unblock")
         yield* TestHost.settle
         click(root, "Back")
         yield* TestHost.settle
         assert.strictEqual(root.model()?.route._tag, "Home")
-        assert.strictEqual(settled.length, 2)
+        assert.strictEqual(settled.length, 3)
       })
     )
   })
@@ -1016,12 +1018,67 @@ describe("Router", { concurrent: false }, () => {
         click(root, "Slow")
         yield* TestHost.settle
         assert.isTrue(root.text().includes("Slow"))
-        assert.strictEqual(settled.length, 0)
+        assert.deepStrictEqual(settled.map((done) => done.title), [
+          "Home · App"
+        ])
         yield* TestClock.adjust("1 second")
         yield* TestHost.settle
         assert.deepStrictEqual(settled.map((done) => done.title), [
+          "Home · App",
           "Slow · App"
         ])
+      })
+    )
+  })
+
+  it.effect("settles the initial location quietly once its Layer is built, and router.settled replays the latest settle", () => {
+    const { layer, settled } = setup("/slow")
+    return run(
+      layer,
+      Effect.gen(function*() {
+        const router = yield* Router.Router
+        yield* mount
+        yield* TestHost.settle
+        assert.deepStrictEqual(settled, [])
+        yield* TestClock.adjust("1 second")
+        yield* TestHost.settle
+        assert.deepStrictEqual(
+          settled.map((done) => [
+            done.location.seq,
+            done.location.action,
+            done.from,
+            done.title,
+            done.quiet,
+            done.scroll
+          ]),
+          [[0, "initial", "", "Slow · App", true, false]]
+        )
+        // A subscriber that starts late sees the latest settle, then each new one.
+        const seen = yield* router.settled.pipe(
+          Stream.take(2),
+          Stream.runCollect,
+          Effect.forkScoped
+        )
+        yield* router.navigate("/people/1")
+        yield* TestHost.settle
+        assert.deepStrictEqual(yield* Fiber.join(seen), settled)
+        assert.strictEqual(settled.length, 2)
+      })
+    ).pipe(Effect.scoped)
+  })
+
+  it.effect("never settles the initial location when a navigation starts before it settles", () => {
+    const { layer, settled } = setup("/slow")
+    return run(
+      layer,
+      Effect.gen(function*() {
+        const router = yield* Router.Router
+        yield* mount
+        yield* TestHost.settle
+        yield* router.navigate("/people/1")
+        yield* TestClock.adjust("1 second")
+        yield* TestHost.settle
+        assert.deepStrictEqual(settled.map((done) => done.location.seq), [1])
       })
     )
   })
@@ -1036,12 +1093,14 @@ describe("Router", { concurrent: false }, () => {
         assert.strictEqual(router.location().action, "initial")
         const root = yield* mount
         yield* TestHost.settle
-        assert.strictEqual(settled.length, 0)
+        assert.deepStrictEqual(settled.map((done) => done.location.url), [
+          "/people/2"
+        ])
 
         assert.strictEqual(yield* router.navigate("/old/1"), "navigated")
         yield* TestHost.settle
         assert.deepStrictEqual(history.entries(), ["/people/2", "/people/1"])
-        assert.strictEqual(settled.length, 1)
+        assert.strictEqual(settled.length, 2)
 
         // The current URL, and a hash within it, aren't navigations: nothing settles.
         yield* router.navigate("/people/1")
@@ -1052,7 +1111,7 @@ describe("Router", { concurrent: false }, () => {
           "/people/1",
           "/people/1#bio"
         ])
-        assert.strictEqual(settled.length, 1)
+        assert.strictEqual(settled.length, 2)
         assert.strictEqual(root.model()?.route._tag, "Person")
 
         // A search that doesn't decode is the catch-all route, not a page load.
@@ -1125,7 +1184,10 @@ describe("Router", { concurrent: false }, () => {
         assert.strictEqual(root.text(), "down")
         assert.strictEqual(root.head<HtmlHead.HtmlHead>().title, "App")
         // The removed page's title is never announced.
-        assert.deepStrictEqual(settled.map((done) => done.title), ["App"])
+        assert.deepStrictEqual(settled.map((done) => done.title), [
+          "App",
+          "App"
+        ])
       })
     )
   })
@@ -1428,6 +1490,7 @@ describe("Router.patchSearch", { concurrent: false }, () => {
         assert.strictEqual(mounts(root), 1)
         // Every navigation settles, quietly. The first of the two writers was superseded before it settled.
         assert.deepStrictEqual(quietness(settled), [
+          "initial /search?utm_source=news&q=z quiet",
           "replace /search?q=a&utm_source=news quiet",
           "replace /search?q=a&page=2&utm_source=news quiet",
           "replace /search?utm_source=news quiet",
@@ -1469,6 +1532,7 @@ describe("Router.patchSearch", { concurrent: false }, () => {
         history.go(-1)
         yield* TestHost.settle
         assert.deepStrictEqual(quietness(settled), [
+          "initial /search quiet",
           "push /search?page=3 quiet",
           "pop /search quiet",
           "pop /search?page=3 quiet",
@@ -1547,6 +1611,7 @@ describe("Router.patchSearch", { concurrent: false }, () => {
           "blocked"
         )
         assert.deepStrictEqual(quietness(settled), [
+          "initial /search quiet",
           "replace /search?q=a quiet",
           "push /search?q=a&page=3 quiet",
           "pop /search?q=a quiet"

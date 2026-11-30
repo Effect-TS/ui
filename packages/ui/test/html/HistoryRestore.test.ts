@@ -700,6 +700,30 @@ describe("history restore of a page whose hydration hasn't settled", {
     }
   )
 
+  it.effect.each(["slow form", "late form"] as const)(
+    "the initial location settles once a %s's hydration stops waiting",
+    (page) => {
+      const settled: Array<Router.Settled> = []
+      return Effect.gen(function*() {
+        const { open } = yield* visit(page)
+        assert.deepStrictEqual(settled, [])
+        yield* open
+        yield* tick
+        assert.deepStrictEqual(
+          settled.map(({ location, quiet }) => [location.action, quiet]),
+          [["initial", true]]
+        )
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Router.make({
+          routes: Routes,
+          history: Router.memoryHistory("/"),
+          onSettled: (done) => settled.push(done)
+        }))
+      )
+    }
+  )
+
   it.effect("Back runs a component with restore: false from init while another component waits", () => {
     const history = Router.memoryHistory("/")
     return Effect.gen(function*() {
