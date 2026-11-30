@@ -2,4 +2,4 @@
 "@effect/ui": minor
 ---
 
-Each route constructor now has `href`, `push` and `replace`, which take the constructor's argument: `AppRoute.Person.href({ params: { id: 1 } })` prints a link and `AppRoute.Person.push({ params: { id: 1 } })` navigates, with no union or route value to pass.
+Each route constructor now has `href`, which takes the constructor's argument and prints a link: `AppRoute.Person.href({ params: { id: 1 } })`. `Router.navigable(AppRoute)` wraps a union so its constructors also have `push` and `replace`, as `AppNavigation.Person.push({ params: { id: 1 } })`.

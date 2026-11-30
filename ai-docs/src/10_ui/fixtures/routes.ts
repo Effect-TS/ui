@@ -1,5 +1,5 @@
 import { NoteSort } from "#domain/Note"
-import { Route, Router } from "@effect/ui"
+import { Route } from "@effect/ui"
 import { Effect, Schema } from "effect"
 
 // A route union is a `Schema.TaggedUnion` with a parser and a printer that
@@ -13,7 +13,7 @@ import { Effect, Schema } from "effect"
 //
 // The folders under `pages/` follow these paths. A page is in the folder
 // named by the static segments of its path.
-export const AppRoute = Router.navigable(Route.union({
+export const AppRoute = Route.union({
   Index: Route.make("/"),
   // An optional or defaulted search field decodes leniently: a value that
   // fails, such as `?page=abc`, is treated as absent and the Router removes
@@ -34,4 +34,4 @@ export const AppRoute = Router.navigable(Route.union({
   }),
   Note: Route.make("/notes/:id", { params: { id: Schema.String } }),
   NotFound: Route.make("/*")
-}))
+})

@@ -329,8 +329,8 @@ export declare namespace Union {
   }
 
   /**
-   * A route's constructor, with `push`, `replace` and `href`, which take the
-   * same argument.
+   * A route's constructor, with `href`, which takes the same argument.
+   * `Router.navigable` adds `push` and `replace`.
    *
    * **Details**
    *
@@ -339,10 +339,10 @@ export declare namespace Union {
    * It fills in `params`, `search` and decoding defaults, and validates, as
    * `make` does.
    *
-   * **Example** (Linking and navigating to a route)
+   * **Example** (Linking to a route)
    *
    * ```ts import.meta.vitest
-   * import { Command, Route } from "@effect/ui"
+   * import { Route } from "@effect/ui"
    * import { Schema } from "effect"
    *
    * const AppRoute = Route.union({
@@ -351,7 +351,6 @@ export declare namespace Union {
    * })
    *
    * AppRoute.Person.href({ params: { id: 1 } }) // => "/people/1"
-   * AppRoute.Home.push().pipe(Command.asNoop)
    * ```
    *
    * @stability experimental
@@ -983,9 +982,9 @@ const build = (
  * `AppRoute.Person({ params: { id: 1 } })`. A constructor is `make` with the
  * tag filled in, and `make` stays for a tag held in a variable. Both fill in
  * `params` and `search` when no field needs a value, and a field's decoding
- * default when it's left out. Each constructor also has `href`, `push` and
- * `replace`, which take the same argument: `AppRoute.Person.href({ params:
- * { id: 1 } })` prints a link and `AppRoute.Home.push()` navigates.
+ * default when it's left out. Each constructor also has `href`, which takes the
+ * same argument and prints a link: `AppRoute.Person.href({ params: { id: 1 }
+ * })`. `Router.navigable` wraps the union to add `push` and `replace`.
  *
  * Declare a catch-all `"/*"` route, conventionally `NotFound`, whose tag is
  * `catchAll`: it ranks last, and a required search field that fails to

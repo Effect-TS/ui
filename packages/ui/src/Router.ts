@@ -338,8 +338,8 @@ export class Replace extends Command.Service<Replace>()(
  * `Router.blocked` Subscription holds a block. Map the outcome to a message
  * with `Command.map`, or end it with no message with `Command.asNoop`, which
  * also hides a `"blocked"` outcome. The component requires `Push`. For a
- * route whose tag is known, its constructor's `push` is shorter:
- * `AppRoute.Person.push({ params: { id: 1 } })`.
+ * route whose tag is known, a union wrapped with `navigable` is shorter:
+ * `AppNavigation.Person.push({ params: { id: 1 } })`.
  *
  * @stability experimental
  * @category commands
@@ -359,8 +359,8 @@ export const push = <U extends Routes>(
  * replace that stays on the page, with the same tag and pathname, settles
  * quietly: it isn't announced and leaves focus and scroll alone. A search
  * that a page writes as the user types is better written with `patchSearch`.
- * The component requires `Replace`. For a route whose tag is known, its
- * constructor's `replace` is shorter.
+ * The component requires `Replace`. For a route whose tag is known, a union wrapped
+ * with `navigable` is shorter.
  *
  * @stability experimental
  * @category commands
@@ -373,7 +373,8 @@ export const replace = <U extends Routes>(
   Replace.make({ route })
 
 /**
- * A route union whose constructors also have `push` and `replace`.
+ * A route union whose constructors, and those of its subsets, also have
+ * `push` and `replace`.
  *
  * @stability experimental
  * @category models
@@ -382,13 +383,13 @@ export const replace = <U extends Routes>(
 export type Navigable<Routes extends Record<string, Route.Any>> =
   & {
     readonly [K in keyof Routes & string]:
-      & Route.Union.Constructors<
-        Routes
-      >[K]
+      & Route.Union.Constructors<Routes>[K]
       & {
+        /** Pushes a history entry for the route, as `push` does. */
         readonly push: (
           ...args: Parameters<Route.Union.Constructors<Routes>[K]>
         ) => Command.Issued<Outcome, Push, Outcome, "Effect">
+        /** Replaces the current history entry with the route, as `replace` does. */
         readonly replace: (
           ...args: Parameters<Route.Union.Constructors<Routes>[K]>
         ) => Command.Issued<Outcome, Replace, Outcome, "Effect">
@@ -402,8 +403,42 @@ export type Navigable<Routes extends Record<string, Route.Any>> =
   & Route.Union<Routes>
 
 /**
- * Gives each constructor of a route union `push` and `replace`, which take
- * the constructor's argument, and returns the union.
+ * Wraps a route union so each constructor also has `push` and `replace`,
+ * which take the constructor's argument.
+ *
+ * **When to use**
+ *
+ * Use when code navigates to a route whose tag is known. Export the bare
+ * union from a shared routes module and wrap it in a separate navigation
+ * module. Code that only prints links imports the routes module, and its
+ * bundle doesn't carry the Command runner that `push` and `replace` need.
+ *
+ * **Details**
+ *
+ * The result is otherwise `routes`: it parses, prints and decodes the same
+ * values, shares the base path, and its `subset` returns wrapped subsets.
+ * `routes` itself is left unchanged. A Command can be built before any
+ * Router Layer is provided. Running it requires `Push` or `Replace`, as
+ * `push` and `replace` do.
+ *
+ * **Example** (A routes module and a navigation module)
+ *
+ * ```ts import.meta.vitest
+ * import { Command, Route, Router } from "@effect/ui"
+ * import { Schema } from "effect"
+ *
+ * // routes.ts
+ * const AppRoute = Route.union({
+ *   Home: Route.make("/"),
+ *   Person: Route.make("/people/:id", { params: { id: Schema.Number } })
+ * })
+ *
+ * // navigation.ts
+ * const AppNavigation = Router.navigable(AppRoute)
+ *
+ * AppRoute.Person.href({ params: { id: 1 } }) // => "/people/1"
+ * AppNavigation.Person.push({ params: { id: 1 } }).pipe(Command.asNoop)
+ * ```
  *
  * @stability experimental
  * @category constructors
@@ -412,16 +447,16 @@ export type Navigable<Routes extends Record<string, Route.Any>> =
 export const navigable = <Routes extends Record<string, Route.Any>>(
   routes: Route.Union<Routes>
 ): Navigable<Routes> => {
-  const union = routes as any
-  for (const tag of Object.keys(union.routes)) {
-    const constructor = union[tag]
-    constructor.push = (args?: object) =>
-      Push.make({ route: constructor(args) })
-    constructor.replace = (args?: object) =>
-      Replace.make({ route: constructor(args) })
+  const union = Object.create(routes)
+  for (const tag of Object.keys(routes.routes)) {
+    const make = (routes as any)[tag]
+    union[tag] = Object.assign((args?: object) => make(args), {
+      href: make.href,
+      push: (args?: object) => Push.make({ route: make(args) }),
+      replace: (args?: object) => Replace.make({ route: make(args) })
+    })
   }
-  const subset = union.subset
-  union.subset = (tags: ReadonlyArray<string>) => navigable(subset(tags))
+  union.subset = (tags: ReadonlyArray<any>) => navigable(routes.subset(tags))
   return union
 }
 

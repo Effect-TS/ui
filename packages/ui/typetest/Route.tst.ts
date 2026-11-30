@@ -14,7 +14,7 @@ import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { describe, expect, it } from "tstyche"
 
-const AppRouteBase = Route.union({
+const AppRoute = Route.union({
   Home: Route.make("/"),
   Person: Route.make("/people/:id", {
     params: { id: Schema.Number },
@@ -23,10 +23,9 @@ const AppRouteBase = Route.union({
   Files: Route.make("/files/*"),
   NotFound: Route.make("/*")
 })
-const AppRoute = AppRouteBase
 type AppRoute = typeof AppRoute.Type
 
-const SearchBase = Route.union({
+const Search = Route.union({
   Search: Route.make("/search", {
     search: {
       q: Schema.optional(Schema.String),
@@ -34,7 +33,6 @@ const SearchBase = Route.union({
     }
   })
 })
-const Search = SearchBase
 
 describe("Route", () => {
   it("requires a Schema for every :param", () => {
@@ -96,16 +94,17 @@ describe("Route", () => {
     expect(AppRoute.subset(["Home"])).type.not.toHaveProperty("Person")
   })
 
-  it("gives each constructor push, replace and href, which take its argument", () => {
-    const AppRoute = Router.navigable(AppRouteBase)
-    const Search = Router.navigable(SearchBase)
-    expect(AppRoute.Person.push).type.not.toBeCallableWith()
-    expect(AppRoute.Person.replace).type.not.toBeCallableWith({
+  it("gives each constructor href, and a navigable union's push and replace, which take its argument", () => {
+    const Navigation = Router.navigable(AppRoute)
+    expect(Navigation.Person.push).type.not.toBeCallableWith()
+    expect(Navigation.Person.replace).type.not.toBeCallableWith({
       params: { id: "1" }
     })
+    expect(Navigation.subset(["Home"]).Home.replace).type.toBeCallableWith()
+    expect(Router.navigable(Search).Search.push).type.toBeCallableWith()
     expect(AppRoute.Person.href).type.toBeCallableWith({ params: { id: 1 } })
-    expect(Search.Search.replace).type.toBeCallableWith()
     expect(AppRoute.Home.href()).type.toBe<string>()
+    expect(AppRoute.Home).type.not.toHaveProperty("push")
   })
 
   it("rejects reserved tags", () => {

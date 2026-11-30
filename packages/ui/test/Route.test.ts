@@ -349,21 +349,29 @@ describe("Route", () => {
     assert.isTrue(routes.isAnyOf(["NewPerson", "Person"])(routes.NewPerson()))
   })
 
-  it.effect("links and navigates from a route's constructor", () => {
-    const routes = Router.navigable(makeRoutes())
+  it.effect("navigates from a wrapped union that behaves as the bare one", () => {
+    const routes = makeRoutes()
+    const navigation = Router.navigable(routes)
+    const search = navigation.subset(["Search"])
+    // Built before any Router Layer is provided.
+    const push = navigation.Person.push({ params: { id: 1 } })
+    const replace = search.Search.replace({ search: { q: "a" } })
     routes.setBase("/en")
+    assert.strictEqual(routes.Home.href(), "/en")
+    assert.strictEqual(
+      search.Search.href({ search: { q: "a" } }),
+      "/en/search?q=a"
+    )
+    assert.deepStrictEqual(
+      parse(navigation, "/en/people/1"),
+      parse(routes, "/en/people/1")
+    )
+    assert.isUndefined(parse(search, "/en"))
+    assert.isUndefined((routes.Home as any).push)
     const history = Router.memoryHistory("/en")
-    const search = routes.subset(["Search"])
     return Effect.gen(function*() {
-      assert.strictEqual(
-        search.Search.href({ search: { q: "a" } }),
-        "/en/search?q=a"
-      )
-      assert.strictEqual(
-        yield* routes.Person.push({ params: { id: 1 } }).effect,
-        "navigated"
-      )
-      yield* search.Search.replace({ search: { q: "a" } }).effect
+      assert.strictEqual(yield* push.effect, "navigated")
+      yield* replace.effect
       assert.deepStrictEqual(history.entries(), ["/en", "/en/search?q=a"])
     }).pipe(Effect.provide(Router.make({ routes, history })))
   })

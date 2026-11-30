@@ -11,6 +11,13 @@ import { AppRoute } from "./routes.ts"
 // the same argument and prints the route under the Router's base, so call it
 // in the view. It fills in the search defaults, and printing leaves them out,
 // so `AppRoute.Search.href()` is `/search`.
+//
+// `routes.ts` exports the bare union, so a page that only prints links
+// doesn't load the Router's Commands. The root navigates, so it wraps the
+// union with `Router.navigable`, whose constructors also have `push` and
+// `replace`. An app where many modules navigate wraps it once, in a
+// navigation module of its own.
+const AppNavigation = Router.navigable(AppRoute)
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -38,7 +45,7 @@ export const App = Html.component({
       // and with no no-op variant in `AppMessage`. It also hides a
       // navigation a guard blocked, which this one has no use for.
       ClickedBackToNotes: () =>
-        $.run(AppRoute.Index.push().pipe(Command.asNoop))
+        $.run(AppNavigation.Index.push().pipe(Command.asNoop))
     }),
   subscriptions: ({ model }) => [
     Router.subscription(
