@@ -28,6 +28,10 @@ A Release build bundles the JavaScript itself. Build the scheme in the Release c
 pnpm bundle    # dist/main.jsbundle
 ```
 
+## Sticky headers on macOS
+
+The workspace patch for react-native-macos 0.83.0 sends native animation events with the Fabric view tag and applies translations to the AppKit view frame so the header’s text stays visible. A separate app using this release needs the same patch for frame-synchronous vertical sticky headers.
+
 ## What to check
 
 - The app launches with no red screen and shows the first screen.

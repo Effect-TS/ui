@@ -2500,87 +2500,87 @@ PODS:
   - Yoga (0.0.0)
 
 DEPENDENCIES:
-  - "boost (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/boost.podspec`)"
-  - "DoubleConversion (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/DoubleConversion.podspec`)"
-  - "fast_float (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/fast_float.podspec`)"
-  - "FBLazyVector (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/FBLazyVector`)"
-  - "fmt (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/fmt.podspec`)"
-  - "glog (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/glog.podspec`)"
-  - "hermes-engine (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/sdks/hermes-engine/hermes-engine.podspec`)"
-  - "RCT-Folly (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/RCT-Folly.podspec`)"
-  - "RCTDeprecation (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactApple/Libraries/RCTFoundation/RCTDeprecation`)"
-  - "RCTRequired (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Required`)"
-  - "RCTSwiftUI (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactApple/RCTSwiftUI`)"
-  - "RCTSwiftUIWrapper (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactApple/RCTSwiftUIWrapper`)"
-  - "RCTTypeSafety (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/TypeSafety`)"
-  - "React (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/`)"
-  - "React-callinvoker (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/callinvoker`)"
-  - "React-Core (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/`)"
-  - "React-Core/RCTWebSocket (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/`)"
-  - "React-CoreModules (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/React/CoreModules`)"
-  - "React-cxxreact (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/cxxreact`)"
-  - "React-debug (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/debug`)"
-  - "React-defaultsnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/defaults`)"
-  - "React-domnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/dom`)"
-  - "React-Fabric (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon`)"
-  - "React-FabricComponents (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon`)"
-  - "React-FabricImage (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon`)"
-  - "React-featureflags (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/featureflags`)"
-  - "React-featureflagsnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/featureflags`)"
-  - "React-graphics (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/graphics`)"
-  - "React-hermes (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/hermes`)"
-  - "React-idlecallbacksnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/idlecallbacks`)"
-  - "React-ImageManager (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/imagemanager/platform/ios`)"
-  - "React-intersectionobservernativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/intersectionobserver`)"
-  - "React-jserrorhandler (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jserrorhandler`)"
-  - "React-jsi (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsi`)"
-  - "React-jsiexecutor (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsiexecutor`)"
-  - "React-jsinspector (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsinspector-modern`)"
-  - "React-jsinspectorcdp (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsinspector-modern/cdp`)"
-  - "React-jsinspectornetwork (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsinspector-modern/network`)"
-  - "React-jsinspectortracing (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsinspector-modern/tracing`)"
-  - "React-jsitooling (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsitooling`)"
-  - "React-jsitracing (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/hermes/executor/`)"
-  - "React-logger (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/logger`)"
-  - "React-Mapbuffer (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon`)"
-  - "React-microtasksnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/microtasks`)"
-  - "React-mutationobservernativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/mutationobserver`)"
-  - "React-NativeModulesApple (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/core/platform/ios`)"
-  - "React-networking (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/networking`)"
-  - "React-oscompat (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/oscompat`)"
-  - "React-perflogger (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/reactperflogger`)"
-  - "React-performancecdpmetrics (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/performance/cdpmetrics`)"
-  - "React-performancetimeline (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/performance/timeline`)"
-  - "React-RCTActionSheet (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/ActionSheetIOS`)"
-  - "React-RCTAnimation (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/NativeAnimation`)"
-  - "React-RCTAppDelegate (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/AppDelegate`)"
-  - "React-RCTBlob (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Blob`)"
-  - "React-RCTFabric (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/React`)"
-  - "React-RCTFBReactNativeSpec (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/React`)"
-  - "React-RCTImage (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Image`)"
-  - "React-RCTLinking (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/LinkingIOS`)"
-  - "React-RCTNetwork (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Network`)"
-  - "React-RCTRuntime (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/React/Runtime`)"
-  - "React-RCTSettings (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Settings`)"
-  - "React-RCTText (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Text`)"
-  - "React-RCTUIKit (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactApple/Libraries/RCTUIKit`)"
-  - "React-RCTVibration (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Vibration`)"
-  - "React-rendererconsistency (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/consistency`)"
-  - "React-renderercss (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/css`)"
-  - "React-rendererdebug (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/debug`)"
-  - "React-RuntimeApple (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/runtime/platform/ios`)"
-  - "React-RuntimeCore (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/runtime`)"
-  - "React-runtimeexecutor (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/runtimeexecutor`)"
-  - "React-RuntimeHermes (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/runtime`)"
-  - "React-runtimescheduler (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/runtimescheduler`)"
-  - "React-timing (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/timing`)"
-  - "React-utils (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/utils`)"
-  - "React-webperformancenativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/webperformance`)"
+  - "boost (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/boost.podspec`)"
+  - "DoubleConversion (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/DoubleConversion.podspec`)"
+  - "fast_float (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/fast_float.podspec`)"
+  - "FBLazyVector (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/FBLazyVector`)"
+  - "fmt (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/fmt.podspec`)"
+  - "glog (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/glog.podspec`)"
+  - "hermes-engine (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/sdks/hermes-engine/hermes-engine.podspec`)"
+  - "RCT-Folly (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/RCT-Folly.podspec`)"
+  - "RCTDeprecation (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactApple/Libraries/RCTFoundation/RCTDeprecation`)"
+  - "RCTRequired (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Required`)"
+  - "RCTSwiftUI (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactApple/RCTSwiftUI`)"
+  - "RCTSwiftUIWrapper (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactApple/RCTSwiftUIWrapper`)"
+  - "RCTTypeSafety (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/TypeSafety`)"
+  - "React (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/`)"
+  - "React-callinvoker (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/callinvoker`)"
+  - "React-Core (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/`)"
+  - "React-Core/RCTWebSocket (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/`)"
+  - "React-CoreModules (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/React/CoreModules`)"
+  - "React-cxxreact (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/cxxreact`)"
+  - "React-debug (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/debug`)"
+  - "React-defaultsnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/defaults`)"
+  - "React-domnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/dom`)"
+  - "React-Fabric (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon`)"
+  - "React-FabricComponents (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon`)"
+  - "React-FabricImage (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon`)"
+  - "React-featureflags (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/featureflags`)"
+  - "React-featureflagsnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/featureflags`)"
+  - "React-graphics (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/graphics`)"
+  - "React-hermes (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/hermes`)"
+  - "React-idlecallbacksnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/idlecallbacks`)"
+  - "React-ImageManager (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/imagemanager/platform/ios`)"
+  - "React-intersectionobservernativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/intersectionobserver`)"
+  - "React-jserrorhandler (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jserrorhandler`)"
+  - "React-jsi (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsi`)"
+  - "React-jsiexecutor (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsiexecutor`)"
+  - "React-jsinspector (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsinspector-modern`)"
+  - "React-jsinspectorcdp (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsinspector-modern/cdp`)"
+  - "React-jsinspectornetwork (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsinspector-modern/network`)"
+  - "React-jsinspectortracing (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsinspector-modern/tracing`)"
+  - "React-jsitooling (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsitooling`)"
+  - "React-jsitracing (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/hermes/executor/`)"
+  - "React-logger (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/logger`)"
+  - "React-Mapbuffer (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon`)"
+  - "React-microtasksnativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/microtasks`)"
+  - "React-mutationobservernativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/mutationobserver`)"
+  - "React-NativeModulesApple (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/core/platform/ios`)"
+  - "React-networking (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/networking`)"
+  - "React-oscompat (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/oscompat`)"
+  - "React-perflogger (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/reactperflogger`)"
+  - "React-performancecdpmetrics (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/performance/cdpmetrics`)"
+  - "React-performancetimeline (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/performance/timeline`)"
+  - "React-RCTActionSheet (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/ActionSheetIOS`)"
+  - "React-RCTAnimation (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/NativeAnimation`)"
+  - "React-RCTAppDelegate (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/AppDelegate`)"
+  - "React-RCTBlob (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Blob`)"
+  - "React-RCTFabric (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/React`)"
+  - "React-RCTFBReactNativeSpec (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/React`)"
+  - "React-RCTImage (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Image`)"
+  - "React-RCTLinking (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/LinkingIOS`)"
+  - "React-RCTNetwork (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Network`)"
+  - "React-RCTRuntime (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/React/Runtime`)"
+  - "React-RCTSettings (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Settings`)"
+  - "React-RCTText (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Text`)"
+  - "React-RCTUIKit (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactApple/Libraries/RCTUIKit`)"
+  - "React-RCTVibration (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Vibration`)"
+  - "React-rendererconsistency (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/consistency`)"
+  - "React-renderercss (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/css`)"
+  - "React-rendererdebug (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/debug`)"
+  - "React-RuntimeApple (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/runtime/platform/ios`)"
+  - "React-RuntimeCore (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/runtime`)"
+  - "React-runtimeexecutor (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/runtimeexecutor`)"
+  - "React-RuntimeHermes (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/runtime`)"
+  - "React-runtimescheduler (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/runtimescheduler`)"
+  - "React-timing (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/timing`)"
+  - "React-utils (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/utils`)"
+  - "React-webperformancenativemodule (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/webperformance`)"
   - ReactAppDependencyProvider (from `build/generated/ios/ReactAppDependencyProvider`)
   - ReactCodegen (from `build/generated/ios/ReactCodegen`)
-  - "ReactCommon/turbomodule/core (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon`)"
+  - "ReactCommon/turbomodule/core (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon`)"
   - SocketRocket (~> 0.7.1)
-  - "Yoga (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/yoga`)"
+  - "Yoga (from `../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/yoga`)"
 
 SPEC REPOS:
   trunk:
@@ -2588,164 +2588,164 @@ SPEC REPOS:
 
 EXTERNAL SOURCES:
   boost:
-    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/boost.podspec"
+    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/boost.podspec"
   DoubleConversion:
-    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/DoubleConversion.podspec"
+    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/DoubleConversion.podspec"
   fast_float:
-    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/fast_float.podspec"
+    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/fast_float.podspec"
   FBLazyVector:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/FBLazyVector"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/FBLazyVector"
   fmt:
-    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/fmt.podspec"
+    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/fmt.podspec"
   glog:
-    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/glog.podspec"
+    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/glog.podspec"
   hermes-engine:
-    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/sdks/hermes-engine/hermes-engine.podspec"
+    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/sdks/hermes-engine/hermes-engine.podspec"
     :tag: hermes-v0.14.1
   RCT-Folly:
-    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/third-party-podspecs/RCT-Folly.podspec"
+    :podspec: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/third-party-podspecs/RCT-Folly.podspec"
   RCTDeprecation:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactApple/Libraries/RCTFoundation/RCTDeprecation"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactApple/Libraries/RCTFoundation/RCTDeprecation"
   RCTRequired:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Required"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Required"
   RCTSwiftUI:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactApple/RCTSwiftUI"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactApple/RCTSwiftUI"
   RCTSwiftUIWrapper:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactApple/RCTSwiftUIWrapper"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactApple/RCTSwiftUIWrapper"
   RCTTypeSafety:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/TypeSafety"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/TypeSafety"
   React:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/"
   React-callinvoker:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/callinvoker"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/callinvoker"
   React-Core:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/"
   React-CoreModules:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/React/CoreModules"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/React/CoreModules"
   React-cxxreact:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/cxxreact"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/cxxreact"
   React-debug:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/debug"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/debug"
   React-defaultsnativemodule:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/defaults"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/defaults"
   React-domnativemodule:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/dom"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/dom"
   React-Fabric:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon"
   React-FabricComponents:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon"
   React-FabricImage:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon"
   React-featureflags:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/featureflags"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/featureflags"
   React-featureflagsnativemodule:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/featureflags"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/featureflags"
   React-graphics:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/graphics"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/graphics"
   React-hermes:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/hermes"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/hermes"
   React-idlecallbacksnativemodule:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/idlecallbacks"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/idlecallbacks"
   React-ImageManager:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/imagemanager/platform/ios"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/imagemanager/platform/ios"
   React-intersectionobservernativemodule:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/intersectionobserver"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/intersectionobserver"
   React-jserrorhandler:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jserrorhandler"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jserrorhandler"
   React-jsi:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsi"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsi"
   React-jsiexecutor:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsiexecutor"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsiexecutor"
   React-jsinspector:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsinspector-modern"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsinspector-modern"
   React-jsinspectorcdp:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsinspector-modern/cdp"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsinspector-modern/cdp"
   React-jsinspectornetwork:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsinspector-modern/network"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsinspector-modern/network"
   React-jsinspectortracing:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsinspector-modern/tracing"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsinspector-modern/tracing"
   React-jsitooling:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/jsitooling"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/jsitooling"
   React-jsitracing:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/hermes/executor/"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/hermes/executor/"
   React-logger:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/logger"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/logger"
   React-Mapbuffer:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon"
   React-microtasksnativemodule:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/microtasks"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/microtasks"
   React-mutationobservernativemodule:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/mutationobserver"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/mutationobserver"
   React-NativeModulesApple:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/core/platform/ios"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/core/platform/ios"
   React-networking:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/networking"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/networking"
   React-oscompat:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/oscompat"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/oscompat"
   React-perflogger:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/reactperflogger"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/reactperflogger"
   React-performancecdpmetrics:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/performance/cdpmetrics"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/performance/cdpmetrics"
   React-performancetimeline:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/performance/timeline"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/performance/timeline"
   React-RCTActionSheet:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/ActionSheetIOS"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/ActionSheetIOS"
   React-RCTAnimation:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/NativeAnimation"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/NativeAnimation"
   React-RCTAppDelegate:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/AppDelegate"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/AppDelegate"
   React-RCTBlob:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Blob"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Blob"
   React-RCTFabric:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/React"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/React"
   React-RCTFBReactNativeSpec:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/React"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/React"
   React-RCTImage:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Image"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Image"
   React-RCTLinking:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/LinkingIOS"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/LinkingIOS"
   React-RCTNetwork:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Network"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Network"
   React-RCTRuntime:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/React/Runtime"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/React/Runtime"
   React-RCTSettings:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Settings"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Settings"
   React-RCTText:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Text"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Text"
   React-RCTUIKit:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactApple/Libraries/RCTUIKit"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactApple/Libraries/RCTUIKit"
   React-RCTVibration:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/Libraries/Vibration"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/Libraries/Vibration"
   React-rendererconsistency:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/consistency"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/consistency"
   React-renderercss:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/css"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/css"
   React-rendererdebug:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/debug"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/debug"
   React-RuntimeApple:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/runtime/platform/ios"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/runtime/platform/ios"
   React-RuntimeCore:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/runtime"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/runtime"
   React-runtimeexecutor:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/runtimeexecutor"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/runtimeexecutor"
   React-RuntimeHermes:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/runtime"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/runtime"
   React-runtimescheduler:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/renderer/runtimescheduler"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/renderer/runtimescheduler"
   React-timing:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/timing"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/timing"
   React-utils:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/utils"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/utils"
   React-webperformancenativemodule:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/react/nativemodule/webperformance"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/react/nativemodule/webperformance"
   ReactAppDependencyProvider:
     :path: build/generated/ios/ReactAppDependencyProvider
   ReactCodegen:
     :path: build/generated/ios/ReactCodegen
   ReactCommon:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon"
   Yoga:
-    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_@babel+core@7.29.13_supports-color@8.1.1__@react-native-commu_e8378d7ab79b33198dc3ef327ab95a08/node_modules/react-native-macos/ReactCommon/yoga"
+    :path: "../../../node_modules/.pnpm/react-native-macos@0.83.0_patch_hash=8952fa8e95e97b6a1c8bdbc1eecacfec9884d09d80e7dc78a4_c61ce32ed0beab19e1c553020978ac28/node_modules/react-native-macos/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
   boost: cea1d4f90a3a59537f3deb03ff5656489d7133dd
@@ -2824,11 +2824,11 @@ SPEC CHECKSUMS:
   React-utils: d746909bc0cb9c24df6faeabda5aaf2d0223a510
   React-webperformancenativemodule: ef36ae923ea5566da8b53f23c3da15f6bb711387
   ReactAppDependencyProvider: e5ee9dacba91da0b41dc2400eb372befd6154b90
-  ReactCodegen: bd9280f703fac71227704f1260c1b16055f38a68
+  ReactCodegen: f4dad100d47c327ab075d66ceb481cbf12ef5201
   ReactCommon: 3881e4fd3f27847a43e36f1c87ad85aeec9cf87d
   SocketRocket: d4aabe649be1e368d1318fdf28a022d714d65748
   Yoga: a3e0ee0baa46166b3a7451a6b01c45cd1918de9e
 
-PODFILE CHECKSUM: 31ffa796a43aa9048946e7d992bdffebe730f944
+PODFILE CHECKSUM: 84950e2a8d0c1cc5534e4cf483529050e1e7ed3f
 
 COCOAPODS: 1.16.2

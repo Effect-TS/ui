@@ -27,6 +27,9 @@ const relay = (name: string) => (n: NativeNode, event: any, host: ViewHost) =>
     n,
     name,
     {
+      ...(host.os === "macos" && event?.nativeAnimatedScrollEvents === true
+        ? { nativeAnimatedScrollEvents: true } as const
+        : {}),
       x: event?.contentOffset?.x ?? 0,
       y: event?.contentOffset?.y ?? 0,
       contentWidth: event?.contentSize?.width ?? 0,

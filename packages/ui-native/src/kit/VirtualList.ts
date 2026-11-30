@@ -91,6 +91,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import * as Native from "../Native.ts"
 import type { NativeNode } from "../NativeHost.ts"
+import { stickyHeaderOptions } from "./Animation.ts"
 
 const scrollEndDelay = 100
 
@@ -147,6 +148,7 @@ const Measurement = Schema.Struct({
 const Model = Schema.Struct({
   ...Virtualizer.Model.fields,
   scrollOffset: Schema.Number,
+  nativeDock: Schema.Boolean,
   viewport: Schema.Number,
   // -1 until native reports the content size.
   content: Schema.Number,
@@ -175,6 +177,7 @@ type Model = typeof Model.Type
 const Message = UiSchema.TaggedEnum({
   LaidOutViewport: { size: Schema.Number, cross: Schema.Number },
   Scrolled: {
+    nativeDock: Schema.Boolean,
     offset: Schema.Number,
     viewport: Schema.Number,
     content: Schema.Number
@@ -457,6 +460,7 @@ export const VirtualList = Native.component({
     // cross-size changes invalidate only unmounted items.
     width: 1,
     scrollOffset: 0,
+    nativeDock: false,
     viewport: 0,
     content: -1,
     cross: 0,
@@ -497,14 +501,13 @@ export const VirtualList = Native.component({
         // Wheel and scrollbar input can move away from a completed jump
         // without a drag-start event. Let the window follow the viewport.
         const aimed = model.aimed
-        const leftTarget = aimed !== null &&
+        const end = Math.max(0, message.content - message.viewport)
+        const target = aimed?.to === -1 ? end : Math.min(aimed?.to ?? -1, end)
+        const leftTarget = target >= 0 &&
           Virtualizer.same(model.content, message.content) &&
           Virtualizer.same(model.viewport, message.viewport) &&
-          (aimed.to === -1
-            ? model.atEnd &&
-              !atEndOf({ ...model, scrollOffset: message.offset }, props)
-            : Virtualizer.same(model.scrollOffset, aimed.to) &&
-              !Virtualizer.same(message.offset, aimed.to))
+          Virtualizer.same(model.scrollOffset, target) &&
+          !Virtualizer.same(message.offset, target)
         const current = leftTarget
           ? Virtualizer.update(
             model,
@@ -518,6 +521,8 @@ export const VirtualList = Native.component({
           moved(
             {
               ...current,
+              aimed: leftTarget ? null : current.aimed,
+              nativeDock: message.nativeDock,
               scrollOffset: message.offset,
               viewport: message.viewport,
               content: message.content
@@ -683,9 +688,10 @@ export const VirtualList = Native.component({
     ) => horizontal ? rect.width : rect.height
 
     const start = model.scrollOffset - originOf(model, props)
+    const nativeDock = !horizontal && model.nativeDock
     let pinned = -1
     let next = plan.count
-    for (const header of props.sticky ?? []) {
+    for (const header of nativeDock ? [] : props.sticky ?? []) {
       if (header < 0 || header >= plan.count) continue
       if (plan.offsetOf(header) <= start) pinned = Math.max(pinned, header)
       else next = Math.min(next, header)
@@ -700,11 +706,13 @@ export const VirtualList = Native.component({
       const viewport = length(event)
       const content = horizontal ? event.contentWidth : event.contentHeight
       const start = startOf(model, props, offset, plan)
+      const nativeDock = event.nativeAnimatedScrollEvents === true
       // Most scroll events leave the same items visible and send nothing.
       // A waiting request's plan is around its target, not the viewport, so
       // the scroll that reaches the target is sent, as is every scroll that
       // moves a pinned header.
-      return (pinned < 0 || Virtualizer.same(offset, model.scrollOffset)) &&
+      return nativeDock === model.nativeDock &&
+          (pinned < 0 || Virtualizer.same(offset, model.scrollOffset)) &&
           props.trackScroll !== true && plan.request === null &&
           Virtualizer.same(viewport, model.viewport) &&
           Virtualizer.same(content, model.content) &&
@@ -714,7 +722,7 @@ export const VirtualList = Native.component({
           atEndOf({ scrollOffset: offset, viewport, content }, props) ===
             model.atEnd
         ? undefined
-        : Message.Scrolled({ offset, viewport, content })
+        : Message.Scrolled({ offset, viewport, content, nativeDock })
     }
 
     const spacerPart = p.part(
@@ -767,7 +775,8 @@ export const VirtualList = Native.component({
     const withSpacers = <Msg, R>(
       children: ReadonlyArray<View.Node<Msg, R>>,
       owner: View.Owner | undefined
-    ): ReadonlyArray<View.Node<Msg, R>> => {
+    ) => {
+      const headers: Array<number> = []
       const out: Array<View.Node<Msg, R>> = []
       const before = spacer("before", plan.before + reserveOf(props), true)
       let k = 0
@@ -779,6 +788,9 @@ export const VirtualList = Native.component({
           const gap = plan.gaps.get(index)
           if (k === 0) out.push(before)
           else if (gap !== undefined) out.push(spacer("between:" + index, gap))
+          if (nativeDock && props.sticky?.includes(index)) {
+            headers.push(out.length)
+          }
           k++
         }
         out.push(child)
@@ -787,7 +799,7 @@ export const VirtualList = Native.component({
         }
       }
       if (k === 0) out.push(before, spacer("after", plan.after))
-      return out
+      return { children: out, headers }
     }
 
     return {
@@ -829,7 +841,22 @@ export const VirtualList = Native.component({
             const owner = built.owned?.find((layer) =>
               layer.handlers.scroll === onScroll
             )?.owner
-            return { ...built, children: withSpacers(built.children, owner) }
+            const { children, headers } = withSpacers(built.children, owner)
+            if (headers.length === 0) {
+              return { ...built, children }
+            }
+            return {
+              ...built,
+              props: {
+                ...built.props,
+                stickyHeaders: stickyHeaderOptions(
+                  headers,
+                  undefined,
+                  model.scrollOffset
+                )
+              },
+              children
+            }
           })),
       item: View.wrapPart(
         itemPart,

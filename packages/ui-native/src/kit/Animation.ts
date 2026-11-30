@@ -443,17 +443,24 @@ export const stickyHeaders: {
     indices: ReadonlyArray<number>,
     options?: StickyOptions
   ) => {
-    installSticky()
-    return self.prop(
-      "stickyHeaders",
-      indices.length === 0 ? undefined : {
-        indices,
-        hiddenOnScroll: options?.hiddenOnScroll === true,
-        inverted: options?.inverted === true
-      }
-    )
+    return self.prop("stickyHeaders", stickyHeaderOptions(indices, options))
   }
 )
+
+/** @internal */
+export const stickyHeaderOptions = (
+  indices: ReadonlyArray<number>,
+  options?: StickyOptions,
+  initialOffset?: number
+) => {
+  installSticky()
+  return indices.length === 0 ? undefined : {
+    indices,
+    initialOffset,
+    hiddenOnScroll: options?.hiddenOnScroll === true,
+    inverted: options?.inverted === true
+  }
+}
 
 /**
  * Options of {@link stickyHeaders}.
@@ -646,6 +653,7 @@ interface Source {
 interface Sticky {
   options:
     | {
+      readonly initialOffset?: number | undefined
       readonly indices: ReadonlyArray<number>
       readonly hiddenOnScroll: boolean
       readonly inverted: boolean
@@ -996,7 +1004,7 @@ const assign = (host: Native.ViewHost) => {
       const s = sourceOf(d, st.source)
       s.node = n
       s.pinned = true
-      s.start = (n.props.contentOffset as any)?.y ?? 0
+      s.start = options?.initialOffset ?? (n.props.contentOffset as any)?.y ?? 0
       const inset = (n.props.contentInset as any)?.top ?? 0
       if (inset !== s.inset) {
         s.inset = inset
@@ -1278,7 +1286,10 @@ const mapping = (axis: "x" | "y", tag: number) => ({
 // react-native-macos 0.83 tags native animation scroll events with
 // `NSView.tag`, which is -1, so none reach the bound values.
 const relay = (n: NativeNode, type: string, payload: any) => {
-  if (type !== "topScroll" || n.host.os !== "macos") return
+  if (
+    type !== "topScroll" || n.host.os !== "macos" ||
+    payload?.nativeAnimatedScrollEvents === true
+  ) return
   const d = drivers.get(n.host)
   const offset = payload?.contentOffset
   if (d == null || offset == null) return

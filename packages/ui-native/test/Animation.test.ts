@@ -492,6 +492,15 @@ describe("Animation", { concurrent: false }, () => {
       assert.deepStrictEqual(animated.view(header().tag), {
         transform: [{ translateY: -40 }]
       })
+      // A delayed JS event must not overwrite a newer native offset.
+      animated.scroll(scroller().tag, { y: 52 })
+      fabric.emit(scroller(), "topScroll", {
+        nativeAnimatedScrollEvents: true,
+        contentOffset: { y: 40 }
+      })
+      assert.deepStrictEqual(animated.view(header().tag), {
+        transform: [{ translateY: -52 }]
+      })
       await close()
     } finally {
       animated.ios(false)

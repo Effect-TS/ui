@@ -897,6 +897,8 @@ export type ClickPayload = PointerPayload | { readonly pointerId?: undefined }
  * @since 0.1.0
  */
 export interface ScrollPayload {
+  /** @internal Native scroll events drive animated values on this macOS host. */
+  readonly nativeAnimatedScrollEvents?: true | undefined
   readonly x: number
   readonly y: number
   readonly contentWidth: number
