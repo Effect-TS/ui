@@ -9,7 +9,6 @@
 import type * as Component from "@effect/ui/Component"
 import * as Renderer from "@effect/ui/Renderer"
 import type * as View from "@effect/ui/View"
-import type * as OT from "@opentui/core"
 import {
   createTestRenderer,
   type TestRendererOptions,
@@ -20,6 +19,7 @@ import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
 import type * as OpenTui from "../OpenTui.ts"
 import * as OpenTuiHost from "../OpenTuiHost.ts"
+import { makeClipboard } from "./TestOpenTuiEvents.ts"
 
 /**
  * Options for {@link mount} and {@link layer}.
@@ -92,53 +92,10 @@ const acquireSetup = (
     (setup) => Effect.promise(() => setup.dispose())
   )
 
-const textEncoder = new TextEncoder()
-
-/**
- * Creates an in-memory clipboard service over `contents`, so tests never
- * touch the real OS clipboard. Writes and clears report `written` and
- * `cleared`, and reads return the stored text.
- *
- * @stability experimental
- * @category constructors
- * @since 0.1.0
- */
-export const makeClipboard = (
-  contents: Map<OpenTui.ClipboardSelection, string> = new Map()
-): OT.ClipboardService => {
-  const notAttempted = {
-    status: "not-attempted",
-    capability: "unknown"
-  } as const
-  return {
-    read: async ({ selection = "clipboard" }) => {
-      const text = contents.get(selection)
-      return text === undefined
-        ? { status: "empty" }
-        : {
-          status: "read",
-          representation: {
-            mimeType: "text/plain",
-            bytes: textEncoder.encode(text)
-          }
-        }
-    },
-    writeText: async (text, { selection = "clipboard" }) => {
-      contents.set(selection, text)
-      return { host: { status: "written" }, terminal: notAttempted }
-    },
-    clear: async ({ selection = "clipboard" }) => {
-      contents.delete(selection)
-      return { host: { status: "cleared" }, terminal: notAttempted }
-    },
-    dispose: async () => {}
-  }
-}
-
 /**
  * Provides an OpenTUI test renderer as `Renderer.Renderer`, `OpenTui.Host`,
  * and `OpenTuiSubscription.GlobalEvents`, cleaning it up when the Scope closes.
- * Clipboard Commands use {@link makeClipboard} unless `clipboard` is passed.
+ * Clipboard Commands use `TestOpenTuiEvents.makeClipboard` unless `clipboard` is passed.
  *
  * @stability experimental
  * @category layers

@@ -5,6 +5,7 @@
  * @stability experimental
  * @since 0.1.0
  */
+import type * as OT from "@opentui/core"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -159,6 +160,49 @@ export const make = ():
   }
 }
 
+const textEncoder = new TextEncoder()
+
+/**
+ * Creates an in-memory clipboard service over `contents`, so tests never
+ * touch the real OS clipboard. Writes and clears report `written` and
+ * `cleared`, and reads return the stored text.
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 0.1.0
+ */
+export const makeClipboard = (
+  contents: Map<OpenTui.ClipboardSelection, string> = new Map()
+): OT.ClipboardService => {
+  const notAttempted = {
+    status: "not-attempted",
+    capability: "unknown"
+  } as const
+  return {
+    read: async ({ selection = "clipboard" }) => {
+      const text = contents.get(selection)
+      return text === undefined
+        ? { status: "empty" }
+        : {
+          status: "read",
+          representation: {
+            mimeType: "text/plain",
+            bytes: textEncoder.encode(text)
+          }
+        }
+    },
+    writeText: async (text, { selection = "clipboard" }) => {
+      contents.set(selection, text)
+      return { host: { status: "written" }, terminal: notAttempted }
+    },
+    clear: async ({ selection = "clipboard" }) => {
+      contents.delete(selection)
+      return { host: { status: "cleared" }, terminal: notAttempted }
+    },
+    dispose: async () => {}
+  }
+}
+
 /**
  * Recorded imperative `OpenTui.Host` calls captured by {@link makeHostRecorder}.
  *
@@ -167,20 +211,9 @@ export const make = ():
  * @since 0.1.0
  */
 export interface RecordedHostAction {
-  readonly _tag:
-    | "Focus"
-    | "Blur"
-    | "ScrollTo"
-    | "ScrollBy"
-    | "Measure"
-    | "Quit"
-    | "WriteClipboardText"
-    | "ReadClipboardText"
-    | "ClearClipboard"
+  readonly _tag: "Focus" | "Blur" | "ScrollTo" | "ScrollBy" | "Measure" | "Quit"
   readonly node?: unknown
   readonly value?: OpenTui.ScrollPosition | undefined
-  readonly text?: string | undefined
-  readonly selection?: OpenTui.ClipboardSelection | undefined
 }
 
 /**
@@ -224,6 +257,7 @@ export const makeHostRecorder = (
 ): Context.Service.Shape<typeof OpenTui.Host> & TestOpenTuiHost => {
   const actions: Array<RecordedHostAction> = []
   const clipboard = new Map<OpenTui.ClipboardSelection, string>()
+  const clipboardService = makeClipboard(clipboard)
   let currentRect = initialRect
   return {
     actions,
@@ -253,29 +287,7 @@ export const makeHostRecorder = (
     quit: () => {
       actions.push({ _tag: "Quit" })
     },
-    writeClipboardText: (text, options) =>
-      Effect.sync(() => {
-        const selection = options?.selection ?? "clipboard"
-        actions.push({ _tag: "WriteClipboardText", text, selection })
-        clipboard.set(selection, text)
-        return { status: "written" }
-      }),
-    readClipboardText: (options) =>
-      Effect.sync(() => {
-        const selection = options?.selection ?? "clipboard"
-        actions.push({ _tag: "ReadClipboardText", selection })
-        const text = clipboard.get(selection)
-        return text === undefined
-          ? { status: "empty" }
-          : { status: "read", text }
-      }),
-    clearClipboard: (options) =>
-      Effect.sync(() => {
-        const selection = options?.selection ?? "clipboard"
-        actions.push({ _tag: "ClearClipboard", selection })
-        clipboard.delete(selection)
-        return { status: "cleared" }
-      })
+    clipboardService: () => clipboardService
   }
 }
 

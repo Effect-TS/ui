@@ -15,7 +15,6 @@ import * as Renderer from "@effect/ui/Renderer"
 import * as View from "@effect/ui/View"
 import type * as OT from "@opentui/core"
 import * as Context from "effect/Context"
-import type * as Effect from "effect/Effect"
 
 /**
  * The layout bounds of a rendered OpenTUI node, in terminal cells.
@@ -127,16 +126,11 @@ export class Host extends Context.Service<Host, {
   ) => void
   readonly measure: (node: OT.Renderable) => Rect
   readonly quit: () => void
-  readonly writeClipboardText: (
-    text: string,
-    options?: ClipboardOptions | undefined
-  ) => Effect.Effect<ClipboardWrite>
-  readonly readClipboardText: (
-    options?: ClipboardOptions | undefined
-  ) => Effect.Effect<ClipboardRead>
-  readonly clearClipboard: (
-    options?: ClipboardOptions | undefined
-  ) => Effect.Effect<ClipboardClear>
+  /**
+   * The clipboard service behind the clipboard Commands, created on first use.
+   * Throws once the renderer is destroyed.
+   */
+  readonly clipboardService: () => OT.ClipboardService
 }>()("@effect/ui-opentui/OpenTui/Host") {}
 
 declare module "@effect/ui/Command" {

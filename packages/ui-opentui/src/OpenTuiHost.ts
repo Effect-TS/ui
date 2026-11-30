@@ -359,52 +359,11 @@ const defaultClipboard = (renderer: OT.CliRenderer): OT.ClipboardService =>
     terminal: OT.createRendererClipboardAdapter(renderer)
   })
 
-const textTypes: readonly [string] = ["text/plain"]
-
-const writeStatus = <Done extends string>(
-  result: OT.ClipboardWriteResult | OT.ClipboardClearResult,
-  done: Done
-): Done | "sent" | "unsupported" | "failed" => {
-  if (result.host.status === done) return done
-  if (result.terminal.status === "attempted") return "sent"
-  if (result.terminal.status === "local-failure") return "failed"
-  const host = result.host.status
-  return host === "unsupported" || host === "not-attempted"
-    ? "unsupported"
-    : "failed"
-}
-
-const readResult = (result: OT.ClipboardReadResult): OpenTui.ClipboardRead =>
-  result.status === "read"
-    ? { status: "read", text: textDecoder.decode(result.representation.bytes) }
-    : result.status === "empty" || result.status === "unsupported"
-    ? { status: result.status }
-    : { status: "failed" }
-
 const makeHostService = (
   renderer: OT.CliRenderer,
   options?: MakeHostOptions | undefined
 ): Context.Service.Shape<typeof OpenTui.Host> => {
   let clipboard: OT.ClipboardService | undefined
-  const useClipboard = <A>(
-    f: (clipboard: OT.ClipboardService, signal: AbortSignal) => Promise<A>,
-    failed: A
-  ): Effect.Effect<A> =>
-    Effect.promise(async (signal) => {
-      try {
-        if (clipboard === undefined) {
-          if (renderer.isDestroyed) return failed
-          const created = (options?.clipboard ?? defaultClipboard)(renderer)
-          clipboard = created
-          renderer.once(OT.CliRenderEvents.DESTROY, () => {
-            created.dispose().catch(() => {})
-          })
-        }
-        return await f(clipboard, signal)
-      } catch {
-        return failed
-      }
-    })
   return {
     focus: (node) => {
       if (!node.isDestroyed) node.focus()
@@ -427,46 +386,17 @@ const makeHostService = (
     quit: () => {
       if (!renderer.isDestroyed) renderer.destroy()
     },
-    writeClipboardText: (text, clipboardOptions) =>
-      useClipboard(
-        async (clipboard, signal) => ({
-          status: writeStatus(
-            await clipboard.writeText(text, {
-              destination: "best-available",
-              selection: clipboardOptions?.selection ?? "clipboard",
-              signal
-            }),
-            "written"
-          )
-        }),
-        { status: "failed" }
-      ),
-    readClipboardText: (clipboardOptions) =>
-      useClipboard(
-        async (clipboard, signal) =>
-          readResult(
-            await clipboard.read({
-              preferredTypes: textTypes,
-              selection: clipboardOptions?.selection ?? "clipboard",
-              signal
-            })
-          ),
-        { status: "failed" }
-      ),
-    clearClipboard: (clipboardOptions) =>
-      useClipboard(
-        async (clipboard, signal) => ({
-          status: writeStatus(
-            await clipboard.clear({
-              destination: "best-available",
-              selection: clipboardOptions?.selection ?? "clipboard",
-              signal
-            }),
-            "cleared"
-          )
-        }),
-        { status: "failed" }
-      )
+    clipboardService: () => {
+      if (clipboard === undefined) {
+        if (renderer.isDestroyed) throw new Error("Renderer is destroyed")
+        const created = (options?.clipboard ?? defaultClipboard)(renderer)
+        clipboard = created
+        renderer.once(OT.CliRenderEvents.DESTROY, () => {
+          created.dispose().catch(() => {})
+        })
+      }
+      return clipboard
+    }
   }
 }
 

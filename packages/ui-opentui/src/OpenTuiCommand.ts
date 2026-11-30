@@ -40,6 +40,46 @@ const ClipboardOptionsSchema = Schema.Struct({
   selection: Schema.optional(Schema.Literals(["clipboard", "primary"]))
 })
 
+const failed = { status: "failed" } as const
+
+const textTypes: readonly [string] = ["text/plain"]
+
+const useClipboard = <A>(
+  options: OpenTui.ClipboardOptions | undefined,
+  f: (
+    clipboard: OT.ClipboardService,
+    request: {
+      readonly selection: OpenTui.ClipboardSelection
+      readonly signal: AbortSignal
+    }
+  ) => Promise<A>
+): Effect.Effect<A | typeof failed, never, OpenTui.Host> =>
+  OpenTui.Host.use((host) =>
+    Effect.promise(async (signal) => {
+      try {
+        return await f(host.clipboardService(), {
+          selection: options?.selection ?? "clipboard",
+          signal
+        })
+      } catch {
+        return failed
+      }
+    })
+  )
+
+const writeStatus = <Done extends string>(
+  result: OT.ClipboardWriteResult | OT.ClipboardClearResult,
+  done: Done
+): { readonly status: Done | "sent" | "unsupported" | "failed" } => {
+  const host = result.host.status
+  if (host === done) return { status: done }
+  if (result.terminal.status === "attempted") return { status: "sent" }
+  return result.terminal.status !== "local-failure" &&
+      (host === "unsupported" || host === "not-attempted")
+    ? { status: "unsupported" }
+    : failed
+}
+
 const withNode = <N, A>(
   ref: Renderer.Ref<N>,
   f: (host: Context.Service.Shape<typeof OpenTui.Host>, node: N) => A
@@ -192,7 +232,14 @@ export const WriteClipboardText: Command.Factory<
     }
   },
   ({ options, text }) =>
-    OpenTui.Host.use((host) => host.writeClipboardText(text, options))
+    useClipboard(options, async (clipboard, request) =>
+      writeStatus(
+        await clipboard.writeText(text, {
+          ...request,
+          destination: "best-available"
+        }),
+        "written"
+      ))
 )
 
 /**
@@ -208,7 +255,21 @@ export const ReadClipboardText: Command.Factory<
 > = Command.make(
   "OpenTuiCommand.readClipboardText",
   { args: { options: Schema.optional(ClipboardOptionsSchema) } },
-  ({ options }) => OpenTui.Host.use((host) => host.readClipboardText(options))
+  ({ options }) =>
+    useClipboard(options, async (clipboard, request) => {
+      const result = await clipboard.read({
+        ...request,
+        preferredTypes: textTypes
+      })
+      return result.status === "read"
+        ? {
+          status: "read",
+          text: new TextDecoder().decode(result.representation.bytes)
+        } as const
+        : result.status === "empty" || result.status === "unsupported"
+        ? { status: result.status }
+        : failed
+    })
 )
 
 /**
@@ -224,7 +285,12 @@ export const ClearClipboard: Command.Factory<
 > = Command.make(
   "OpenTuiCommand.clearClipboard",
   { args: { options: Schema.optional(ClipboardOptionsSchema) } },
-  ({ options }) => OpenTui.Host.use((host) => host.clearClipboard(options))
+  ({ options }) =>
+    useClipboard(options, async (clipboard, request) =>
+      writeStatus(
+        await clipboard.clear({ ...request, destination: "best-available" }),
+        "cleared"
+      ))
 )
 
 /**

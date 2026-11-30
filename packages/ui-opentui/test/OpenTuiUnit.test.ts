@@ -107,8 +107,7 @@ describe("OpenTui FFI-free testing", () => {
         "Focus",
         "Measure",
         "Quit",
-        "ScrollTo",
-        "WriteClipboardText"
+        "ScrollTo"
       ])
       expect(recorder.clipboard.get("clipboard")).toBe("copied")
     }).pipe(Effect.provide(testLayer)))
