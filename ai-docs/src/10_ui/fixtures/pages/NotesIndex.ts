@@ -6,8 +6,6 @@ import { AsyncResult } from "effect/reactivity"
 import { Notes } from "../notes/services/Notes.ts"
 import { AppRoute } from "../routes.ts"
 
-const noteUrl = (id: string) => AppRoute.Note.href({ params: { id } })
-
 export const NotesIndexMessage = UiSchema.TaggedEnum({
   // The Pin button and a drop both send it, so it names what they share.
   PinnedNote: { id: Schema.String },
@@ -61,7 +59,10 @@ export const NotesIndexNoDeps = Html.component({
               // A drag source: the host puts this data on the drag.
               .draggable({ [NoteType]: note.id }, { effectAllowed: "link" })
               .children(
-                h.a.attr("href", noteUrl(note.id)).children(note.title),
+                h.a.attr(
+                  "href",
+                  AppRoute.Note.href({ params: { id: note.id } })
+                ).children(note.title),
                 // Drag and drop needs a pointer, so every drag has a button
                 // that sends the same message, for the keyboard and touch.
                 h.button.attr("aria-label", `Pin ${note.title}`)

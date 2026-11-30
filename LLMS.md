@@ -1072,8 +1072,8 @@ components and queries, and none of them imports pages. Keep `AppRoute` in
 build links, such as `AppRoute.Note.href({ params: { id } })`, without
 importing the root component that imports them. Code that navigates to a known
 route wraps the union with `Router.navigable(AppRoute)` and calls
-`AppNavigation.Index.push()`. Wrap it in a navigation module of its own, so
-pages that only link don't bundle the Router's Commands.
+`AppNavigation.Index.push()`. Wrap it outside `routes.ts`, in the root or a
+navigation module, so pages that only link don't bundle the Router's Commands.
 
 From outside `domain` or `queries`, import them through subpath imports
 declared once in the app's `package.json`. You can map `#components/*` the
