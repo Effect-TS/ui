@@ -1697,8 +1697,10 @@ describe("Runtime", () => {
               log.find((entry) =>
                 entry._tag === tag && "path" in entry && entry.path === path
               )
+            const unmounted = at("Unmounted", "/App/List[]/Row[a]")
+            assert.isDefined(unmounted, clicks.join())
             return [
-              at("Unmounted", "/App/List[]/Row[a]")?.causedBy,
+              unmounted.causedBy,
               at("CommandInterrupted", "/App/List[]/Row[a]")?.causedBy,
               at("Update", by)?.seq
             ]
@@ -1722,10 +1724,11 @@ describe("Runtime", () => {
         )
         assert.deepStrictEqual([unmounted, interrupted], [own, own])
         assert.isDefined(own)
+        // The later rename's patch doesn't replace the close's cause.
         const [byClose, , close] = yield* teardown(
           "/App/List[]",
-          "rename b",
-          "close"
+          "close",
+          "rename b"
         )
         assert.strictEqual(byClose, close)
         // Distinct query origins share this render, so teardown stays unattributed.

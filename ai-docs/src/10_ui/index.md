@@ -333,8 +333,8 @@ Likewise, a save that must outlive its page is issued by the layout.
 `Effect.uninterruptible` around a handler lets a run that has started finish
 after its instance unmounts. It can't keep a run that hasn't started, such as
 one queued behind its group, and the run's result or failure reaches no
-`update`. In the message log, the run's `CommandInterrupted` names the
-update whose render unmounted the instance.
+`update`. For the row's own optimistic delete, the message log links the
+interruption back to the delete update.
 
 #### Tracing a workflow
 
