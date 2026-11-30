@@ -306,50 +306,16 @@ export const Counter = Html.component({
 // A draft that follows another value lives beside that value
 // ---------------------------------------------------------------------------
 
-// The field is controlled: it shows the draft it is given and emits what the
-// user asked for. Convention: no copy of the draft in its Model, so there is
-// nothing to reset when the applied filter changes.
-const FilterFieldMessage = UiSchema.TaggedEnum({
-  UpdatedText: { text: Schema.String },
-  SubmittedForm: {}
-})
-export const FilterFieldEvents = UiSchema.TaggedEnum({
-  Edited: { text: Schema.String },
-  Submitted: {}
-})
-
-export const FilterField = Html.component({
-  name: "FilterField",
-  props: Schema.Struct({ draft: Schema.String }),
-  model: Schema.Null,
-  message: FilterFieldMessage,
-  events: FilterFieldEvents
-}).make({
-  init: () => null,
-  update: ($, message) =>
-    FilterFieldMessage.match(message, {
-      UpdatedText: ({ text }) => $.emit(FilterFieldEvents.Edited({ text })),
-      SubmittedForm: () => $.emit(FilterFieldEvents.Submitted())
-    }),
-  view: (h) =>
-    h.form.on("submit", FilterFieldMessage.SubmittedForm()).children(
-      h.input.attr("aria-label", "Filter").value(h.props.draft).on(
-        "input",
-        ({ value }) => FilterFieldMessage.UpdatedText({ text: value })
-      ),
-      h.button.attr("type", "submit").children("Apply")
-    )
-})
-
 const FilteredListMessage = UiSchema.TaggedEnum({
-  EditedDraft: { text: Schema.String },
+  UpdatedDraft: { text: Schema.String },
   SubmittedDraft: {},
   ClickedSaved: { filter: Schema.String }
 })
 
 // The list owns the applied filter, so it owns the draft too. A draft kept in
-// the field's Model would need a message when `filter` changes, and a prop
-// change dispatches none.
+// a child's Model would need a message when `filter` changes, and a prop
+// change dispatches none. A child field would take the draft as a controlled
+// prop, as ConfirmDialog takes `open`.
 export const FilteredList = Html.component({
   name: "FilteredList",
   model: Schema.Struct({ filter: Schema.String, draft: Schema.String }),
@@ -358,25 +324,24 @@ export const FilteredList = Html.component({
   init: () => ({ filter: "", draft: "" }),
   update: ($, message) =>
     FilteredListMessage.match(message, {
-      EditedDraft: ({ text }) => $.evolve({ draft: text }),
+      UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
       // Typing changes only the draft. The filter changes on submit.
       SubmittedDraft: () => $.evolve({ filter: $.model.draft }),
       // Guaranteed: one `update` sets both, so no view shows the new filter
-      // with the old draft. The field keeps its input node, and with it the
-      // focus.
+      // with the old draft. The input keeps its node, and with it the focus.
       ClickedSaved: ({ filter }) => ({ filter, draft: filter })
     }),
   view: (h, model) =>
     h.div(
       h.button.on("click", FilteredListMessage.ClickedSaved({ filter: "open" }))
         .children("Open issues"),
-      FilterField(h, {
-        props: { draft: model.draft },
-        onEmit: {
-          Edited: ({ text }) => FilteredListMessage.EditedDraft({ text }),
-          Submitted: () => FilteredListMessage.SubmittedDraft()
-        }
-      }),
+      h.form.on("submit", FilteredListMessage.SubmittedDraft()).children(
+        h.input.attr("aria-label", "Filter").value(model.draft).on(
+          "input",
+          ({ value }) => FilteredListMessage.UpdatedDraft({ text: value })
+        ),
+        h.button.attr("type", "submit").children("Apply")
+      ),
       h.p.children(`Showing "${model.filter}"`)
     )
 })
