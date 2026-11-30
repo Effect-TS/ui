@@ -219,7 +219,7 @@ import {
 } from "./internal/attributes.ts"
 import { activeOf, focusVisible } from "./internal/dom.ts"
 import { isHover, onHover } from "./internal/interaction.ts"
-import { swipe, SwipeDirection, touchActionOf } from "./internal/swipe.ts"
+import { isHorizontal, swipe, SwipeDirection } from "./internal/swipe.ts"
 import { keepOnTop, layered } from "./internal/topLayer.ts"
 import { frameOf, whenFinished } from "./internal/transition.ts"
 
@@ -1025,8 +1025,15 @@ export const ToastProvider = Html.component({
     )
     const topLayer = p.props.topLayer !== false
     const swipeDirections = p.props.swipeDirections ?? []
-    const pan = touchActionOf(swipeDirections)
-    const touchAction = pan && "touch-action:" + pan
+    const horizontal = swipeDirections.some(isHorizontal)
+    const vertical = !swipeDirections.every(isHorizontal)
+    // The browser keeps the pan along an axis no swipe takes. Inline, as
+    // `touchActionOf` costs a bundle without `Swipe` more than it saves.
+    const touchAction = swipeDirections.length === 0
+      ? undefined
+      : `touch-action:${
+        horizontal && vertical ? "none" : horizontal ? "pan-y" : "pan-x"
+      }`
     const viewport = p.part("div", (b) =>
       layered(
         onHover(
