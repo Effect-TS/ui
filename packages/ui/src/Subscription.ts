@@ -233,7 +233,9 @@ const directState = Symbol.for("@effect/ui/Subscription/directState")
  * declared for this Subscription's key, unless the Subscription has stopped.
  * `emit` dispatches a message synchronously, calling `accepted` right before
  * dispatch so a host listener can cancel the event's default. `fail` fails
- * the subscribing instance with `cause`.
+ * the subscribing instance with `cause`. `drawn` is `false` while the
+ * instance, or a component above it, is a kept child that isn't drawn, so a
+ * host's input source can skip it.
  *
  * @stability experimental
  * @category models
@@ -243,6 +245,7 @@ export interface DirectControls<State, Msg> {
   readonly emit: (message: Msg, accepted?: () => void) => void
   readonly fail: (cause: Cause.Cause<unknown>) => void
   readonly enter: (f: (latest: State) => void) => void
+  readonly drawn: () => boolean
 }
 
 /**
@@ -284,11 +287,13 @@ export const direct = <State, Msg, R = never>(
     context,
     emit,
     fail,
-    enter
+    enter,
+    drawn
   ) => {
     const attached = attach(context as Context.Context<R>, {
       emit: (message, accepted) => emit(message, accepted ?? noop),
       fail,
+      drawn,
       enter: (f) =>
         enter((latest) =>
           f(

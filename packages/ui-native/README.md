@@ -14,7 +14,7 @@ React Native vocabulary and Fabric host for `@effect/ui`. Apps render native vie
 - `@effect/ui-native/assets`: ambient TypeScript declarations for static image imports (`import logo from "./logo.png"`)
 - `NativeHost`: `make`, the `Renderer.Host` that builds Fabric shadow trees and commits them to a surface
 - `NativeApp`: `mount`, `mountEffect`, and `register`, which runs an app on every surface native starts; the `Surface` service, whose `props` follow the surface's props as native updates them
-- `NativeRouter`: `layer`, which provides `@effect/ui`'s `Router` on a history in memory, with Android Back and deep links; `Stack`, `Navigation`, `props`, `subscription` and `follow` for a root that holds the screens
+- `NativeRouter`: `layer`, which provides `@effect/ui`'s `Router` on a history in memory, with Android Back and deep links. A root holds its screens with `@effect/ui`'s `RouterStack`
 - `@effect/ui-native/networking`: opt-in side-effect entry that installs React Native's networking globals (`fetch`, `XMLHttpRequest`, `WebSocket`, `URL`, `AbortController`)
 - `@effect/ui-native/node`: `NativeMetro.withEffectUi`, the Metro configuration, and `NativeVitest.plugin`, the Vitest configuration
 - `@effect/ui-native/testing`: `TestDevice`, a fake `Native.Device` for Play tests
@@ -88,6 +88,7 @@ import { Stack } from "@effect/ui-native/kit"
 import * as Native from "@effect/ui-native/Native"
 import * as NativeApp from "@effect/ui-native/NativeApp"
 import * as NativeRouter from "@effect/ui-native/NativeRouter"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
@@ -95,22 +96,22 @@ import { AppRoute } from "./routes.ts"
 import { About, Home } from "./screens.ts"
 
 const Message = UiSchema.TaggedEnum({
-  Navigated: { navigation: NativeRouter.Navigation(AppRoute) }
+  Navigated: { navigation: RouterStack.Navigation(AppRoute) }
 })
 
 export const App = Native.component({
   name: "App",
-  props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
-  model: NativeRouter.Stack(AppRoute),
+  props: Schema.Struct({ stack: RouterStack.Stack(AppRoute) }),
+  model: RouterStack.Stack(AppRoute),
   message: Message
 }).make({
   init: ($) => $.props.stack,
   update: {
     Navigated: ($, { navigation }) =>
-      $.set(NativeRouter.follow(AppRoute, $.model, navigation))
+      $.set(RouterStack.follow(AppRoute, $.model, navigation))
   },
   subscriptions: ({ model }) => [
-    NativeRouter.subscription(
+    RouterStack.subscription(
       AppRoute,
       model,
       (navigation) => Message.Navigated({ navigation })
@@ -128,7 +129,7 @@ export const App = Native.component({
 })
 
 NativeApp.register(
-  NativeApp.mount(App, NativeRouter.props(AppRoute)).pipe(
+  NativeApp.mount(App, RouterStack.props(AppRoute)).pipe(
     Layer.provide(
       NativeRouter.layer({ routes: AppRoute, prefixes: ["myapp://"] })
     )

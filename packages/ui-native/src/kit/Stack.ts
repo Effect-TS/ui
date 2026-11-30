@@ -1,6 +1,6 @@
 /**
  * A stack of screens, such as the history entries of `NativeRouter`, with
- * the last one on top.
+ * the last one on top. Each entry is a `RouterStack.Entry`.
  *
  * **Details**
  *
@@ -44,22 +44,10 @@
  * @stability experimental
  * @since 0.1.0
  */
+import type { Entry } from "@effect/ui/RouterStack"
 import type * as Native from "../Native.ts"
 import { type Draw, Screen } from "./internal/stack.ts"
 import type { StackTransition } from "./StackTransition.ts"
-
-/**
- * An entry of a stack: an `id` that stays the same while the entry is in
- * the stack, and what its screen draws.
- *
- * @stability experimental
- * @category models
- * @since 0.1.0
- */
-export interface StackEntry<A> {
-  readonly id: number
-  readonly route: A
-}
 
 /**
  * The options of `Stack`.
@@ -70,11 +58,11 @@ export interface StackEntry<A> {
  */
 export interface StackOptions<A, R, T = never> {
   /** The entries, the top one last. */
-  readonly entries: ReadonlyArray<StackEntry<A>>
+  readonly entries: ReadonlyArray<Entry<A>>
   /** Draws an entry's screen. */
   readonly screen: (
     s: Native.H<never>,
-    entry: StackEntry<A>
+    entry: Entry<A>
   ) => Native.NoTextInput<never, R>
   /** Animates screen changes, for example with `StackTransition.slide()`. */
   readonly transition?: StackTransition<T> | undefined

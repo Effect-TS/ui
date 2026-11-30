@@ -275,6 +275,20 @@ const detach = (child: OT.BaseRenderable): void => {
   else parent?.remove(child)
 }
 
+const isWithin = (
+  node: OT.BaseRenderable,
+  ancestor: OT.BaseRenderable
+): boolean => {
+  for (
+    let at: OT.BaseRenderable | undefined = node;
+    at !== undefined;
+    at = realParent(at)
+  ) {
+    if (at === ancestor) return true
+  }
+  return false
+}
+
 const childrenOf = (
   node: OT.BaseRenderable
 ): ReadonlyArray<OT.BaseRenderable> =>
@@ -365,7 +379,8 @@ const makeHostService = (
   let clipboard: OT.ClipboardService | undefined
   return {
     focus: (node) => {
-      if (!node.isDestroyed) node.focus()
+      // A parked node, such as one on a covered screen, isn't under the root.
+      if (!node.isDestroyed && isWithin(node, renderer.root)) node.focus()
     },
     blur: (node) => {
       if (!node.isDestroyed) node.blur()
@@ -462,6 +477,11 @@ export const makeHost = (
 
   const detached = new Set<HostNode>()
   const pendingFocus = new Map<OT.Renderable, boolean>()
+  // OpenTUI leaves focus, and its key and paste handlers, on a removed
+  // renderable. Parking blurs the focused descendant and unparking (Back on
+  // a screen stack) refocuses it, unless a commit while parked set its
+  // `.focused` since.
+  const parkedFocus = new WeakMap<HostNode, OT.Renderable>()
   const pendingRevert = new Set<Controlled>()
   let revertScheduled = false
 
@@ -483,18 +503,6 @@ export const makeHost = (
 
   const wrap = (renderable: OT.BaseRenderable): HostNode =>
     slots.get(renderable) ?? renderable
-
-  const isAttachedToLiveTree = (node: OT.Renderable): boolean => {
-    let at: HostNode | undefined = node
-    while (at !== undefined) {
-      if (at === renderer.root) return true
-      if (at instanceof Container) return false
-      const parked = containerParent.get(at)
-      if (parked !== undefined) return false
-      at = at instanceof Slot ? at.parent : realParent(at)
-    }
-    return false
-  }
 
   const write = (node: Controlled, value: string | number): boolean => {
     const current = node instanceof OT.TextareaRenderable
@@ -619,12 +627,14 @@ export const makeHost = (
     )
   }
 
-  const detachFromContainer = (node: HostNode): void => {
+  // Whether the node was parked in a container.
+  const detachFromContainer = (node: HostNode): boolean => {
     const container = containerParent.get(node)
-    if (container === undefined) return
+    if (container === undefined) return false
     const index = container.children.indexOf(node)
     if (index >= 0) container.children.splice(index, 1)
     containerParent.delete(node)
+    return true
   }
 
   return {
@@ -753,9 +763,21 @@ export const makeHost = (
 
     insertBefore(parent, node, ref) {
       detached.delete(node)
-      detachFromContainer(node)
+      if (detachFromContainer(node)) {
+        const refocus = parkedFocus.get(node)
+        if (refocus !== undefined) {
+          parkedFocus.delete(node)
+          pendingFocus.set(refocus, true)
+        }
+      }
       if (parent instanceof Container) {
-        detach(real(node))
+        const child = real(node)
+        const focused = renderer.currentFocusedRenderable
+        if (focused !== null && isWithin(focused, child)) {
+          parkedFocus.set(node, focused)
+          focused.blur()
+        }
+        detach(child)
         if (node instanceof Slot) node.parent = parent
         containerParent.set(node, parent)
         const index = ref === undefined ? -1 : parent.children.indexOf(ref)
@@ -889,19 +911,23 @@ export const makeHost = (
         if (realParent(child) === undefined) destroyHostNode(node)
       }
       detached.clear()
+      const live: Array<OT.Renderable> = []
       for (const [node, focused] of pendingFocus) {
-        if (!focused && !node.isDestroyed && node.focused) node.blur()
-      }
-      for (const [node, focused] of pendingFocus) {
-        if (
-          focused &&
-          !node.isDestroyed &&
-          !node.focused &&
-          isAttachedToLiveTree(node)
-        ) {
-          node.focus()
+        if (node.isDestroyed) continue
+        let top: OT.BaseRenderable = node
+        for (let up = realParent(top); up !== undefined; up = realParent(top)) {
+          top = up
+        }
+        const parked = wrap(top)
+        if (top === renderer.root) {
+          if (!focused && node.focused) node.blur()
+          else if (focused) live.push(node)
+        } else if (containerParent.has(parked)) {
+          if (focused) parkedFocus.set(parked, node)
+          else if (parkedFocus.get(parked) === node) parkedFocus.delete(parked)
         }
       }
+      for (const node of live) if (!node.focused) node.focus()
       pendingFocus.clear()
       if (!renderer.isDestroyed) renderer.requestRender()
     },

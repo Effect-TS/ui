@@ -1,6 +1,7 @@
 import * as Component from "@effect/ui/Component"
 import * as Head from "@effect/ui/Head"
 import * as Mount from "@effect/ui/Mount"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -8,7 +9,6 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import * as Native from "../../Native.ts"
 import type { NativeNode } from "../../NativeHost.ts"
-import type { StackEntry } from "../Stack.ts"
 import type { StackTransition } from "../StackTransition.ts"
 import { ScreenState } from "./screen.ts"
 
@@ -17,7 +17,7 @@ import { ScreenState } from "./screen.ts"
  *
  * @internal
  */
-export type Entry = StackEntry<unknown>
+export type Entry = RouterStack.Entry<unknown>
 
 /**
  * Draws a stack entry's screen.
@@ -27,10 +27,7 @@ export type Entry = StackEntry<unknown>
 export type Draw = Parameters<StackTransition["draw"]>[2]
 
 /** @internal */
-export const EntrySchema = Schema.Struct({
-  id: Schema.Number,
-  route: Schema.Unknown
-})
+export const EntrySchema = RouterStack.Entry(Schema.Unknown)
 
 /** @internal */
 export const DrawSchema = Schema.declare((u): u is Draw =>

@@ -357,7 +357,6 @@ describe("Query results", () => {
         // Mid-fetch: a's fetch is a's alone, and b's is shared once a moves onto it.
         yield* TestClock.adjust("5 millis")
         root.send(set("a:2", "b:2"))
-        yield* TestHost.settle
         yield* load
         assert.deepStrictEqual(app.db.interrupted, ["1"])
         assert.isUndefined(root.entry(app.GetUser, { id: "1" }))

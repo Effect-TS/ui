@@ -75,6 +75,12 @@ export * as Router from "./Router.ts"
  * @stability experimental
  * @since 0.1.0
  */
+export * as RouterStack from "./RouterStack.ts"
+
+/**
+ * @stability experimental
+ * @since 0.1.0
+ */
 export * as Subscription from "./Subscription.ts"
 
 /**
