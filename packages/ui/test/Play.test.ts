@@ -362,4 +362,35 @@ it.layer(TestHost.layer(), { buildPerTest: true })("Play", (it) => {
       yield* pad.tap("Nothing")
       yield* pad.expectIgnored()
     }))
+
+  it.effect("custom keeps its own step and end check when a host names a step step or finish", () =>
+    Effect.gen(function*() {
+      const pad = yield* Play.custom({
+        module: "Pad",
+        caller: Play.custom,
+        start: { component: Page, props: {} },
+        steps: (driver) => ({
+          step(target: string): Effect.Effect<void, Play.StepError> {
+            return driver.step("step", (action) => {
+              action.send(action.find(Locator.text(target)), "click", {})
+            })
+          },
+          finish(): Effect.Effect<void, Play.StepError> {
+            return driver.step("finish", (action) => action.heard(false))
+          }
+        })
+      })
+      yield* pad.step("Save")
+      yield* pad.finish()
+      return pad
+    }).pipe(
+      Effect.scoped,
+      Effect.exit,
+      Effect.map((exit) =>
+        assert.match(
+          failureOf(exit),
+          /Pad\.make: the last finish produced no message/
+        )
+      )
+    ))
 })

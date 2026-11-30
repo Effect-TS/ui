@@ -68,6 +68,7 @@
  * @stability experimental
  * @since 0.1.0
  */
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type * as Schema from "effect/Schema"
@@ -519,15 +520,19 @@ export const fromCase = <C extends Case.AnyComponent, R>(
   R | TestHost.TestHost | Scope.Scope
 > => start(c, fromCase) as any
 
+/** This run's document keys, read by the steps the run makes. */
+const Keys = Context.Service<DocumentKeys>(
+  "@effect/ui/html/testing/HtmlPlay/Keys"
+)
+
 const start = (
-  start: Play.CustomOptions<object>["start"],
+  start: Play.Start,
   caller: Function
 ): Effect.Effect<
   Play.Play<any, any, any, any>,
   Play.StepError,
   TestHost.TestHost | Scope.Scope
 > => {
-  let keys: DocumentKeys
   const play = Play.custom({
     module: "HtmlPlay",
     caller,
@@ -535,17 +540,19 @@ const start = (
     bubbles: (event) => !ownEvents.has(event),
     refuse: (element, step) =>
       defaults.refusal(step, internal.ancestors(element)),
-    steps: (driver) => htmlSteps(driver, keys)
+    steps: (driver) =>
+      Effect.map(Effect.service(Keys), (keys) => htmlSteps(driver, keys))
   })
   return Effect.gen(function*() {
     const { host } = yield* TestHost.TestHost
-    keys = documentKeys(
+    const keys = documentKeys(
       yield* HtmlSubscription.GlobalEvents,
       Option.getOrUndefined(
         yield* Effect.serviceOption(TestGlobalEvents.TestGlobalEvents)
       )
     )
     return yield* play.pipe(
+      Effect.provideService(Keys, keys),
       Effect.provideService(Renderer.Renderer, { host: htmlHost(host) }),
       Effect.provideService(HtmlSubscription.GlobalEvents, keys.source)
     )

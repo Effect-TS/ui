@@ -4,7 +4,16 @@ import { BrowserHost, Html, HtmlSubscription } from "@effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
 import { Case, Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Cause, Clock, Effect, Exit, Schema, type Scope } from "effect"
+import {
+  Cause,
+  Clock,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Schema,
+  type Scope
+} from "effect"
 import { Menu } from "./fixtures/headless.ts"
 import { Panes } from "./fixtures/panes.ts"
 import { Settings } from "./fixtures/settings.ts"
@@ -475,6 +484,23 @@ describe("HtmlPlay", () => {
         Exit.isFailure(missing) ? Cause.pretty(missing.cause) : "",
         /nothing listens for "keydown" on the document/
       )
+    }).pipe(play))
+
+  it.effect("gives each run of one HtmlPlay Effect its own document keys", () =>
+    Effect.gen(function*() {
+      // Both runs start, and wait for their props, before either makes its steps.
+      const props = yield* Deferred.make<{}>()
+      const make = HtmlPlay.make(Shortcuts, Deferred.await(props))
+      const runs = [
+        yield* Effect.forkChild(make),
+        yield* Effect.forkChild(make)
+      ]
+      yield* Effect.yieldNow
+      yield* Deferred.succeed(props, {})
+      const [first, second] = yield* Fiber.joinAll(runs)
+      yield* first!.keydown("document", "a")
+      assert.strictEqual(first!.root.text(), "a")
+      assert.strictEqual(second!.root.text(), "")
     }).pipe(play))
 
   it.effect("keySequences keeps its prefix across updates, and drops it when the key switches to shortcuts", () =>

@@ -432,11 +432,61 @@ describe("Case", () => {
     expect(Play.fromCase(cases.either)).type.toBe<TodoPlay<SaveTodo>>()
     expect(Play.fromCase(cases.effectProps)).type.toBe<TodoPlay<Config>>()
   })
+
+  it("Play.custom keeps what the start and the steps need", () => {
+    const todo = { id: "t1", title: "Buy milk", done: false }
+    const SavePending = SaveTodo.toLayer(() => Effect.never)
+    const props = Effect.succeed({ todo }) as Effect.Effect<
+      Component.Props<typeof TodoItem>,
+      never,
+      Config
+    >
+    const cases = Case.make(TodoItem, {
+      unprovided: { props: { todo } },
+      provided: { props: { todo }, layer: SavePending }
+    })
+    const custom = <S extends Play.Start>(start: S) =>
+      Play.custom({
+        module: "Pad",
+        caller: Play.custom,
+        start,
+        steps: () => ({})
+      })
+    type Base = TestHost.TestHost | Scope.Scope
+    expect<Services<ReturnType<typeof custom<typeof cases.unprovided>>>>()
+      .type.toBe<SaveTodo | Base>()
+    expect<Services<ReturnType<typeof custom<typeof cases.provided>>>>()
+      .type.toBe<Base>()
+    expect(custom({ component: TodoItem, props })).type.toBe<
+      Effect.Effect<
+        Omit<Play.Play<any, any, any, any>, never>,
+        Play.StepError,
+        SaveTodo | Config | Base
+      >
+    >()
+    const config = Effect.succeed({}) as Effect.Effect<{}, never, Config>
+    expect(Play.custom({
+      module: "Pad",
+      caller: Play.custom,
+      start: cases.provided,
+      steps: () => Effect.as(config, { tap: () => Effect.void })
+    })).type.toBe<
+      Effect.Effect<
+        Omit<Play.Play<any, any, any, any>, "tap"> & {
+          tap: () => Effect.Effect<void>
+        },
+        Play.StepError,
+        Config | Base
+      >
+    >()
+  })
 })
 
 interface Config {
   readonly _tag: "Config"
 }
+
+type Services<T> = T extends Effect.Effect<any, any, infer R> ? R : never
 
 type TodoPlay<R> = Effect.Effect<
   Play.Play<

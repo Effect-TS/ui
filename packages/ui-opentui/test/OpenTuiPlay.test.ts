@@ -121,6 +121,25 @@ const Clicks = OpenTui.component({
     )
 })
 
+// An input whose focus handler removes it, inside a box that hears releases.
+const Vanishing = OpenTui.component({
+  name: "Vanishing",
+  model: Log,
+  message: Logged
+}).make({
+  init,
+  update: logged,
+  view: (h, model) =>
+    h.box.style({ width: 20, height: 5 }).on("mouseup", log("up box"))
+      .children(
+        model.log.includes("focus input")
+          ? h.text("gone")
+          : h.input.style({ width: 10 })
+            .on("focus", log("focus input"))
+            .on("mouseup", log("up input"))
+      )
+})
+
 const probedTags = [
   "input",
   "textarea",
@@ -561,6 +580,24 @@ describe("OpenTuiPlay", () => {
           yield* app.click("A")
           yield* app.click("C")
           yield* app.click("D")
+          return app.root.model()?.log
+        }))
+        assert.deepStrictEqual(simulated, real)
+      }))
+
+    it.effect("settling a focus handler's message before the release", () =>
+      Effect.gen(function*() {
+        const real = yield* Effect.scoped(Effect.gen(function*() {
+          const app = yield* OpenTuiTest.mount(Vanishing, {}, {
+            width: 20,
+            height: 5
+          })
+          yield* app.click(0, 0)
+          return app.root.model()?.log
+        }))
+        const simulated = yield* play(Effect.gen(function*() {
+          const app = yield* OpenTuiPlay.make(Vanishing, {})
+          yield* app.click(Locator.tag("input"))
           return app.root.model()?.log
         }))
         assert.deepStrictEqual(simulated, real)

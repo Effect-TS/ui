@@ -1,7 +1,6 @@
 /** @internal */
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
-import type * as Scope from "effect/Scope"
 import * as Mount from "../Mount.ts"
 import * as Locator from "../testing/Locator.ts"
 import type * as Play from "../testing/Play.ts"
@@ -32,11 +31,13 @@ type Options = Pick<
 
 /** @internal */
 export class PlayCursor {
-  private interaction: "handled" | "ignored" | undefined
-  private ignored: string | undefined
+  interaction: "handled" | "ignored" | undefined
+  ignored: string | undefined
   readonly root: TestHost.TestRoot<any, any, any, any>
   readonly settle: Effect.Effect<void, Play.StepError>
 
+  /** The public Play. A failure points at the caller of its method. */
+  play!: PlaySteps
   private readonly options: Options
   private readonly mounts: () => ReadonlyArray<TestHost.TestMount>
 
@@ -55,7 +56,7 @@ export class PlayCursor {
     )
   }
 
-  private name(step: string): string {
+  name(step: string): string {
     return `${this.options.module}.${step}`
   }
 
@@ -63,7 +64,7 @@ export class PlayCursor {
     return { children: this.root.container.children }
   }
 
-  private findOne(
+  findOne(
     locator: Locator.Locator,
     step: string
   ): TestHost.TestElement {
@@ -111,7 +112,7 @@ export class PlayCursor {
     return { handled, prevented, captured }
   }
 
-  private checkReady(name: string): void {
+  checkReady(name: string): void {
     if (this.ignored !== undefined) {
       throw new Error(
         `${name}: the ${this.ignored} before it produced no message: acknowledge it with expectIgnored()`
@@ -123,7 +124,7 @@ export class PlayCursor {
     step: string,
     body: (action: Play.Action) => void | Iterable<void>
   ): Effect.Effect<void, Play.StepError> {
-    const site = callSite((this as any)[step])
+    const site = callSite((this.play as any)[step])
     const name = this.name(step)
     const run = <A>(f: () => A) => Effect.sync(() => atSite(site, f))
     return Effect.gen({ self: this }, function*() {
@@ -171,24 +172,8 @@ export class PlayCursor {
     })
   }
 
-  click(target: string | Locator.Locator): Effect.Effect<void, Play.StepError> {
-    const locator = typeof target === "string" ? Locator.text(target) : target
-    return this.step("click", (action) => {
-      action.send(action.find(locator), "click", scene.pointer)
-    })
-  }
-  fire(
-    locator: Locator.Locator,
-    event: string,
-    payload: unknown = {}
-  ): Effect.Effect<void, Play.StepError> {
-    return this.step("fire", (action) => {
-      action.send(action.find(locator), event, payload)
-    })
-  }
-
   /** The one live mount in the tree matching `target`, and on `element` when given. */
-  private findMount(
+  findMount(
     target: Mount.Definition.Any | Mount.Any,
     element: TestHost.TestElement | undefined,
     step: string
@@ -211,43 +196,6 @@ export class PlayCursor {
     )
   }
 
-  mounted(
-    ...args: ReadonlyArray<unknown>
-  ): Effect.Effect<void, Play.StepError> {
-    const site = callSite(this.mounted)
-    const targeted = Mount.isDefinition(args[0]) || Mount.isMount(args[0])
-    const locator = targeted ? undefined : args[0] as Locator.Locator
-    const [target, ...result] = targeted ? args : args.slice(1)
-    return Effect.gen({ self: this }, function*() {
-      yield* this.settle
-      yield* Effect.sync(() =>
-        atSite(site, () => {
-          this.checkReady(this.name("mounted"))
-          const element = locator && this.findOne(locator, "mounted")
-          this.findMount(target as Mount.Any, element, "mounted").answer(
-            result.length === 0 ? noop : result[0]
-          )
-        })
-      )
-      yield* this.settle
-    })
-  }
-
-  expectMount(mount: Mount.Any): Effect.Effect<void, Play.StepError> {
-    const site = callSite(this.expectMount)
-    return Effect.andThen(
-      this.settle,
-      Effect.sync(() =>
-        atSite(site, () => {
-          this.findMount(mount, undefined, "expectMount")
-        })
-      )
-    )
-  }
-
-  expect(locator: Locator.Locator): object {
-    return this.expectation(locator, scene.matchers)
-  }
   expectation(
     locator: Locator.Locator,
     matchers: {
@@ -278,24 +226,6 @@ export class PlayCursor {
     )
   }
 
-  expectIgnored(): Effect.Effect<void> {
-    const site = callSite(this.expectIgnored)
-    return Effect.sync(() =>
-      atSite(site, () => {
-        if (this.interaction !== "ignored") {
-          throw new Error(
-            `${this.name("expectIgnored")}: ${
-              this.interaction === undefined
-                ? "no interaction has run"
-                : "the last interaction produced a message"
-            }`
-          )
-        }
-        this.ignored = undefined
-      })
-    )
-  }
-
   finish(site: Error): Effect.Effect<void> {
     return Effect.andThen(
       Effect.orDie(this.settle),
@@ -314,39 +244,122 @@ export class PlayCursor {
   }
 }
 
+/** The Play's own steps. The host's are set on top, never on the cursor. */
+class PlaySteps {
+  readonly #cursor: PlayCursor
+  readonly root: TestHost.TestRoot<any, any, any, any>
+  constructor(cursor: PlayCursor) {
+    this.#cursor = cursor
+    this.root = cursor.root
+    cursor.play = this
+  }
+
+  click(target: string | Locator.Locator): Effect.Effect<void, Play.StepError> {
+    const locator = typeof target === "string" ? Locator.text(target) : target
+    return this.#cursor.step("click", (action) => {
+      action.send(action.find(locator), "click", scene.pointer)
+    })
+  }
+  fire(
+    locator: Locator.Locator,
+    event: string,
+    payload: unknown = {}
+  ): Effect.Effect<void, Play.StepError> {
+    return this.#cursor.step("fire", (action) => {
+      action.send(action.find(locator), event, payload)
+    })
+  }
+
+  mounted(
+    ...args: ReadonlyArray<unknown>
+  ): Effect.Effect<void, Play.StepError> {
+    const site = callSite(this.mounted)
+    const targeted = Mount.isDefinition(args[0]) || Mount.isMount(args[0])
+    const locator = targeted ? undefined : args[0] as Locator.Locator
+    const [target, ...result] = targeted ? args : args.slice(1)
+    return Effect.gen({ self: this }, function*() {
+      yield* this.#cursor.settle
+      yield* Effect.sync(() =>
+        atSite(site, () => {
+          this.#cursor.checkReady(this.#cursor.name("mounted"))
+          const element = locator && this.#cursor.findOne(locator, "mounted")
+          this.#cursor.findMount(target as Mount.Any, element, "mounted")
+            .answer(
+              result.length === 0 ? noop : result[0]
+            )
+        })
+      )
+      yield* this.#cursor.settle
+    })
+  }
+
+  expectMount(mount: Mount.Any): Effect.Effect<void, Play.StepError> {
+    const site = callSite(this.expectMount)
+    return Effect.andThen(
+      this.#cursor.settle,
+      Effect.sync(() =>
+        atSite(site, () => {
+          this.#cursor.findMount(mount, undefined, "expectMount")
+        })
+      )
+    )
+  }
+
+  expect(locator: Locator.Locator): object {
+    return this.#cursor.expectation(locator, scene.matchers)
+  }
+  expectIgnored(): Effect.Effect<void> {
+    const site = callSite(this.expectIgnored)
+    return Effect.sync(() =>
+      atSite(site, () => {
+        if (this.#cursor.interaction !== "ignored") {
+          throw new Error(
+            `${this.#cursor.name("expectIgnored")}: ${
+              this.#cursor.interaction === undefined
+                ? "no interaction has run"
+                : "the last interaction produced a message"
+            }`
+          )
+        }
+        this.#cursor.ignored = undefined
+      })
+    )
+  }
+}
+
 /** @internal */
 export const custom = <Steps extends object>(
-  options: Play.CustomOptions<Steps>
-): Effect.Effect<
-  Play.Play<any, any, any, any> & Steps,
-  Play.StepError,
-  TestHost.TestHost | Scope.Scope
-> => {
+  options: Play.CustomOptions<Steps, Play.Start, unknown>
+): Effect.Effect<any, Play.StepError, any> => {
   const site = callSite(options.caller)
-  const c = options.start
+  const c = options.start as caseRun.Start
   return Effect.gen(function*() {
     const testHost = yield* TestHost.TestHost
     const root: TestHost.TestRoot<any, any, any, any> = yield* caseRun.mount(
-      c as caseRun.Start,
+      c,
       TestHost.mount(c.component as any, c.props, {
-        hot: caseRun.session(c as caseRun.Start)
+        hot: caseRun.session(c)
       } as {})
     )
-    const play = new PlayCursor(options, root, testHost)
+    const cursor = new PlayCursor(options, root, testHost)
+    const play = new PlaySteps(cursor)
+    const steps = options.steps({
+      root,
+      settle: cursor.settle,
+      step: (step, body) => cursor.step(step, body),
+      expect: (locator, matchers) =>
+        cursor.expectation(locator, { ...scene.matchers, ...matchers }) as any
+    })
     Object.defineProperties(
       play,
-      Object.getOwnPropertyDescriptors(options.steps({
-        root,
-        settle: play.settle,
-        step: (step, body) => play.step(step, body),
-        expect: (locator, matchers) =>
-          play.expectation(locator, { ...scene.matchers, ...matchers }) as any
-      }))
+      Object.getOwnPropertyDescriptors(
+        Effect.isEffect(steps) ? yield* steps : steps
+      )
     )
-    yield* play.settle
+    yield* cursor.settle
     yield* Effect.addFinalizer((exit) =>
-      Exit.isSuccess(exit) ? play.finish(site) : Effect.void
+      Exit.isSuccess(exit) ? cursor.finish(site) : Effect.void
     )
     return play
-  }) as any
+  })
 }

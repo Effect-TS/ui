@@ -372,25 +372,52 @@ export type Assertions<
 }
 
 /**
+ * What {@link custom} mounts: a `Case`, or a component and its props.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface Start {
+  readonly component: Case.AnyComponent
+  readonly props: unknown
+  readonly model?: unknown
+  readonly messages?: ReadonlyArray<unknown> | undefined
+  readonly layer?: Layer.Layer<any, never, any> | undefined
+}
+
+/**
+ * The services mounting `S` needs: a `Case`'s, or the component's and
+ * those of an Effect for its props.
+ *
+ * @stability experimental
+ * @category utility types
+ * @since 0.1.0
+ */
+export type StartRequirements<S> = S extends Case.Case<any, infer R> ? R
+  : S extends { readonly component: infer C; readonly props: infer P } ?
+      | Component.Requirements<C>
+      | (P extends Effect.Effect<any, any, infer RP> ? RP : never)
+  : never
+
+/**
  * The options of {@link custom}.
  *
  * @stability experimental
  * @category models
  * @since 0.1.0
  */
-export interface CustomOptions<Steps extends object> {
+export interface CustomOptions<
+  Steps extends object,
+  S extends Start = Start,
+  RS = never
+> {
   /** Names the steps in failures, as in `"HtmlPlay.click: ..."`. */
   readonly module: string
   /** The function the test called, such as the module's `make`. The end check's failure points at its caller. */
   readonly caller: Function
   /** What to mount: a `Case`, or a component and its props. */
-  readonly start: {
-    readonly component: Case.AnyComponent
-    readonly props: unknown
-    readonly model?: unknown
-    readonly messages?: ReadonlyArray<unknown> | undefined
-    readonly layer?: Layer.Layer<any, never, any> | undefined
-  }
+  readonly start: S
   /** Whether an ancestor gets `event` when the element has no handler. Every event bubbles by default. */
   readonly bubbles?: ((event: string) => boolean) | undefined
   /**
@@ -401,8 +428,12 @@ export interface CustomOptions<Steps extends object> {
   readonly refuse?:
     | ((element: TestHost.TestElement, step: string) => string | undefined)
     | undefined
-  /** The host's steps. One with the name of a Play step replaces it. */
-  readonly steps: (driver: Driver) => Steps
+  /**
+   * The host's steps, made once per run after the mount. One with the name
+   * of a Play step replaces it. An Effect can read state the host provides
+   * around the run, such as the event source it gave the mount.
+   */
+  readonly steps: (driver: Driver) => Steps | Effect.Effect<Steps, never, RS>
 }
 
 /**
@@ -416,18 +447,26 @@ export interface CustomOptions<Steps extends object> {
  * `expectIgnored` rule, and failures that point at the test. The Play's own
  * steps stay, unless `steps` has one of the same name. A step's method
  * shouldn't rely on `this`. The Play runs the same end check as `make`.
+ * Call `custom` in the module's constructor, not inside an Effect, so that
+ * check points at the test.
  *
  * To act as the host does, provide its services around the returned
  * Effect, such as a `Renderer.Renderer` whose host wraps `TestHost`'s.
+ * Make that state inside the run, and have `steps` read it from the
+ * services, so two runs of one Effect don't share it.
  *
  * @stability experimental
  * @category constructors
  * @since 0.1.0
  */
-export const custom: <Steps extends object>(
-  options: CustomOptions<Steps>
+export const custom: <
+  Steps extends object,
+  S extends Start,
+  RS = never
+>(
+  options: CustomOptions<Steps, S, RS>
 ) => Effect.Effect<
   Omit<Play<any, any, any, any>, keyof Steps> & Steps,
   StepError,
-  TestHost.TestHost | Scope.Scope
+  StartRequirements<S> | RS | TestHost.TestHost | Scope.Scope
 > = internal.custom

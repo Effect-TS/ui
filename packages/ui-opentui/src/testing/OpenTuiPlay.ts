@@ -86,6 +86,7 @@ import * as Play from "@effect/ui/testing/Play"
 import * as TestHost from "@effect/ui/testing/TestHost"
 import type * as View from "@effect/ui/View"
 import type * as OT from "@opentui/core"
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type * as Scope from "effect/Scope"
@@ -137,8 +138,10 @@ export interface OpenTuiPlay<Model, Msg, Events, Props = never>
 {
   /**
    * Clicks the one element `target` matches, as the terminal does: sends
-   * `mousedown`, settles if that produced a message, then sends `mouseup`
-   * unless the press removed the element. A left press that no handler
+   * `mousedown`, settles if that or the focus it moved produced a message,
+   * then sends `mouseup`: to its nearest ancestor still in the tree if a
+   * message removed it, as the release lands on what is under the pointer
+   * by then. A left press that no handler
    * cancelled focuses the element, or its nearest focusable ancestor. A
    * string means `Locator.text(target)`. The payload is the left button at
    * the origin with no modifier keys, unless `details` says otherwise.
@@ -426,20 +429,25 @@ const terminalSteps = (
       }
       return driver.step("click", function*(action) {
         const node = action.find(locator)
+        const path = ancestors(node)
         const down = action.send(node, "mousedown", payload)
+        let handled = down?.handled === true
         let moved = false
         if (payload.button === 0 && down?.prevented !== true) {
-          const into = ancestors(node).find(isFocusable)
+          const into = path.find(isFocusable)
           moved = into !== undefined &&
             focus.focus(into, (element, event) => {
-              action.send(element, event, {})
+              if (action.send(element, event, {})?.handled === true) {
+                handled = true
+              }
             })
           if (moved) action.heard(true)
         }
-        if (down?.handled === true) yield
-        const up = isAttached(node)
-          ? action.send(node, "mouseup", payload)
-          : undefined
+        // A message from the press or the focus it moved can change the tree before the release.
+        if (handled) yield
+        // The terminal sends the release to what is under the pointer by then.
+        const under = path.find(isAttached)
+        const up = under && action.send(under, "mouseup", payload)
         if (down === undefined && up === undefined && !moved) {
           throw new Error(
             `OpenTuiPlay.click: nothing handles "mousedown" or "mouseup" at ${locator.description}, and nothing focusable holds it`
@@ -615,15 +623,31 @@ const terminalSteps = (
   }
 }
 
+/** This run's terminal, read by the steps the run makes. */
+const Run = Context.Service<Terminal>(
+  "@effect/ui-opentui/testing/OpenTuiPlay/Run"
+)
+
 const start = (
-  start: Play.CustomOptions<object>["start"],
+  start: Play.Start,
   caller: Function
 ): Effect.Effect<
   Play.Play<any, any, any, any>,
   Play.StepError,
   TestHost.TestHost | Scope.Scope
-> =>
-  Effect.gen(function*() {
+> => {
+  const play = Play.custom({
+    module: "OpenTuiPlay",
+    caller,
+    start,
+    bubbles: (event) => mouseEvents.has(event),
+    steps: (driver) =>
+      Effect.map(
+        Effect.service(Run),
+        (terminal) => terminalSteps(driver, terminal)
+      )
+  })
+  return Effect.gen(function*() {
     const { host } = yield* TestHost.TestHost
     const upstream = yield* OpenTuiSubscription.GlobalEvents
     const shared = yield* Effect.serviceOption(
@@ -650,13 +674,8 @@ const start = (
         }
       }
     }
-    return yield* Play.custom({
-      module: "OpenTuiPlay",
-      caller,
-      start,
-      bubbles: (event) => mouseEvents.has(event),
-      steps: (driver) => terminalSteps(driver, terminal)
-    }).pipe(
+    return yield* play.pipe(
+      Effect.provideService(Run, terminal),
       Effect.provideService(Renderer.Renderer, {
         host: terminalHost(host, terminal.focus, terminal.selected)
       }),
@@ -674,6 +693,7 @@ const start = (
       })
     )
   })
+}
 
 /**
  * Mounts `component` on `TestHost` with `props`, settles, and returns an
