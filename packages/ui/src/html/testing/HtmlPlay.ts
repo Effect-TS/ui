@@ -520,7 +520,6 @@ export const fromCase = <C extends Case.AnyComponent, R>(
   R | TestHost.TestHost | Scope.Scope
 > => start(c, fromCase) as any
 
-/** This run's document keys, read by the steps the run makes. */
 const Keys = Context.Service<DocumentKeys>(
   "@effect/ui/html/testing/HtmlPlay/Keys"
 )

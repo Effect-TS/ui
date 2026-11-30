@@ -1,33 +1,26 @@
 /**
- * `Play` with the OpenTUI vocabulary: steps that send what `OpenTuiHost`
- * sends for each user action, on `TestHost`, with no native renderer.
+ * Interaction tests for OpenTUI components on `TestHost`, without a native
+ * renderer. Extends `Play.Play` with terminal input and focus assertions.
  *
- * `OpenTuiPlay.OpenTuiPlay` extends `Play.Play`, so every Play step works
- * here. The Play keeps the element that has focus, as the terminal does: an
- * element rendered with `focused(true)` takes it at each commit and one
- * with `focused(false)` loses it, `OpenTuiCommand.focus` and `blur` move
- * it, and so does a left click on a focusable element or one inside it. An
- * `input`, `textarea`, `select`, `tabSelect` or `scrollbox` is
- * focusable, and any element with `focusable: true` in its style. Each
- * change sends `blur` to the element losing focus, then `focus` to the one
- * taking it.
+ * Focus follows `focused` props at commit, `OpenTuiCommand.focus` and
+ * `blur`, and uncancelled left clicks. The `input`, `textarea`, `select`,
+ * `tabSelect` and `scrollbox` elements are focusable by default; the
+ * `focusable` style overrides that default. Moving focus between elements
+ * sends `blur` to the previous element, then `focus` to the next.
  *
- * Keys follow the terminal's order. A key goes to the global listeners of
- * `OpenTuiSubscription` first, then to the focused element's `keydown`
- * unless a listener cancelled it, and to no ancestor. `type` then writes
- * each character the focused field keeps. What a widget does with other keys,
- * such as a select's arrows, isn't simulated: `select` picks an option, and
- * `OpenTuiTest` runs the real widgets.
+ * Keys reach global `OpenTuiSubscription` listeners before the focused
+ * element's `keydown` handler. Cancelling a key stops delivery to the
+ * element. Mouse events reach the nearest handler on the target or its
+ * ancestors; other events reach only the target.
  *
- * Mouse events go to the innermost element with a handler, the target or an
- * ancestor, and every other event to the target only. A step another
- * listener heard counts as reached, and as handled when it produced a
- * message.
+ * Widget key behavior, such as arrow navigation in a select, is not
+ * simulated. Use `select` to change an option, `fire` to send a widget
+ * event, or `OpenTuiTest` to test the native widgets.
  *
- * `make` and `fromCase` need only `TestHost.layer()`: they bring their own
- * global event source and `OpenTui.Host`, and join `TestOpenTuiEvents.layer`
- * when the test provides it, so its events reach the tree and it records the
- * `OpenTuiCommand`s run.
+ * Provide `TestHost.layer()` and any services the component needs.
+ * `make` and `fromCase` supply terminal events and `OpenTui.Host`, reusing
+ * `TestOpenTuiEvents.layer` when provided so external events reach the
+ * component and commands are recorded.
  *
  * **Example** (Typing a name)
  *
@@ -97,8 +90,7 @@ import * as OpenTuiSubscription from "../OpenTuiSubscription.ts"
 import * as TestOpenTuiEvents from "./TestOpenTuiEvents.ts"
 
 /**
- * The assertions `expect(locator)` offers in an `OpenTuiPlay`: the Play's,
- * and these for fields and focus.
+ * Extends Play assertions with field values, selection and focus.
  *
  * @stability experimental
  * @category models
@@ -125,9 +117,7 @@ export interface Expect extends Play.Expect {
 export type KeyDetails = Partial<Omit<OpenTui.KeyPayload, "key">>
 
 /**
- * A cursor over an OpenTUI tree on `TestHost`: the Play's steps, plus a step
- * per user action the terminal host turns into events. Each one is an
- * interaction.
+ * A Play cursor with terminal interactions on `TestHost`.
  *
  * @stability experimental
  * @category models
@@ -137,15 +127,13 @@ export interface OpenTuiPlay<Model, Msg, Events, Props = never>
   extends Play.Play<Model, Msg, Events, Props>
 {
   /**
-   * Clicks the one element `target` matches, as the terminal does: sends
-   * `mousedown`, settles if that or the focus it moved produced a message,
-   * then sends `mouseup`: to its nearest ancestor still in the tree if a
-   * message removed it, as the release lands on what is under the pointer
-   * by then. A left press that no handler
-   * cancelled focuses the element, or its nearest focusable ancestor. A
-   * string means `Locator.text(target)`. The payload is the left button at
-   * the origin with no modifier keys, unless `details` says otherwise.
-   * Throws when no handler gets either event and focus doesn't move.
+   * Sends `mousedown`, applies focus, then sends `mouseup`. If a press or
+   * focus handler produces a message, settles before release. If the target
+   * was removed, releases on its nearest ancestor still in the tree.
+   * An uncancelled left press focuses the nearest focusable element,
+   * including the target. A string target means `Locator.text(target)`.
+   * Defaults to the left button at the origin with no modifiers.
+   * Throws when neither event reaches a handler and focus does not move.
    */
   click(
     target: string | Locator.Locator,
@@ -247,7 +235,6 @@ const isAttached = (element: TestHost.TestElement): boolean => {
   return at.tag === "#root"
 }
 
-/** The left button at the origin with no modifier keys. */
 const pointer: OpenTui.MousePayload = {
   x: 0,
   y: 0,
@@ -267,7 +254,6 @@ const direct: Send = (element, event) => {
   }
 }
 
-/** The element with focus, moved as OpenTUI's renderer moves it. */
 class Focus {
   private current: TestHost.TestElement | undefined
   readonly pending = new Map<TestHost.TestElement, boolean>()
@@ -369,11 +355,6 @@ const terminalSteps = (
   driver: Play.Driver,
   { events, focus, selected }: Terminal
 ) => {
-  /**
-   * Sends a key or paste as the terminal does: to the global listeners, then
-   * to the focused element unless one cancelled it. Returns whether
-   * something cancelled it, and whether anything heard it.
-   */
   const route = (
     action: Play.Action,
     event: "keydown" | "paste",
@@ -401,7 +382,6 @@ const terminalSteps = (
       payload
     )
   }
-  /** Adds `text` to the focused field's value and sends `input`. Returns whether a handler got it. */
   const edit = (
     action: Play.Action,
     field: TestHost.TestElement,
@@ -621,7 +601,6 @@ const terminalSteps = (
   }
 }
 
-/** This run's terminal, read by the steps the run makes. */
 const Run = Context.Service<Terminal>(
   "@effect/ui-opentui/testing/OpenTuiPlay/Run"
 )

@@ -3,7 +3,7 @@
  *
  * Build Effect UI terminal applications with `@effect/ui-opentui`, using the
  * OpenTUI vocabulary, global key shortcuts, controlled inputs, imperative
- * commands, and FFI-free, interaction and frame-rendered tests.
+ * commands, interaction tests without native dependencies, and rendered-frame tests.
  */
 import { NodeRuntime } from "@effect/platform-node"
 import { Head, UiSchema } from "@effect/ui"
@@ -169,13 +169,10 @@ export const unitTest = Effect.gen(function*() {
 // Interaction tests (`OpenTuiPlay`)
 // ---------------------------------------------------------------------------
 
-// `OpenTuiPlay` drives the tree as a user does, with no native library and
-// only `TestHost.layer()`. It keeps the focused element as the terminal does:
-// `.focused(true)`, `OpenTuiCommand.focus` and a left click move it. A key
-// goes to the global listeners first, then to the focused element, so a
-// shortcut that swallows a key meant for an input fails the test.
-// What a widget does with a key, such as Enter in an input, isn't simulated:
-// send its event with `fire`, or pick an option with `select`.
+// `OpenTuiPlay` tests interactions on `TestHost` without a native renderer.
+// Keys reach global listeners before the focused element; cancelling a key
+// stops it from reaching the element. Widget key behavior is not simulated:
+// use `fire` for an input's Enter event and `select` to choose an option.
 export const playTest = Effect.gen(function*() {
   const play = yield* OpenTuiPlay.make(TaskBoard, {})
   yield* play.type("Ship it")

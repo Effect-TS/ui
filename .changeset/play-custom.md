@@ -2,4 +2,4 @@
 "@effect/ui": minor
 ---
 
-Add `Play.custom`, which builds a host's own Play module on the Play's rules: settling around each step, the `expectIgnored` rule, and failures that point at the test. `HtmlPlay` is now built on it.
+Add `Play.custom` to build host-specific Play modules with automatic settling, ignored-interaction checks and failures that point to the test. `HtmlPlay` now uses this constructor.

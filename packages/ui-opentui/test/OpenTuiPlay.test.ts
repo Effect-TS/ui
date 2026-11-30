@@ -45,7 +45,6 @@ const init = () => ({ log: [], value: "", target: "" })
 const play = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.scoped, Effect.provide(TestHost.layer()))
 
-/** The message the Play failed with. */
 const failure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.map(
     Effect.exit(play(effect)),
@@ -496,8 +495,6 @@ describe("OpenTuiPlay", () => {
       }))
   })
 
-  // Each scenario runs on the native test renderer and on the Play, and both
-  // must log the same: the Play follows the real host, not a reading of it.
   describe("matches the real renderer", () => {
     it.effect("routing keys and typing", () =>
       Effect.gen(function*() {

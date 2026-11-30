@@ -256,9 +256,8 @@ export const fromCase = <C extends Case.AnyComponent, R>(
   }) as any
 
 /**
- * A check on the elements a locator matched, for a host's `expect`. It
- * returns why the check failed, or `undefined` when it passes. `root` is
- * the whole tree, for checks that read outside the elements.
+ * Checks matched elements and returns a failure reason or `undefined` on
+ * success. `root` gives access to the whole tree.
  *
  * @stability experimental
  * @category models
@@ -314,7 +313,7 @@ export interface Action {
 }
 
 /**
- * What a host's steps get from `custom`.
+ * Tree access, settling and assertion builders for custom host steps.
  *
  * @stability experimental
  * @category models
@@ -325,19 +324,14 @@ export interface Driver {
   /** `TestHost.settle` on the Play's host. */
   readonly settle: Effect.Effect<void, StepError>
   /**
-   * Makes an interaction named `name`, which must be the name of the
-   * method on the Play that calls it: failures name it and point at the
-   * test's call to it.
+   * Creates an interaction that settles before and after `body`. `name`
+   * must match the calling Play method so failures point to the test.
+   * A bare `yield` in a generator body also settles, for example between
+   * a press and release.
    *
-   * **Details**
-   *
-   * The step settles, fails when the interaction before it produced no
-   * message and nothing acknowledged it, then runs `body`. Each bare
-   * `yield` in a generator `body` settles there, as between a press and a
-   * release. Once `body` returns, the step throws when no `send` found a
-   * handler and nothing was `heard`, naming the first event sent and the
-   * first element found, records whether the interaction produced a
-   * message for `expectIgnored`, and settles again.
+   * Fails if no handler receives an event and `heard` is never called.
+   * If the interaction produces no message, the test must acknowledge it
+   * with `expectIgnored()` before the next interaction or scope closure.
    */
   step(
     name: string,
@@ -384,7 +378,7 @@ export type Start =
   | PlainStart<Case.AnyComponent, any>
 
 /**
- * A component and its props, or an Effect of them that can't fail.
+ * A component with props supplied directly or by an Effect that cannot fail.
  *
  * @stability experimental
  * @category models
@@ -451,9 +445,8 @@ export interface CustomOptions<
   /** Whether an ancestor gets `event` when the element has no handler. Every event bubbles by default. */
   readonly bubbles?: ((event: string) => boolean) | undefined
   /**
-   * Why `step` can't act on `element`, such as `"is inert"`, or
-   * `undefined` when it can. Every lookup goes through it, `mounted`'s
-   * included.
+   * Returns a reason to reject an interaction, such as `"is inert"`, or
+   * `undefined` to allow it. Applies to step lookups, including `mounted`.
    */
   readonly refuse?:
     | ((element: TestHost.TestElement, step: string) => string | undefined)
@@ -467,8 +460,8 @@ export interface CustomOptions<
 }
 
 /**
- * The options of {@link custom} with a wrapper around each run, which
- * provides what the steps need: the Play needs `RA` in place of `RS`.
+ * Options for wrapping each execution of {@link custom}. The wrapper
+ * replaces step requirements `RS` with its own requirements `RA`.
  *
  * @stability experimental
  * @category models
@@ -499,24 +492,19 @@ export interface AroundOptions<
 }
 
 /**
- * Mounts `start` on `TestHost` and returns a Play with a host's own
- * steps, for a host package's Play module, as `HtmlPlay` is built.
+ * Returns an Effect that mounts `start` on `TestHost` and creates a Play
+ * with custom host steps. Methods returned by `steps` replace any built-in
+ * methods with the same name and should not rely on `this`.
  *
- * **Details**
+ * Build interactions with `driver.step` to settle between events, track
+ * ignored interactions and report failures at the test's call site.
+ * Call `custom` directly in the host module's constructor so the scope's
+ * final ignored-interaction check also points to the test.
  *
- * Each step a host adds is a method of `steps` that returns
- * `driver.step(...)`, which keeps the Play's rules: settling around it, the
- * `expectIgnored` rule, and failures that point at the test. The Play's own
- * steps stay, unless `steps` has one of the same name. A step's method
- * shouldn't rely on `this`. The Play runs the same end check as `make`.
- * Call `custom` in the module's constructor, not inside an Effect, so that
- * check points at the test.
- *
- * To act as the host does, provide its services in `around`, such as a
- * `Renderer.Renderer` whose host wraps `TestHost`'s. `around` runs inside
- * a `Case`'s layer, so it sees the services the layer gives the mount.
- * Make per-run state there, and have `steps` read it from the services, so
- * two runs of one Effect don't share it.
+ * Use `around` to allocate state and provide host services for each run.
+ * It wraps mounting and step creation inside the `Case`'s layer, so both
+ * see that layer's services. Have `steps` read state from those services
+ * to keep repeated executions independent.
  *
  * @stability experimental
  * @category constructors
