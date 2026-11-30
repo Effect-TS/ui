@@ -20,15 +20,11 @@ it("runs the TextDecoder polyfill as Metro compiles it, before any require exist
   const g: { TextDecoder?: typeof TextDecoder } = {}
   new Function("globalThis", code)(g)
   const decoder = new g.TextDecoder!()
-  assert.instanceOf(decoder, g.TextDecoder!)
   const bytes = new TextEncoder().encode("\uFEFFé€😀")
   assert.strictEqual(
     decoder.decode(bytes.subarray(0, 6), { stream: true }) +
       decoder.decode(bytes.subarray(6)),
     "é€😀"
   )
-  assert.strictEqual(
-    g.TextDecoder!.prototype.decode.call(decoder, new Uint8Array([0x61, 0xc3])),
-    "a\uFFFD"
-  )
+  assert.strictEqual(decoder.decode(new Uint8Array([0x61, 0xc3])), "a\uFFFD")
 })

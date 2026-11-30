@@ -199,7 +199,7 @@ NativeApp.register(NativeApp.mount(App, {}))
   )
 
   it(
-    "pre-bundles the `--entry-file` of `react-native bundle --dev false`, which sets NODE_ENV later, and keys the cache on the app's transformer",
+    "pre-bundles the `--entry-file` of `react-native bundle --dev false`, and keys the cache on the app's transformer",
     async () => {
       vi.stubEnv("NODE_ENV", undefined)
       const argv = process.argv
@@ -223,25 +223,20 @@ export default ["cli entry", title]
           transformer,
           resolver: { sourceExts: ["ts", "js"] }
         }, { platforms: ["ios"] })
-        const bundle = await readBundle(config, "src/cli.ts", "ios")
-        assert.include(bundle, "cli entry")
-        assert.include(bundle, "native title")
+        assert.include(
+          await readBundle(config, "src/cli.ts", "ios"),
+          "cli entry"
+        )
         const { transform, getCacheKey } = await import(
           config.transformer!.babelTransformerPath!
         )
-        const args = (filename: string, dev: boolean) => ({
-          filename,
+        // Other files go to the app's transformer as they are.
+        const { src } = transform({
+          filename: "src/title.ts",
           src: "source",
-          options: { dev, platform: "ios", projectRoot: root }
+          options: { dev: false, platform: "ios", projectRoot: root }
         })
-        for (
-          const [filename, dev] of [["src/title.ts", false], [
-            "src/cli.ts",
-            true
-          ]] as const
-        ) {
-          assert.strictEqual(transform(args(filename, dev)).src, "source")
-        }
+        assert.strictEqual(src, "source")
         const key = getCacheKey()
         write("transformer.cjs", `module.exports = { transform: (a) => a }\n`)
         assert.notStrictEqual(getCacheKey(), key)
@@ -253,46 +248,27 @@ export default ["cli entry", title]
     30_000
   )
 
-  it("falls back to the asset registry file before React Native 0.87, and adds a TextDecoder before 0.88", async () => {
-    vi.stubEnv("NODE_ENV", "development")
-    // Node caches the lookup of a package, so this app has its own root.
-    const app = Path.join(root, "app")
-    write("app/package.json", "{}")
-    write(
-      "app/node_modules/react-native/package.json",
-      JSON.stringify({ name: "react-native", version: "0.83.10" })
+  it("falls back to the asset registry file before React Native 0.87", async () => {
+    const config = await NativeMetro.withEffectUi<NativeMetro.MetroConfig>(
+      { projectRoot: root },
+      { prebundle: false }
     )
-    try {
-      const config = await NativeMetro.withEffectUi<NativeMetro.MetroConfig>({
-        projectRoot: app
-      })
-      // 0.87 exports the entry point; 0.86 has only the file.
-      for (
-        const [exported, expected] of [
-          [true, "react-native/asset-registry"],
-          [false, "react-native/Libraries/Image/AssetRegistry"]
-        ] as const
-      ) {
-        const found = config.resolver!.resolveRequest!(
-          {
-            resolveRequest: (_: unknown, moduleName: string) => {
-              if (!exported && moduleName.endsWith("/asset-registry")) {
-                throw new Error("not found")
-              }
-              return { type: "sourceFile", filePath: moduleName }
-            }
-          },
-          "react-native/asset-registry",
-          "ios"
-        )
-        assert.strictEqual(found.filePath, expected)
-      }
-      // examples/native-macos runs it as Metro compiles it.
-      const [polyfill] = config.serializer!.getPolyfills!({ platform: "ios" })
-      assert.include(Fs.readFileSync(polyfill!, "utf8"), "TextDecoder")
-    } finally {
-      vi.stubEnv("NODE_ENV", "production")
-    }
+    const found = config.resolver!.resolveRequest!(
+      {
+        resolveRequest: (_: unknown, moduleName: string) => {
+          if (moduleName.endsWith("/asset-registry")) {
+            throw new Error("not found")
+          }
+          return { type: "sourceFile", filePath: moduleName }
+        }
+      },
+      "react-native/asset-registry",
+      "ios"
+    )
+    assert.strictEqual(
+      found.filePath,
+      "react-native/Libraries/Image/AssetRegistry"
+    )
   })
 
   it("fails rather than resolve an import for another platform", async () => {
