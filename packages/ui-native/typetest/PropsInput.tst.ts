@@ -14,7 +14,6 @@ const Empty = Native.component({
 
 const failing = Effect.fail("bad")
 
-// An Effect is an object, so it must not pass as plain `{}` props.
 describe("every mount rejects a failing Effect as a no-props component's props", () => {
   it("NativeApp", () => {
     expect(NativeApp.mountEffect).type.not.toBeCallableWith(Empty, failing)

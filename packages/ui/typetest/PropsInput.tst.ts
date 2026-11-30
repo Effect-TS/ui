@@ -29,7 +29,6 @@ const Empty = Html.component({
 const failing = Effect.fail("bad")
 declare const container: globalThis.Element
 
-// An Effect is an object, so it must not pass as plain `{}` props.
 describe("props", () => {
   it("every mount rejects a failing Effect as a no-props component's props", () => {
     expect(Renderer.mount).type.not.toBeCallableWith(Empty, failing, null)

@@ -15,7 +15,6 @@ const Empty = OpenTui.component({
 
 const failing = Effect.fail("bad")
 
-// An Effect is an object, so it must not pass as plain `{}` props.
 describe("every mount rejects a failing Effect as a no-props component's props", () => {
   it("OpenTuiHost", () => {
     expect(OpenTuiHost.mountEffect).type.not.toBeCallableWith(Empty, failing)

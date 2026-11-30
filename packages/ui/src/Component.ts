@@ -2145,9 +2145,8 @@ export type Props<C> = C extends
   Mountable.Members<infer P, infer _Events, infer _R> ? P : never
 
 /**
- * The `props` a mount takes: the props, or an Effect that produces them.
- * Plain props can't be an Effect, so a failing Effect can't pass as a
- * component's `{}`, `object`, `any` or `unknown` props.
+ * Accepts plain props or an Effect that produces them. Effects must satisfy
+ * the error type `E`, even when `Props` is `{}`, `object`, `any` or `unknown`.
  *
  * @stability experimental
  * @category utility types
@@ -2161,15 +2160,16 @@ type Primitive = string | number | boolean | bigint | symbol | null | undefined
 
 type NotEffectObject = { readonly [Effect.TypeId]?: never }
 
-/** Any object but an Effect: a record, an array or a class instance. */
+// The record arm accepts object literals; the other arm admits arrays and
+// class instances without requiring a string index signature.
 type AnyObject =
   & object
   & (NotEffectObject | (NotEffectObject & { readonly [key: string]: unknown }))
 
 /**
- * Props that can't be an Effect. Props with no keys, such as `{}` or
- * `object`, take any value they allow but an Effect, and `any` or
- * `unknown` any value.
+ * The runtime executes Effects supplied as props, so exclude them from the
+ * plain branch. Handle `any` separately: intersecting it with an exclusion
+ * would collapse back to `any`.
  */
 type PlainProps<Props> = unknown extends Props ? Primitive | AnyObject
   : Props extends Primitive ? Props

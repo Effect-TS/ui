@@ -4,4 +4,4 @@
 "@effect/ui-opentui": patch
 ---
 
-Mount entry points no longer accept a failing Effect as plain props when a component's props are `{}`, `object`, `any` or `unknown`. The new `Component.PropsInput` type keeps an Effect from passing as plain props.
+Mount entry points that require infallible props Effects now reject failing Effects at compile time even when the component's props type is `{}`, `object`, `any` or `unknown`. Previously, these Effects could pass as plain props and fail at runtime outside the declared error channel.
