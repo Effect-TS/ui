@@ -1,28 +1,16 @@
 /**
- * A `Stack` transition that slides a pushed screen in from the trailing
- * edge and a popped one out, on the native driver, as UIKit's navigation
- * stack does.
- *
- * **Details**
- *
- * The screen under the top one moves a third of the way with it. Once a
- * transition ends, the covered screens are transparent, as in a stack
- * without one. A popped screen stays mounted, and covered, until it is
- * off the stack.
- *
- * With `swipeBack`, such as `StackSwipe.swipeBack()`, a swipe from the
- * left edge drags the top screen off. A stack with a transition but no
- * swipe bundles `Animation` and not `Pan`.
+ * How a `Stack` moves screens on and off the top, and the transitions
+ * that do it.
  *
  * **Example** (A NativeRouter stack that slides, with swipe-back on iOS)
  *
  * ```ts
- * import { Stack, StackSlide, StackSwipe } from "@effect/ui-native/kit"
+ * import { Stack, StackSwipe, StackTransition } from "@effect/ui-native/kit"
  *
  * Stack(h, {
  *   entries: model.stack,
  *   screen: (s, { route }) => Page(s, { key: "page", props: { route } }),
- *   transition: StackSlide.slide({ swipeBack: StackSwipe.swipeBack() })
+ *   transition: StackTransition.slide({ swipeBack: StackSwipe.swipeBack() })
  * })
  * ```
  *
@@ -43,7 +31,25 @@ import {
   fill,
   Screen
 } from "./internal/stack.ts"
-import type { StackTransition } from "./Stack.ts"
+import type { StackEntry } from "./Stack.ts"
+
+/**
+ * How a stack moves screens on and off the top, such as `slide()`. `R` is
+ * what it needs from the context.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface StackTransition<R = never> {
+  /** Draws the stack. */
+  readonly draw: (
+    h: Native.H<any>,
+    entries: ReadonlyArray<StackEntry<unknown>>,
+    screen: (s: Native.H<never>, entry: StackEntry<unknown>) => any
+  ) => Native.ViewElement<any, any, Native.ViewEvents, "view">
+  readonly "~requirements"?: ((_: never) => R) | undefined
+}
 
 /**
  * What a swipe-back is given to drag the top screen.
@@ -240,9 +246,19 @@ const Slide = Native.component({
 })
 
 /**
- * Slides screens on and off the top with `transition`, a spring like
- * UIKit's by default. `swipeBack` adds a swipe that drags the top screen
- * off, such as `StackSwipe.swipeBack()`.
+ * Slides a pushed screen in from the trailing edge and a popped one out,
+ * on the native driver, as UIKit's navigation stack does.
+ *
+ * **Details**
+ *
+ * `transition` is a spring like UIKit's by default. The screen under the
+ * top one moves a third of the way with it. Once a transition ends, the
+ * covered screens are transparent, as in a stack without one. A popped
+ * screen stays mounted, and covered, until it is off the stack.
+ *
+ * With `swipeBack`, such as `StackSwipe.swipeBack()`, a swipe from the
+ * left edge drags the top screen off. A stack with a transition but no
+ * swipe bundles `Animation` and not `Pan`.
  *
  * @stability experimental
  * @category transitions

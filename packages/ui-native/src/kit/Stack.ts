@@ -22,9 +22,9 @@
  * screen reader's focus to it.
  *
  * Screens switch at once. A `transition` moves them instead:
- * `StackSlide.slide` slides them in and out on the native driver, and can
- * add iOS swipe-back. A stack without one bundles neither `Animation` nor
- * `Pan`.
+ * `StackTransition.slide` slides them in and out on the native driver, and
+ * can add iOS swipe-back. A stack without one bundles neither `Animation`
+ * nor `Pan`.
  *
  * **Example** (The screens of a NativeRouter)
  *
@@ -46,6 +46,7 @@
  */
 import type * as Native from "../Native.ts"
 import { type Draw, Screen } from "./internal/stack.ts"
+import type { StackTransition } from "./StackTransition.ts"
 
 /**
  * An entry of a stack: an `id` that stays the same while the entry is in
@@ -75,26 +76,10 @@ export interface StackOptions<A, R, T = never> {
     s: Native.H<never>,
     entry: StackEntry<A>
   ) => Native.NoTextInput<never, R>
-  /** Moves screens on and off the top, such as `StackSlide.slide()`. */
+  /**
+   * Moves screens on and off the top, such as `StackTransition.slide()`.
+   */
   readonly transition?: StackTransition<T> | undefined
-}
-
-/**
- * How a stack moves screens on and off the top. Make one with
- * `StackSlide.slide`. `R` is what it needs from the context.
- *
- * @stability experimental
- * @category models
- * @since 0.1.0
- */
-export interface StackTransition<R = never> {
-  /** Draws the stack. */
-  readonly draw: (
-    h: Native.H<any>,
-    entries: ReadonlyArray<StackEntry<unknown>>,
-    screen: (s: Native.H<never>, entry: StackEntry<unknown>) => any
-  ) => Native.ViewElement<any, any, Native.ViewEvents, "view">
-  readonly "~requirements"?: ((_: never) => R) | undefined
 }
 
 /**
