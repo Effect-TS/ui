@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-`TestHost.settle`, and so every Play step and end check, now fails with `ChildFailed` when a child fails with no `onFailure` or `fallback`. Take an expected failure with `TestHost.expectFailure(path)`.
+Play steps and `TestHost.settle` now fail with `ChildFailed` when a child fails and no `onFailure` or `fallback` handles it. Take an expected failure with `TestHost.expectFailure(path)`.

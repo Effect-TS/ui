@@ -227,7 +227,7 @@ export interface Tree {
     path: string,
     where: FailedIn,
     cause: Cause.Cause<unknown>,
-    /** A child's failure nothing handles: no `onFailure`, and no `fallback` that renders. */
+    /** No `onFailure`, and no `fallback` that renders. */
     unhandled?: boolean
   ) => void
   readonly init: (inst: Instance) => Next
@@ -518,7 +518,7 @@ export const stand = (inst: Instance, cause: Cause.Cause<unknown>): Rec => {
       )
   } catch (error) {
     orphans(from)
-    // A child's broken fallback handles nothing. A root's crash is reported already.
+    // A root's crash is already `RootCrashed`.
     inst.tree.report(
       inst.path,
       "fallback",

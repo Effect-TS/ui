@@ -590,8 +590,8 @@ const flushFrom = (value: string): Flush | undefined => {
  *
  * A problem fails the test: `settle` fails with a `ProblemsError`, and the
  * Layer's Scope closes with one as a defect, unless `expectProblem` took it.
- * So does a child failure no `onFailure` or `fallback` handles, with a
- * `ChildFailed`, unless `expectFailure` took it.
+ * So does an unhandled child failure, with a `ChildFailed`, unless
+ * `expectFailure` took it.
  *
  * Provide the host beneath the app's Layers, as in
  * `Backend.layer.pipe(Layer.provideMerge(TestHost.layer()))`. A Layer merged
@@ -1005,7 +1005,7 @@ export interface ChildFailure {
 }
 
 /**
- * Children failed and nothing handled them or took them with
+ * Children failed, and nothing handled them or took them with
  * `expectFailure`. `settle` fails with it.
  *
  * @stability experimental
@@ -1093,9 +1093,8 @@ export const nextMacrotask = Effect.callback<void>((resume) => {
  *
  * When the budget runs out, `settle` fails with a `SettleError` holding the
  * log's tail and what is pending. A crashed root fails it with `RootCrashed`,
- * a child failure nothing handled or took with `expectFailure` with a
- * `ChildFailed`, and a problem nothing took with `expectProblem` with a
- * `ProblemsError`.
+ * an unhandled child failure with `ChildFailed` and a query problem with
+ * `ProblemsError`, unless `expectFailure` or `expectProblem` took it.
  *
  * @stability experimental
  * @category combinators
@@ -1243,16 +1242,18 @@ export const expectProblem = <Tag extends string>(tag: Tag): Effect.Effect<
 > => TestHost.useSync((testHost) => testHost.expectProblem(tag) as any)
 
 /**
- * Takes every child failure at `path` that nothing handled, so it no longer
- * fails `settle` or the test, and returns them.
+ * Takes every unhandled child failure at `path`, so it no longer fails
+ * `settle` or the test, and returns them.
  *
  * **Details**
  *
- * A child counts as handled when its parent gives it `onFailure` or a
- * `fallback` that renders. A fallback that fails to render is a failure
- * `in` `"fallback"`. A root's crash is `RootCrashed`. A failed
- * `Component.lazy` load is no child failure: it shows the fallback's
- * `Failure` branch, or nothing without a fallback.
+ * Call it when a test fails a child on purpose and its parent gives it
+ * neither `onFailure` nor a `fallback` that renders: the step or `settle`
+ * after the failure fails with `ChildFailed`, and later ones pass once it's
+ * taken. A fallback that throws is a failure `in` `"fallback"`.
+ *
+ * A root's crash is `RootCrashed`, not a child failure, and neither is a
+ * failed `Component.lazy` load.
  *
  * **Gotchas**
  *
