@@ -263,6 +263,8 @@ const client = HttpClient.make((request, url, signal, fiber) => {
         }, started)
       }
     })
+  // A request whose scope has closed isn't read or sent.
+  if (signal.aborted) return Effect.fail(transportError(signal.reason))
   const body = request.body
   if (body._tag !== "Stream") {
     const data = convert(
@@ -280,8 +282,7 @@ const client = HttpClient.make((request, url, signal, fiber) => {
       }))
   }
   // Native can't stream an upload, so the body is read first, unless the
-  // request's scope closes before or during the read.
-  if (signal.aborted) return Effect.fail(transportError(signal.reason))
+  // request's scope closes during the read.
   const aborted = Effect.callback<never, HttpClientError.HttpClientError>(
     (resume) => {
       const onAbort = () => resume(Effect.fail(transportError(signal.reason)))

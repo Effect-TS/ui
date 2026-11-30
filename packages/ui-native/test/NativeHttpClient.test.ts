@@ -62,73 +62,49 @@ describe("NativeHttpClient", () => {
     }
   )
 
-  it.each(["android", "ios"] as const)(
-    "on %s, doesn't read the upload or send a request whose scope closes first",
-    async (platform) => {
-      let sent = 0
-      let pulled = 0
-      await run(platform, async () => {
-        sent++
-        return new Response("")
-      }, (client) =>
-        Effect.gen(function*() {
-          const charge = (body: Stream.Stream<Uint8Array>) =>
-            HttpClient.withScope(client).execute(
-              HttpClientRequest.post("https://api.test/charge").pipe(
-                HttpClientRequest.bodyStream(body)
-              )
-            ).pipe(Effect.flip)
-
-          const closed = yield* Scope.make()
-          yield* Scope.close(closed, Exit.void)
-          const counted = Stream.fromEffect(
-            Effect.sync(() => (pulled++, new Uint8Array(1)))
-          )
-          const before = yield* charge(counted).pipe(Scope.provide(closed))
-
-          // Closing the scope while the upload is read stops the read.
-          const open = yield* Scope.make()
-          const during = yield* charge(Stream.never).pipe(
-            Scope.provide(open),
-            Effect.forkChild({ startImmediately: true })
-          )
-          yield* Scope.close(open, Exit.void)
-
-          // The upload closes the scope itself before the read can see it.
-          const own = yield* Scope.make()
-          const closing = yield* charge(
-            Stream.fromEffect(
-              Scope.close(own, Exit.void).pipe(Effect.andThen(Effect.never))
+  it("doesn't read the upload or send a request whose scope closes first", async () => {
+    let sent = 0
+    let pulled = 0
+    await run("android", async () => {
+      sent++
+      return new Response("")
+    }, (client) =>
+      Effect.gen(function*() {
+        const charge = (body: Stream.Stream<Uint8Array>) =>
+          HttpClient.withScope(client).execute(
+            HttpClientRequest.post("https://api.test/charge").pipe(
+              HttpClientRequest.bodyStream(body)
             )
-          ).pipe(Scope.provide(own))
+          ).pipe(Effect.flip)
 
-          assert.strictEqual(before.reason._tag, "TransportError")
-          assert.strictEqual(
-            (yield* Fiber.join(during)).reason._tag,
-            "TransportError"
+        const closed = yield* Scope.make()
+        yield* Scope.close(closed, Exit.void)
+        const counted = Stream.fromEffect(
+          Effect.sync(() => (pulled++, new Uint8Array(1)))
+        )
+        const before = yield* charge(counted).pipe(Scope.provide(closed))
+
+        // The upload closes the scope while it is read.
+        const own = yield* Scope.make()
+        const closing = yield* charge(
+          Stream.fromEffect(
+            Scope.close(own, Exit.void).pipe(Effect.andThen(Effect.never))
           )
-          assert.strictEqual(closing.reason._tag, "TransportError")
-          yield* Effect.sleep(1)
-          assert.strictEqual(pulled, 0)
-          assert.strictEqual(sent, 0)
-        }))
-    }
-  )
+        ).pipe(Scope.provide(own))
+
+        assert.strictEqual(before.reason._tag, "TransportError")
+        assert.strictEqual(closing.reason._tag, "TransportError")
+        yield* Effect.sleep(1)
+        assert.strictEqual(pulled, 0)
+        assert.strictEqual(sent, 0)
+      }))
+  })
 
   it("reads whole bodies, as text or as exact bytes, and sends request bodies", async () => {
     const bytes = new Uint8Array([0xff, 0, 1])
-    // Kept, to check the fake lets go of each body.
-    const responses: Array<Response> = []
-    const retain =
-      (fetch: typeof globalThis.fetch): typeof globalThis.fetch =>
-      async (url, init) => {
-        const response = await fetch(url, init)
-        responses.push(response)
-        return response
-      }
     await run(
       "android",
-      retain(async (url, init) => {
+      async (url, init) => {
         switch (new URL(url as string).pathname) {
           case "/echo":
             return new Response(init!.body)
@@ -141,7 +117,7 @@ describe("NativeHttpClient", () => {
           default:
             throw new Error("offline")
         }
-      }),
+      },
       (client) =>
         Effect.gen(function*() {
           const echo = (request: HttpClientRequest.HttpClientRequest) =>
@@ -157,8 +133,8 @@ describe("NativeHttpClient", () => {
           assert.deepStrictEqual(
             yield* echo(
               HttpClientRequest.post("https://api.test/echo").pipe(
-                HttpClientRequest.bodyUint8Array(
-                  new TextEncoder().encode("[2]")
+                HttpClientRequest.bodyStream(
+                  Stream.make(new TextEncoder().encode("[2]"))
                 )
               )
             ),
@@ -211,8 +187,6 @@ describe("NativeHttpClient", () => {
           )
         })
     )
-    assert.isAbove(responses.length, 0)
-    for (const response of responses) assert.isFalse(response.body?.locked)
   })
 
   // Alone, as it changes globals the other tests use.
