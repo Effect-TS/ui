@@ -116,6 +116,44 @@ const watch = Effect.fnUntraced(
   }
 )
 
+// Watches note "1" with its patched view, as a component does, and issues runs that append to its title.
+const watchPatched = Effect.fnUntraced(function*(
+  GetNote: ReturnType<typeof makeNotes>["GetNote"]
+) {
+  const cache = Query.internals(yield* Query.Cache)
+  const fetcher = (yield* GetNote) as unknown as (
+    args: unknown
+  ) => Effect.Effect<any, any>
+  const seen: Array<string> = []
+  const handle = cache.watch(
+    Query.defOf(GetNote),
+    { id: "1" },
+    fetcher,
+    (result, patched) => seen.push(show(result, patched)),
+    undefined,
+    { patched: true }
+  )
+  yield* Effect.addFinalizer(() => Effect.sync(handle.unregister))
+  yield* flush
+  const edit = (
+    suffix: string,
+    invalidates: ReadonlyArray<Query.Target> = [],
+    afterRefetch = false
+  ) =>
+    cache.beginRun({
+      command: "Edit",
+      invalidates,
+      afterRefetch,
+      optimistic: [
+        GetNote.patch({ id: "1" }, (note) => ({
+          ...note,
+          title: note.title + suffix
+        }))
+      ]
+    })
+  return { seen, edit }
+})
+
 describe("Stream queries", () => {
   it.effect("two watchers share one stream, stay Initial until the first element, get resolves on it, and edits reach both", () => {
     const { GetNote, provide, streams } = makeNotes()
@@ -196,45 +234,17 @@ describe("Stream queries", () => {
     }).pipe(provide)
   })
 
-  it.effect("pushes update the base value under optimistic patches, a run's end and invalidate restart the stream, each in its own trace", () => {
+  it.effect("pushes update the base value under optimistic patches, the next push confirms a run's patch without a restart, and invalidate restarts the stream in its own trace", () => {
     const { GetNote, provide, streams } = makeNotes()
     return Effect.gen(function*() {
       const cache = Query.internals(yield* Query.Cache)
       const parents: Array<string | undefined> = []
       const off = cache.onFetch((event) => parents.push(event.parentSpanId))
-      const fetcher = (yield* GetNote) as unknown as (
-        args: unknown
-      ) => Effect.Effect<any, any>
-      const seen: Array<string> = []
-      const handle = cache.watch(
-        Query.defOf(GetNote),
-        { id: "1" },
-        fetcher,
-        (result, patched) => seen.push(show(result, patched)),
-        undefined,
-        { patched: true }
-      )
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          handle.unregister()
-          off()
-        })
-      )
-      yield* flush
+      const { edit, seen } = yield* watchPatched(GetNote)
+      yield* Effect.addFinalizer(() => Effect.sync(off))
       streams[0].emit("v1")
       yield* flush
 
-      const edit = (suffix: string) =>
-        cache.beginRun({
-          command: "Edit",
-          invalidates: [],
-          optimistic: [
-            GetNote.patch({ id: "1" }, (note) => ({
-              ...note,
-              title: note.title + suffix
-            }))
-          ]
-        })
       const a = edit("!")
       assert.deepStrictEqual(seen, ["v1", "v1! patched"])
       streams[0].emit("v2")
@@ -245,32 +255,79 @@ describe("Stream queries", () => {
         AsyncResult.isSuccess(server) && server.value.title === "v2"
       )
 
-      // A has succeeded but B holds the restart: a push from the old stream keeps A's patch.
+      // A has succeeded and B is live: the next push confirms A's patch and keeps B's.
       const b = edit("?")
       yield* a.run(Effect.void)
       streams[0].emit("v3")
       yield* flush
-      assert.strictEqual(seen.at(-1), "v3!? patched")
-      assert.isFalse(streams[0].closed)
+      assert.strictEqual(seen.at(-1), "v3? patched")
 
-      // B ends: the restarted stream's first element confirms both.
+      // B ends: the open stream isn't restarted, and its next push confirms B's patch.
       yield* b.run(Effect.void)
       yield* flush
-      assert.isTrue(streams[0].closed)
-      assert.strictEqual(seen.at(-1), "v3!? waiting patched")
-      streams[1].emit("v4")
+      assert.strictEqual(streams.length, 1)
+      assert.isFalse(streams[0].closed)
+      assert.strictEqual(seen.at(-1), "v3? patched")
+      streams[0].emit("v4")
       yield* flush
       assert.strictEqual(seen.at(-1), "v4")
 
       // An invalidation under a span reopens the stream without it: a stream's span lasts as long as the stream.
       yield* Effect.withSpan(GetNote.invalidate({ id: "1" }), "edit")
       yield* flush
-      assert.isTrue(streams[1].closed)
+      assert.isTrue(streams[0].closed)
       assert.strictEqual(seen.at(-1), "v4 waiting")
-      streams[2].emit("v5")
+      streams[1].emit("v5")
       yield* flush
       assert.strictEqual(seen.at(-1), "v5")
-      assert.deepStrictEqual(parents, [undefined, undefined, undefined])
+      assert.deepStrictEqual(parents, [undefined, undefined])
+    }).pipe(provide)
+  })
+
+  it.effect("a failed run drops its patch without a restart, a stream that ends under a held patch reopens, and an explicit target restarts it", () => {
+    const { GetNote, provide, streams } = makeNotes()
+    return Effect.gen(function*() {
+      const { edit, seen } = yield* watchPatched(GetNote)
+      streams[0].emit("v1")
+      yield* flush
+
+      yield* Effect.exit(edit("#").run(Effect.fail("down")))
+      yield* flush
+      assert.strictEqual(seen.at(-1), "v1")
+      assert.strictEqual(streams.length, 1)
+      assert.isFalse(streams[0].closed)
+
+      yield* edit("!").run(Effect.void)
+      yield* flush
+      assert.strictEqual(seen.at(-1), "v1! patched")
+      streams[0].end()
+      yield* flush
+      assert.strictEqual(streams.length, 2)
+      assert.strictEqual(seen.at(-1), "v1! waiting patched")
+      streams[1].emit("v2!")
+      yield* flush
+      assert.strictEqual(seen.at(-1), "v2!")
+
+      yield* edit("?", [GetNote.entry({ id: "1" })]).run(Effect.void)
+      yield* flush
+      assert.isTrue(streams[1].closed)
+      assert.strictEqual(streams.length, 3)
+    }).pipe(provide)
+  })
+
+  it.effect("afterRefetch awaits nothing for an open stream a run only patched, so a quiet source resolves at run end", () => {
+    const { GetNote, provide, streams } = makeNotes()
+    return Effect.gen(function*() {
+      const { edit, seen } = yield* watchPatched(GetNote)
+      streams[0].emit("v1")
+      yield* flush
+
+      const run = edit("!", [], true)
+      yield* run.run(Effect.void)
+      yield* flush
+      assert.deepStrictEqual(run.awaited(), [])
+      assert.strictEqual(streams.length, 1)
+      assert.strictEqual(seen.at(-1), "v1! patched")
     }).pipe(provide)
   })
 
