@@ -1296,6 +1296,10 @@ describe("HtmlServer", { concurrent: false }, () => {
         "/Parent/Broken[b]",
         "/Parent/Live[c]"
       ])
+      // Only the thrown view is a failure, not the intentional deferral.
+      expect(result.failures).toEqual([
+        expect.objectContaining({ path: "/Parent/Broken[b]", in: "view" })
+      ])
       expect(builds).toBe(0)
       // Only update's Commands are logged and reported, its interrupt included. init's was dropped silently.
       const dropped = log.entries().filter((entry) =>
