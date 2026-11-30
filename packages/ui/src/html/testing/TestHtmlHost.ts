@@ -8,7 +8,7 @@
  * new one `focus` and `focusin`, with the payloads `BrowserHost` sends.
  * `HtmlCommand.blur` on the element with focus takes it away. An element
  * that leaves the tree, or can no longer take focus, loses it without an
- * event. The other operations do nothing: `measure` returns an empty box,
+ * event when its tree next commits, and doesn't get it back. The other operations do nothing: `measure` returns an empty box,
  * and `requestSubmit` and `showPicker` return `false`.
  *
  * `HtmlPlay` uses the one provided, or makes its own when no `Html.Host`
@@ -61,6 +61,7 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as play from "../../internal/play.ts"
+import { onCommit } from "../../internal/testCommits.ts"
 import type * as TestHost from "../../testing/TestHost.ts"
 import * as Html from "../Html.ts"
 import * as defaults from "../internal/defaults.ts"
@@ -100,8 +101,10 @@ export const TestHtmlHost: Context.Service<TestHtmlHost, TestHtmlHost> = Context
  */
 export type Overrides = Partial<Omit<Operations, "focus" | "blur">>
 
-const attached = (path: ReadonlyArray<TestHost.TestElement>): boolean =>
-  path[path.length - 1]?.tag === "#root"
+const canFocus = (node: TestHost.TestElement): boolean => {
+  const path = play.ancestors(node)
+  return path[path.length - 1]?.tag === "#root" && defaults.isFocusable(path)
+}
 
 /**
  * Sends `event` to `node`, or for one that bubbles to the innermost element
@@ -146,16 +149,25 @@ const empty: Html.Rect = {
  */
 export const make = (overrides?: Overrides): Operations & TestHtmlHost => {
   let active: TestHost.TestElement | undefined
+  let offCommit: (() => void) | undefined
   let pointer = false
+  const set = (to: TestHost.TestElement | undefined) => {
+    offCommit?.()
+    active = to
+    // As a browser's rendering update does, every commit of its tree
+    // drops focus from an element that left it or can no longer take it.
+    offCommit = to === undefined
+      ? undefined
+      : onCommit.get(play.ancestors(to).at(-1)!)?.(activeElement)
+  }
   const activeElement = () => {
-    const path = active === undefined ? [] : play.ancestors(active)
-    if (!attached(path) || !defaults.isFocusable(path)) active = undefined
+    if (active !== undefined && !canFocus(active)) set(undefined)
     return active
   }
   const move = (to: TestHost.TestElement | undefined): boolean => {
     const from = activeElement()
     if (from === to) return false
-    active = to
+    set(to)
     let handled = false
     if (from !== undefined) {
       handled = send(from, "blur", () => ({ disabled: false }), false)
@@ -165,8 +177,9 @@ export const make = (overrides?: Overrides): Operations & TestHtmlHost => {
       }), true) || handled
     }
     if (to !== undefined) {
-      handled = send(to, "focus", () => ({ focusVisible: !pointer }), false) ||
-        handled
+      // Chromium shows a focus ring on a field a click focused.
+      const focusVisible = !pointer || defaults.isEditable(play.ancestors(to))
+      handled = send(to, "focus", () => ({ focusVisible }), false) || handled
       handled =
         send(to, "focusin", (at) => ({ within: contains(at, from) }), true) ||
         handled
@@ -176,8 +189,7 @@ export const make = (overrides?: Overrides): Operations & TestHtmlHost => {
   const host: Operations & TestHtmlHost = {
     focus: (element) => {
       const node = element as unknown as TestHost.TestElement
-      const path = play.ancestors(node)
-      if (attached(path) && defaults.isFocusable(path)) move(node)
+      if (canFocus(node)) move(node)
     },
     blur: (element) => {
       if (activeElement() === (element as unknown)) move(undefined)

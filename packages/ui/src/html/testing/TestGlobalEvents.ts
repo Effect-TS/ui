@@ -130,7 +130,12 @@ interface Entry {
  */
 export const make = (): HtmlSubscription.GlobalEvents & TestGlobalEvents => {
   const entries = new Set<Entry>()
-  const fire = (target: string, event: string, payload: object | undefined) =>
+  const fire = (
+    target: string,
+    event: string,
+    payload: object | undefined,
+    atTarget?: () => boolean
+  ) =>
     globalEvents.dispatch((heard) =>
       fireGlobal.fire(event, payload, function*(capture) {
         // Copied as the phase starts. A listener an earlier one's message removed is skipped.
@@ -143,9 +148,9 @@ export const make = (): HtmlSubscription.GlobalEvents & TestGlobalEvents => {
             yield entry.listener
           }
         }
-      })
+      }, atTarget)
     )
-  return {
+  const events: HtmlSubscription.GlobalEvents & TestGlobalEvents = {
     listen: (target, event, { capture }, listener) => {
       const entry: Entry = { target, event, capture, listener }
       entries.add(entry)
@@ -157,6 +162,11 @@ export const make = (): HtmlSubscription.GlobalEvents & TestGlobalEvents => {
     fireCustomEvent: (event, payload) =>
       fire("document", event, fireGlobal.custom(payload))
   }
+  fireGlobal.documents.set(
+    events,
+    (event, payload, atTarget) => fire("document", event, payload, atTarget)
+  )
+  return events
 }
 
 /**

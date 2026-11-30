@@ -87,6 +87,7 @@ import * as Html from "../Html.ts"
 import * as HtmlSubscription from "../HtmlSubscription.ts"
 import * as defaults from "../internal/defaults.ts"
 import { isCustomTag } from "../internal/elements.ts"
+import * as fireGlobal from "../internal/fireGlobal.ts"
 import * as globalEvents from "../internal/globalEvents.ts"
 import { ownEvents } from "../internal/ownEvents.ts"
 import { type Control, controls } from "../internal/testFocus.ts"
@@ -111,6 +112,13 @@ export interface Expect
 }
 
 type KeyDetails = Partial<Omit<Html.KeyPayload, "key">>
+
+type PressDetails = Partial<
+  Omit<
+    HtmlSubscription.GlobalPayload<Html.KeyPayload>,
+    "key" | "defaultPrevented"
+  >
+>
 
 /**
  * A cursor over an HTML tree on `TestHost`: the Play's steps, plus a step
@@ -181,16 +189,21 @@ export interface HtmlPlay<Model, Msg, Events, Props = never>
     details?: KeyDetails
   ): Effect.Effect<void, Play.StepError>
   /**
-   * Presses `key` as a user does: `keydown` goes to the element with
-   * focus, then to the document's listeners, with `defaultPrevented` set
-   * when the element's handler cancelled it. With nothing focused it
-   * reaches the document only. Details default as for `keydown`, and the
-   * document's listeners get a `timeStamp` of `0`. With
+   * Presses `key` as a user does: `keydown` goes to the document's capture
+   * listeners, then to the element with focus, then to the document's other
+   * listeners, with `defaultPrevented` set when the element's handler
+   * cancelled it. With nothing focused it reaches the document only.
+   * Details default as for `keydown`. The document's listeners get
+   * `timeStamp` `0` and `modal` true while a modal dialog is open in the
+   * tree, unless given. With
    * `TestGlobalEvents` provided, the key reaches every root sharing that
    * source. Fails when nothing listens, but only the fake `TestGlobalEvents.make`
    * creates can report that no document listener did.
    */
-  press(key: string, details?: KeyDetails): Effect.Effect<void, Play.StepError>
+  press(
+    key: string,
+    details?: PressDetails
+  ): Effect.Effect<void, Play.StepError>
   /**
    * Submits the form `locator` matches, or the one the matched element is
    * in, as pressing Enter in it would: `submit` goes to the form with the
@@ -393,22 +406,26 @@ const htmlSteps = (
     },
     press(
       key: string,
-      details?: KeyDetails
+      details?: PressDetails
     ): Effect.Effect<void, Play.StepError> {
       return driver.step("press", (action) => {
         input(false)
         const node = focus?.active()
+        const { modal, timeStamp, ...rest } = details ?? {}
         const payload = defaults.keyPayload(
           key,
-          details,
+          rest,
           node === undefined ? [] : internal.ancestors(node)
         )
-        const sent = node === undefined
-          ? undefined
-          : action.send(node, "keydown", payload)
+        let sent: Play.Sent | undefined
         const handled = keys.down({
           ...payload,
-          defaultPrevented: sent?.prevented === true
+          timeStamp: timeStamp ?? 0,
+          modal: modal ??
+            HtmlLocator.isInert([], driver.root.container)
+        }, () => {
+          if (node !== undefined) sent = action.send(node, "keydown", payload)
+          return sent?.prevented === true
         })
         if (handled !== undefined) action.heard(handled)
         else if (sent === undefined) {
@@ -521,12 +538,14 @@ interface DocumentKeys {
   readonly source: HtmlSubscription.GlobalEvents
   /**
    * Fires `keydown` on the shared `TestGlobalEvents` document if there is
-   * one, else at the listeners added through `source`. Returns whether a
+   * one, else at the listeners added through `source`, with `atTarget`
+   * between the capture and bubble listeners. Returns whether a
    * listener produced a message, or `undefined` when the source reports that
    * none heard it. A custom source that doesn't report counts as heard.
    */
   readonly down: (
-    payload: Partial<HtmlSubscription.GlobalPayload<Html.KeyPayload>>
+    payload: Partial<HtmlSubscription.GlobalPayload<Html.KeyPayload>>,
+    atTarget: () => boolean
   ) => boolean | undefined
 }
 
@@ -548,9 +567,18 @@ const documentKeys = (
         }
       }
     },
-    down: (payload) => {
+    down: (payload, atTarget) => {
+      const phased = fireGlobal.documents.get(document)
       const result = globalEvents.observe(() => {
-        document.fire("document", "keydown", payload)
+        if (phased !== undefined) phased("keydown", payload, atTarget)
+        else {
+          // A source of its own has no phases to put the element between.
+          const prevented = atTarget()
+          document.fire("document", "keydown", {
+            ...payload,
+            defaultPrevented: prevented
+          })
+        }
       })
       return result.heard === false ? undefined : result.handled
     }

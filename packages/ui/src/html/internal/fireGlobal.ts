@@ -28,12 +28,16 @@ const pointerEvents: ReadonlySet<string> = new Set([
  * `timeStamp` of `0`, with `defaultPrevented` true when given so or once an
  * earlier listener cancelled.
  *
+ * `atTarget` runs between the phases, as the event reaching the element it
+ * started at, and returns whether that cancelled the default.
+ *
  * @internal
  */
 export const fire = (
   event: string,
   given: object | undefined,
-  listening: (capture: boolean) => Iterable<Listener>
+  listening: (capture: boolean) => Iterable<Listener>,
+  atTarget?: () => boolean
 ): boolean => {
   const defaults = event === "keydown" || event === "keyup"
     ? key
@@ -50,6 +54,7 @@ export const fire = (
     cancelled = true
   }
   for (const capture of [true, false]) {
+    if (!capture && atTarget?.() === true) cancelled = true
     for (const listener of listening(capture)) {
       listener({
         modal: false,
@@ -62,6 +67,17 @@ export const fire = (
   }
   return cancelled
 }
+
+/**
+ * Each document `TestGlobalEvents.make` creates, firing `event` on it with
+ * `atTarget` as `fire` takes it.
+ *
+ * @internal
+ */
+export const documents = new WeakMap<
+  object,
+  (event: string, payload: object, atTarget: () => boolean) => boolean
+>()
 
 export const custom = (
   given: { readonly detail?: unknown } | undefined

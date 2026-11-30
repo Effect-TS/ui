@@ -169,6 +169,67 @@ const roving = (follow: boolean) =>
 
 const tab = (name: string) => HtmlLocator.role("tab", { name })
 
+const Fields = Html.component({
+  name: "Fields",
+  model: Schema.Struct({
+    off: Schema.Boolean,
+    log: Schema.Array(Schema.String)
+  }),
+  message: Schema.String
+}).make({
+  init: () => ({ off: false, log: [] }),
+  update: ($, entry) =>
+    entry === "off" || entry === "on"
+      ? { ...$.model, off: entry === "off" }
+      : { ...$.model, log: [...$.model.log, entry] },
+  view: (h, model) =>
+    h.div(
+      h.button.disabled(model.off).on(
+        "focus",
+        ({ focusVisible }) => `button:${focusVisible}`
+      ).children("Go"),
+      h.input.attr("aria-label", "Name").on(
+        "focus",
+        ({ focusVisible }) => `name:${focusVisible}`
+      ),
+      h.input.attr("type", "hidden").attr("tabindex", "0")
+    )
+})
+
+const Keys = Html.component({
+  name: "Keys",
+  model: Schema.Struct({
+    modal: Schema.Boolean,
+    log: Schema.Array(Schema.String)
+  }),
+  message: Schema.String
+}).make({
+  init: () => ({ modal: false, log: [] }),
+  update: ($, entry) =>
+    entry === "open"
+      ? { ...$.model, modal: true }
+      : { ...$.model, log: [...$.model.log, entry] },
+  view: (h, model) =>
+    h.div(
+      h.button.on(
+        "keydown",
+        ({ key }) => key === "Enter" ? "open" : `el:${key}`
+      ).children("Key"),
+      h.dialog.attr("aria-label", "Box").modal(model.modal).children(
+        h.button.children("Inside")
+      )
+    ),
+  subscriptions: () => [
+    HtmlSubscription.onDocument("keydown", ({ key }) => `cap:${key}`, {
+      capture: true
+    }),
+    HtmlSubscription.onDocument(
+      "keydown",
+      ({ key, modal, timeStamp }) => `doc:${key}:${timeStamp}:${modal}`
+    )
+  ]
+})
+
 describe("HtmlPlay", () => {
   it.effect("focus follows a roving tab stop on TestHost alone, and toBeFocused catches a widget that only moves tabindex", () =>
     Effect.gen(function*() {
@@ -214,6 +275,52 @@ describe("HtmlPlay", () => {
         "focus:0|next|doc:ArrowRight|focus:1|found:true"
       )
     }))
+
+  it.effect("click shows a focus ring on a field only, and a commit that disables the focused element drops focus for good", () =>
+    Effect.gen(function*() {
+      const p = yield* HtmlPlay.make(Fields, {})
+      const go = HtmlLocator.role("button", { name: "Go" })
+      yield* p.click("Go")
+      yield* p.click(HtmlLocator.role("textbox", { name: "Name" }))
+      assert.deepStrictEqual(p.root.model()?.log, ["button:false", "name:true"])
+      const hidden = yield* Effect.exit(
+        p.focus(Locator.attr("type", "hidden"))
+      )
+      assert.match(
+        Exit.isFailure(hidden) ? Cause.pretty(hidden.cause) : "",
+        /focusable/
+      )
+      yield* p.focus(go)
+      // Two renders with no read of focus between them.
+      p.root.send("off")
+      yield* TestHost.settle
+      p.root.send("on")
+      yield* TestHost.settle
+      const lost = yield* Effect.exit(p.expect(go).toBeFocused())
+      assert.match(
+        Exit.isFailure(lost) ? Cause.pretty(lost.cause) : "",
+        /nothing has focus/
+      )
+    }).pipe(play))
+
+  it.effect("press reaches document capture listeners, then the focused element, then the document, with the timeStamp given and modal while a modal is open", () =>
+    Effect.gen(function*() {
+      const p = yield* HtmlPlay.make(Keys, {})
+      yield* p.focus(HtmlLocator.role("button", { name: "Key" }))
+      yield* p.press("a", { timeStamp: 400 })
+      yield* p.press("Enter")
+      yield* p.focus(HtmlLocator.role("button", { name: "Inside" }))
+      yield* p.press("b")
+      assert.deepStrictEqual(p.root.model()?.log, [
+        "cap:a",
+        "el:a",
+        "doc:a:400:false",
+        "cap:Enter",
+        "doc:Enter:0:false",
+        "cap:b",
+        "doc:b:0:true"
+      ])
+    }).pipe(play))
 
   it.effect("click and type refuse inert targets even when found with hidden: true, and fire still delivers", () =>
     Effect.gen(function*() {

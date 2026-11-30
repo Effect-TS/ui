@@ -28,7 +28,13 @@ const flag = (node: Locator.Node, name: string): boolean =>
   node.props?.[name] === true ||
   (node.props?.[name] === undefined && node.attrs?.[name] !== undefined)
 
-const isEditable = (path: ReadonlyArray<Locator.Node>): boolean => {
+/**
+ * Whether the element first in `path` takes text: a text field, `select`
+ * or editable content.
+ *
+ * @internal
+ */
+export const isEditable = (path: ReadonlyArray<Locator.Node>): boolean => {
   const tag = path[0]?.tag
   if (tag === "textarea" || tag === "select") return true
   if (tag === "input") return !nonTextInputTypes.has(inputType(path[0]!))
@@ -118,6 +124,8 @@ export const isFocusable = (path: ReadonlyArray<Locator.Node>): boolean => {
   const node = path[0]
   if (node === undefined) return false
   const tag = node.tag ?? ""
+  // Even with a `tabindex`.
+  if (tag === "input" && inputType(node) === "hidden") return false
   const tabIndex = node.attrs?.tabindex
   const editable = lower(
     reflected(node, "contenteditable", "contentEditable")
@@ -125,7 +133,7 @@ export const isFocusable = (path: ReadonlyArray<Locator.Node>): boolean => {
   const focusable =
     (tabIndex !== undefined && !Number.isNaN(Number.parseInt(tabIndex, 10))) ||
     natives.has(tag) ||
-    (tag === "input" && inputType(node) !== "hidden") ||
+    tag === "input" ||
     ((tag === "a" || tag === "area") && node.attrs?.href !== undefined) ||
     ((tag === "audio" || tag === "video") && flag(node, "controls")) ||
     (tag === "summary" && path[1]?.tag === "details" &&
