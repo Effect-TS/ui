@@ -1,20 +1,20 @@
 /**
- * A fake `Html.Host` for tests on `TestHost`, which tracks the element with
- * focus as a browser does.
+ * A test `Html.Host` that tracks focus on `TestHost` and sends focus events.
  *
- * `HtmlCommand.focus` moves focus to an element that can take it: one with
- * a `tabindex`, or a natively focusable one, that is neither disabled, inert
- * nor hidden. The element that had focus gets `blur` and `focusout`, the
- * new one `focus` and `focusin`, with the payloads `BrowserHost` sends.
- * `HtmlCommand.blur` on the element with focus takes it away. An element
- * that leaves the tree, or can no longer take focus, loses it without an
- * event when its tree next commits, and doesn't get it back. The other
- * operations do nothing: `measure` returns an empty box, and
- * `requestSubmit` and `showPicker` return `false`.
+ * `HtmlCommand.focus` moves focus to an attached, focusable element. Its
+ * target must support focus and be neither disabled, hidden nor inert. The
+ * previous element receives `blur` and `focusout`; the new element receives
+ * `focus` and `focusin`, with `BrowserHost` payloads. `HtmlCommand.blur`
+ * clears focus only when its target has focus.
  *
- * `HtmlPlay` uses the one provided, or makes its own when no `Html.Host`
- * is. Provide `layer` next to `TestHost.layer()` when mounting with
- * `TestHost.mount`, or to override an operation.
+ * Removing the focused element or making it unfocusable clears focus
+ * without events on its tree's next commit. Restoring the element does
+ * not restore focus. Other operations are no-ops: `measure` returns a
+ * zero-sized box; `requestSubmit` and `showPicker` return `false`.
+ *
+ * `HtmlPlay` creates this host when no `Html.Host` is provided. Provide
+ * `layer()` alongside `TestHost.layer()` to use it with `TestHost.mount`
+ * or override operations such as `measure`.
  *
  * **Example** (Following a focus Command)
  *
@@ -73,7 +73,7 @@ import { controls } from "../internal/testFocus.ts"
 type Operations = Context.Service.Shape<typeof Html.Host>
 
 /**
- * The `TestHtmlHost` service: the fake's control.
+ * Provides read access to the test host's focused element.
  *
  * @stability experimental
  * @category services
@@ -85,7 +85,7 @@ export interface TestHtmlHost {
 }
 
 /**
- * The `TestHtmlHost` service.
+ * Accesses the focus state of the provided test host.
  *
  * @stability experimental
  * @category services
@@ -95,8 +95,7 @@ export const TestHtmlHost: Context.Service<TestHtmlHost, TestHtmlHost> = Context
   .Service<TestHtmlHost>("@effect/ui/html/testing/TestHtmlHost")
 
 /**
- * The operations a test can replace: all but `focus` and `blur`, which
- * the fake tracks.
+ * Host operations a test can override. Focus and blur remain tracked.
  *
  * @stability experimental
  * @category models
@@ -135,8 +134,7 @@ const contains = (
 ): boolean => node !== undefined && play.ancestors(node).includes(at)
 
 /**
- * Makes a fake host and its control. `overrides` replaces the operations
- * a test wants to fake, such as `measure` or `scrollIntoView`.
+ * Creates a test host with focus tracking and optional operation overrides.
  *
  * @stability experimental
  * @category constructors
@@ -149,8 +147,7 @@ export const make = (overrides?: Overrides): Operations & TestHtmlHost => {
   const set = (to: TestHost.TestElement | undefined) => {
     offCommit?.()
     active = to
-    // As a browser's rendering update does, every commit of its tree
-    // drops focus from an element that left it or can no longer take it.
+    // Clear stale focus on commit, even if no test reads it between renders.
     offCommit = to === undefined
       ? undefined
       : onCommit.get(play.ancestors(to).at(-1)!)?.(activeElement)
@@ -180,7 +177,7 @@ export const make = (overrides?: Overrides): Operations & TestHtmlHost => {
       }))
     }
     if (to !== undefined) {
-      // Chromium shows a focus ring on a field a click focused.
+      // Editable fields retain a focus ring after pointer input in Chromium.
       const focusVisible = !pointer || defaults.isEditable(play.ancestors(to))
       fire(to, "focus", () => ({ focusVisible }))
       fire(to, "focusin", (at) => ({ within: contains(at, from) }))
@@ -209,7 +206,7 @@ export const make = (overrides?: Overrides): Operations & TestHtmlHost => {
 }
 
 /**
- * Provides a fake `Html.Host` with its control, `TestHtmlHost`.
+ * Provides the same host as `Html.Host` and `TestHtmlHost`.
  *
  * @stability experimental
  * @category layers

@@ -29,8 +29,7 @@ const flag = (node: Locator.Node, name: string): boolean =>
   (node.props?.[name] === undefined && node.attrs?.[name] !== undefined)
 
 /**
- * Whether the element first in `path` takes text: a text field, `select`
- * or editable content.
+ * Whether the first element in `path` is a text field, select or editable content.
  *
  * @internal
  */
@@ -102,9 +101,8 @@ const natives: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Whether the element first in `path`, followed by its ancestors, can take
- * focus as a browser decides it: a `tabindex`, or natively focusable, and
- * neither disabled, inert nor hidden.
+ * Checks focusability from element attributes and ancestor state.
+ * `path` starts with the target, followed by its ancestors.
  *
  * @internal
  */
@@ -112,7 +110,7 @@ export const isFocusable = (path: ReadonlyArray<Locator.Node>): boolean => {
   const node = path[0]
   if (node === undefined) return false
   const tag = node.tag ?? ""
-  // Even with a `tabindex`.
+  // A tabindex cannot make a hidden input focusable.
   if (tag === "input" && inputType(node) === "hidden") return false
   const tabIndex = node.attrs?.tabindex
   const editable = lower(

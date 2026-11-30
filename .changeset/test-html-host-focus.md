@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-Add `TestHtmlHost`, a fake `Html.Host` that tracks focus on `TestHost`. `HtmlPlay` uses it, so `click`, `focus`, `blur` and `HtmlCommand.focus` move focus and send focus events, `press(key)` replaces `keydown("document", key)`, and `expect(locator).toBeFocused()` checks where focus is.
+Add `TestHtmlHost` to track focus and send focus events on `TestHost`, including focus changes from `HtmlCommand.focus`. `HtmlPlay` uses it by default and adds `expect(locator).toBeFocused()` to check focus after interactions.

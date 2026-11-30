@@ -1,6 +1,6 @@
 /**
- * The commit subscription of the host each `TestHost` container renders
- * on, so a test double can react to every commit of an element's tree.
+ * Maps each `TestHost` container to its host's commit subscription,
+ * so test doubles can react to tree changes.
  *
  * @internal
  */

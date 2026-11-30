@@ -122,7 +122,6 @@ const Counter = Html.component({
 
 const Tab = Html.ref("Tab", "button")
 
-// Three tabs with one tab stop that ArrowRight moves, and focus with it.
 const Roving = Html.component({
   name: "Roving",
   model: Schema.Struct({
@@ -274,7 +273,6 @@ describe("HtmlPlay", () => {
       yield* p.click("Go")
       yield* p.click(HtmlLocator.role("textbox", { name: "Name" }))
       assert.deepStrictEqual(p.root.model()?.log, ["button:false", "name:true"])
-      // A focus handler that sends nothing leaves the click ignored.
       yield* p.click("Quiet")
       yield* p.expectIgnored()
       for (

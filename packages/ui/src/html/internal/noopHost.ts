@@ -3,9 +3,7 @@ import type * as Context from "effect/Context"
 import type * as Html from "../Html.ts"
 
 /**
- * An `Html.Host` with nothing to act on, as on the server: every operation
- * does nothing, `measure` returns an empty box, and `requestSubmit` and
- * `showPicker` return `false`.
+ * Default host operations for server rendering and test doubles.
  *
  * @internal
  */

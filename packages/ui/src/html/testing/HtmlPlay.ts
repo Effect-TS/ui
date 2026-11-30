@@ -181,7 +181,7 @@ export interface HtmlPlay<Model, Msg, Events, Props = never>
    * Sends `keydown` for `key` to the element `locator` matches only, with
    * `code`, the modifier keys, `composing`, `repeat` and selection given,
    * defaulting to `""`, `false` or `null`. `editable` defaults from the
-   * matched element unless given. `press` is the key a user presses.
+   * matched element unless given. Use `press` to include document listeners.
    */
   keydown(
     locator: Locator.Locator,
@@ -189,16 +189,16 @@ export interface HtmlPlay<Model, Msg, Events, Props = never>
     details?: KeyDetails
   ): Effect.Effect<void, Play.StepError>
   /**
-   * Presses `key` as a user does: `keydown` goes to the document's capture
-   * listeners, then to the element with focus, then to the document's other
-   * listeners, with `defaultPrevented` set when the element's handler
-   * cancelled it. With nothing focused it reaches the document only.
-   * Details default as for `keydown`. The document's listeners get
-   * `timeStamp` `0` and `modal` true while a modal dialog is open in the
-   * tree, unless given. With
-   * `TestGlobalEvents` provided, the key reaches every root sharing that
-   * source. Fails when nothing listens, but only the fake `TestGlobalEvents.make`
-   * creates can report that no document listener did.
+   * Sends `keydown` to document capture listeners, the focused element,
+   * then document bubble listeners. With nothing focused, only document
+   * listeners receive it. Cancelling the element's event sets
+   * `defaultPrevented` for subsequent document listeners.
+   *
+   * Details default as for `keydown`; `timeStamp` defaults to `0` and
+   * `modal` defaults to whether a modal dialog is open in the tree.
+   * Roots sharing `TestGlobalEvents` receive the document event.
+   * Fails when no listener receives the key. Custom event sources cannot
+   * report missing document listeners and dispatch after the element.
    */
   press(
     key: string,
@@ -262,7 +262,6 @@ const htmlSteps = (
     return focus
   }
   const input = (pointer: boolean) => focus?.input(pointer)
-  /** Moves focus to the innermost element on `path` that can take it, or away when none can. */
   const focusFrom = (
     path: ReadonlyArray<TestHost.TestElement>
   ): boolean | undefined => {
@@ -280,7 +279,7 @@ const htmlSteps = (
         let reached = false
         let handled = false
         let captured: TestHost.TestElement | undefined
-        // A focus handler that hears the move counts as the click's.
+        // Focus events can handle a click even without a click listener.
         const focused = (heard: boolean | undefined) => {
           if (heard === undefined) return
           reached = true
@@ -573,7 +572,7 @@ const documentKeys = (
       const result = globalEvents.observe(() => {
         if (phased !== undefined) phased("keydown", payload, atTarget)
         else {
-          // A source of its own has no phases to put the element between.
+          // Custom sources do not expose separate capture and bubble phases.
           const prevented = atTarget()
           document.fire("document", "keydown", {
             ...payload,

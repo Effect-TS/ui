@@ -64,10 +64,9 @@ export const fire = (
 }
 
 /**
- * Each document `TestGlobalEvents.make` creates, firing `event` on it with
- * `atTarget` run before the bubble listeners, as the event reaching the
- * element it started at. `atTarget` returns whether it cancelled the
- * default.
+ * Maps each `TestGlobalEvents` source to its phased dispatcher.
+ * `atTarget` runs between capture and bubble listeners and returns whether
+ * the target cancelled the default.
  *
  * @internal
  */

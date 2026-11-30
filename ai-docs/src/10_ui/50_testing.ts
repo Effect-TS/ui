@@ -356,13 +356,13 @@ it.layer(SaveNote.layer.pipe(Layer.provideMerge(Notes.layerMemory([note]))), {
 // test. `TestHost.layer()` provides the host. `TestHost.settle`, `setOnline`
 // and `expectProblem` work beside the Play.
 //
-// A Play tracks focus, so a test checks that focus follows the keys. The
-// `HtmlCommand.focus` a component issues moves it, as do `focus` and a
-// `click`. `press(key)` sends the key to the focused element, then to the
-// document, and `expect(locator).toBeFocused()` checks where focus is.
-// `keydown(locator, key)` sends a key to one element only. Provide
-// `TestHtmlHost.layer()` beside `TestHost.layer()` to track focus outside a
-// Play, or to fake `scrollIntoView` or `measure`.
+// A Play tracks focus changes from `HtmlCommand.focus`, `focus` and `click`.
+// Use `expect(locator).toBeFocused()` to check focus after keyboard navigation.
+// `press(key)` sends `keydown` to document capture listeners, the focused
+// element, then document bubble listeners. `keydown(locator, key)` targets
+// an element without notifying document listeners.
+// Provide `TestHtmlHost.layer()` beside `TestHost.layer()` to track focus
+// outside a Play or override `scrollIntoView` or `measure`.
 //
 // Provide the host beneath the test's Layers with `Layer.provideMerge`. The
 // host's scheduler then runs their fibers too, such as a backend's worker
