@@ -355,6 +355,7 @@ const Sections = Native.component({
   message: UiSchema.TaggedEnum({
     Jumped: { key: Schema.String },
     Prepended: {},
+    Appended: {},
     Grown: { key: Schema.String },
     Fixed: {}
   })
@@ -366,6 +367,10 @@ const Sections = Native.component({
     measure: true
   }),
   update: {
+    Appended: ({ model }) => ({
+      ...model,
+      ...rowsOf(model.rows[0]!, model.rows.length + 20)
+    }),
     Grown: ($, { key }) => $.evolve({ grown: (keys) => [...keys, key] }),
     Fixed: ($) => $.evolve({ measure: () => false }),
     Jumped: ($, { key }) =>
@@ -407,7 +412,8 @@ const Sections = Native.component({
                     (model.grown.includes(model.keys[index]!) ? "+" : "")
               )
             )
-          })
+          }),
+          h.view.key("footer").children(h.text.children("End"))
         )
     })
 })
@@ -415,7 +421,9 @@ const Sections = Native.component({
 // Headers are 30 tall; rows are 40 or 90, and 13 more every seventh, so
 // none is the 48 the list estimates. A row that grew is 50 more.
 const sizeOf = (label: string): number =>
-  label.startsWith("S")
+  label === "End"
+    ? 60
+    : label.startsWith("S")
     ? 30
     : label.endsWith("+")
     ? sizeOf(label.slice(0, -1)) + 50
@@ -613,6 +621,8 @@ const sections = async () => {
     ).map(textOf).at(-1)
   return {
     ...t,
+    /** The length of the content native last laid out. */
+    length: () => length,
     errors,
     idle,
     drag,
@@ -672,6 +682,23 @@ describe("VirtualList with sticky headers", () => {
       }
       await t.drag(-130, 3)
       assert.strictEqual(t.label(), "S49")
+      assert.deepStrictEqual(t.errors, [])
+    } finally {
+      await t.close()
+    }
+  })
+
+  it("grows the content by the rows appended after the window, with a footer", async () => {
+    const t = await sections()
+    try {
+      t.root.send({ _tag: "Fixed" })
+      await t.idle()
+      await t.drag(10, 1)
+      assert.strictEqual(t.label(), "S0")
+      const length = t.length()
+      t.root.send({ _tag: "Appended" })
+      await t.idle()
+      assert.strictEqual(t.length(), length + 20 * 48)
       assert.deepStrictEqual(t.errors, [])
     } finally {
       await t.close()

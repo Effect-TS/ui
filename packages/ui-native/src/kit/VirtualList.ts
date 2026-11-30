@@ -656,7 +656,7 @@ export const VirtualList = Native.component({
       if (marks) {
         element = element.prop(
           "virtualListSpacer",
-          placed && plan.items[0] === 0
+          placed ? plan.items[0] === 0 : name
         )
       }
       return View.toNode(placed ? spacerPart(element) : element)

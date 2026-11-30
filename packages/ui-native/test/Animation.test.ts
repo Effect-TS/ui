@@ -565,6 +565,31 @@ describe("Animation", { concurrent: false }, () => {
     })
   }
 
+  it("measures only the headers and their scroll view when a header changes", async () => {
+    animated.ios(true)
+    const t = await headers("ios")
+    t.place(0, 350)
+    await t.settle()
+    const ui = t.fabric.ui
+    const measure = ui.getBoundingClientRect
+    const measured = new Set<number>()
+    ui.getBoundingClientRect = (node, transform) => {
+      measured.add((node as FakeFabric.ShadowNode).tag)
+      return measure(node, transform)
+    }
+    try {
+      t.root.send({ _tag: "Pressed" })
+      await t.settle()
+      const rows = [300, 600].map((height) =>
+        t.find((n) => n.props.height === height).tag
+      )
+      assert.isTrue(measured.has(t.a().tag))
+      assert.isFalse(rows.some((tag) => measured.has(tag)))
+    } finally {
+      ui.getBoundingClientRect = measure
+    }
+  })
+
   it("hides a docked header while scrolling down, docks inverted headers at the bottom, and below a top inset", async () => {
     animated.ios(true)
     const before = { nodes: animated.nodes(), events: animated.events() }

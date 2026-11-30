@@ -223,12 +223,6 @@ export const listeners = new Set<
   (node: NativeNode, type: string, payload: any) => void
 >()
 
-/**
- * Called after Fabric lays out a commit, before it mounts. A hook that sets
- * props has the host commit again in the same task. @internal
- */
-export const relayouts = new Set<(host: ViewHost) => void>()
-
 /** Called before every commit, to set props it should carry. @internal */
 export const precommits = new Set<(host: ViewHost) => void>([flushInputs])
 

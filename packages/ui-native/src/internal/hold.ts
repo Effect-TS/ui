@@ -11,21 +11,22 @@ import { props } from "./kinds.ts"
 import { mounted } from "./node.ts"
 import { rectOf } from "./touch.ts"
 
-// The spacers `VirtualList` marks, and whether each is before its first item.
-const spacers = new WeakMap<NativeNode, boolean>()
+// The spacers `VirtualList` marks: `true` before the list's first item,
+// `"after"` after its last rendered one, and otherwise its key.
+const spacers = new WeakMap<NativeNode, unknown>()
 // Where each item of a scroll view's content was before the commit.
 const before = new Map<NativeNode, Map<NativeNode, number>>()
 
 /** @internal */
 export const installHold = () =>
-  props.set("virtualListSpacer", (n, top) => {
-    if (top === undefined) spacers.delete(n)
-    else spacers.set(n, top === true)
+  props.set("virtualListSpacer", (n, role) => {
+    if (role === undefined) spacers.delete(n)
+    else spacers.set(n, role)
   })
 
 /**
  * Notes where the items of each vertical scroll view's content are, if the
- * commit changes it.
+ * commit changes it and it has a list's spacers.
  *
  * @internal
  */
@@ -37,6 +38,9 @@ export const record = (scrolls: Iterable<NativeNode>) => {
       content === undefined || !content.dirty || n.props.horizontal === true ||
       !mounted(n)
     ) continue
+    let k = content.first
+    while (k !== undefined && !spacers.has(k)) k = k.next
+    if (k === undefined) continue
     const origin = rectOf(content, false)
     if (origin == null) continue
     const was = new Map<NativeNode, number>()
@@ -103,15 +107,17 @@ export const hold = (
     if (rect == null) continue
     const at = rect[1]! - origin[1]!
     const size = rect[3]!
-    const top = spacers.get(k)
-    if (top !== undefined) {
+    const role = spacers.get(k)
+    // The caller's children after the list's are not held.
+    if (role === "after") break
+    if (role !== undefined) {
       if (runs.length === 0) {
         start = at - ((k.props.marginTop as number | undefined) ?? 0)
       }
       const held = sizes.get(k)
       runs.push({
         spacer: k,
-        top,
+        top: role === true,
         size: held !== undefined && same(held[1], size) ? held[0] : size,
         at: at + size,
         length: 0,
@@ -129,9 +135,7 @@ export const hold = (
       pivot = runs.length - 1
     } else run.to ??= run.at + y - at
   }
-  // The spacer after the last item has nothing to place.
-  while (runs.length > 0 && runs[runs.length - 1]!.length === 0) runs.pop()
-  if (runs.length === 0) return
+  if (runs.length === 0 || runs[runs.length - 1]!.length === 0) return
   // A new run keeps its place next to the run after it, or else before it.
   let shift: number | undefined
   for (let j = runs.length - 1; j >= 0; j--) {

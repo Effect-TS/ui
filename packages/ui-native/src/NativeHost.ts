@@ -25,8 +25,7 @@ import {
   layouts,
   listeners,
   precommits,
-  props,
-  relayouts
+  props
 } from "./internal/kinds.ts"
 import {
   container,
@@ -253,9 +252,7 @@ export const make = (options: Options): {
   const madeAt = new WeakMap<NativeNode, number>()
   const commit = () => {
     for (const hook of precommits) hook(view)
-    // A layout hook that sets props has Fabric lay the tree out again. React
-    // Native mounts a task's commits together, so native shows only the last.
-    for (let pass = 0; root.dirty && pass < 3; pass++) {
+    if (root.dirty) {
       root.dirty = false
       root.kidsChanged = false
       const set = ui.createChildSet(rootTag)
@@ -266,11 +263,9 @@ export const make = (options: Options): {
       }
       if (layout !== undefined) {
         ui.configureNextLayoutAnimation(layout, noop, noop)
-        layout = undefined
       }
       ui.completeRoot(rootTag, set)
       completed++
-      for (const hook of relayouts) hook(view)
     }
     layout = undefined
     for (const hook of commits) hook(view)

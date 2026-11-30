@@ -71,13 +71,7 @@
 import * as View from "@effect/ui/View"
 import { dual } from "effect/Function"
 import { hold, installHold, record } from "../internal/hold.ts"
-import {
-  commits,
-  listeners,
-  precommits,
-  props,
-  relayouts
-} from "../internal/kinds.ts"
+import { commits, listeners, precommits, props } from "../internal/kinds.ts"
 import { container, mounted, rootOf, surface } from "../internal/node.ts"
 import { rectOf } from "../internal/touch.ts"
 import type * as Native from "../Native.ts"
@@ -735,8 +729,11 @@ const listening = new WeakSet<Native.Device>()
 // so that apps that dock no headers bundle none of it.
 let docking:
   | {
-    /** Lays the headers out from the last commit. */
-    readonly measure: (d: Driver) => void
+    /**
+     * Holds the items and lays the headers out from the last commit, and
+     * whether that changed the tree.
+     */
+    readonly measure: (d: Driver) => boolean
     readonly listen: (d: Driver, tag: number, n: NativeNode) => void
     readonly unlisten: (d: Driver, tag: number) => void
   }
@@ -769,11 +766,18 @@ const installSticky = () => {
   props.set("onLayout", keep("onLayout"))
   precommits.add(assign)
   precommits.add(recordItems)
-  relayouts.add(relayout)
   installHold()
   docking = {
     measure: (d) => {
-      for (const [n, st] of d.sticky) if (mounted(n)) measure(d, n, st)
+      const at = scrolledIn(d)
+      let dirty = false
+      for (const [n, st] of d.sticky) {
+        if (!mounted(n)) continue
+        hold(n, (k) => d.marked.get(k)?.inverted === false, at(st.source, "y"))
+        measure(d, n, st)
+        dirty ||= rootOf(n).dirty
+      }
+      return dirty
     },
     listen,
     unlisten: (d, tag) => {
@@ -831,27 +835,15 @@ const follow = (n: NativeNode, type: string, payload: any) => {
   }
 }
 
+// How deep `flush` has nested commits, to put what docking changed in the
+// commit native mounts at the end of this JS task.
+let again = 0
+
 // Notes where the items of each scroll view with headers are before the
-// commit, for `hold`.
+// commit, for `hold`. A nested commit keeps what the first one noted.
 const recordItems = (host: Native.ViewHost) => {
   const d = drivers.get(host)
-  if (d != null) record(d.sticky.keys())
-}
-
-// Measured in this commit's layout passes, so `flush` need not again.
-let measured = false
-
-// Measures the headers once Fabric lays a commit out, before it mounts, so
-// a header shows where it docks in its first frame.
-const relayout = (host: Native.ViewHost) => {
-  const d = drivers.get(host)
-  if (d == null) return
-  const at = scrolledIn(d)
-  for (const [n, st] of d.sticky) {
-    hold(n, (k) => d.marked.get(k)?.inverted === false, at(st.source, "y"))
-  }
-  measured = true
-  docking!.measure(d)
+  if (d != null && again === 0) record(d.sticky.keys())
 }
 
 // Where the source's value node is now, as native scrolled it.
@@ -1287,8 +1279,15 @@ const flush = (host: Native.ViewHost) => {
   }
   const d = drivers.get(host)
   if (d == null) return
-  if (!measured) docking?.measure(d)
-  measured = false
+  // Fabric lays a commit out before it returns, and React Native mounts a
+  // task's commits together, so a header shows where it docks in its first
+  // frame.
+  if (docking?.measure(d) === true && again < 2) {
+    again++
+    host.commit()
+    again--
+    return
+  }
   for (const [n, e] of d.entries) {
     const top = rootOf(n).kind
     // A node outside a surface or a kept child's container has been dropped.
