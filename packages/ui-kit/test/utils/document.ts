@@ -19,15 +19,11 @@ export const tick = Effect.promise(async () => {
     attributes: true,
     characterData: true
   })
-  let focused = document.activeElement
-  let still = 0
-  for (let turns = 0; still < 5 && turns < 200; turns++) {
-    await wait(0)
-    const moved = changed || observer.takeRecords().length > 0 ||
-      document.activeElement !== focused
-    still = moved ? 0 : still + 1
+  for (let turns = 0, still = 0; still < 5 && turns < 200; turns++) {
+    const focused = document.activeElement
     changed = false
-    focused = document.activeElement
+    await wait(0)
+    still = changed || document.activeElement !== focused ? 0 : still + 1
   }
   observer.disconnect()
 })
