@@ -844,6 +844,7 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* next
       assert.strictEqual(scrollTop(), 1008 * itemSize - 100)
     }))
+
   it.effect("jumps to the end on a smooth request when placed, and glides to it on a later one from far away", () =>
     Effect.gen(function*() {
       const smooth = (id: string): VirtualListScrollTo => ({
