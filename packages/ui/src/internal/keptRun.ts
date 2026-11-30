@@ -58,6 +58,11 @@ export class Table {
     }
     return out
   }
+  drawn(child: Inst): boolean {
+    if (off.has(child)) return false
+    const entry = this.kids.get(segment(child.at!.v as View.Child<any, any>))
+    return entry?.inst !== child || entry.rec !== undefined
+  }
   done(): void {
     const author = this.author
     const plain = new Set<string>()

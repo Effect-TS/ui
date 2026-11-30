@@ -7,6 +7,11 @@
  * Handlers run synchronously via `Subscription.direct` so `preventDefault`
  * cancels delivery to focused renderables before OpenTUI dispatches the key.
  *
+ * Keys and pastes go to what the user sees: a component inside a kept child
+ * no view writes, such as a covered `RouterStack.Screens` screen or a
+ * hidden `h.keepAlive` tab, gets none, and doesn't cancel their default.
+ * `onResize` still reaches it.
+ *
  * @stability experimental
  * @since 0.1.0
  */
@@ -99,11 +104,13 @@ const listenFor = <K extends keyof TerminalEvents, Msg>(
     "@effect/ui-opentui/terminal",
     event,
     declared,
-    (context, { emit, enter, fail }) =>
+    (context, { drawn, emit, enter, fail }) =>
       Context.get(context, GlobalEvents).listen(
         event,
         (payload, preventDefault) =>
           enter((latest) => {
+            // Input reaches only what's drawn; a resize reaches every instance.
+            if (event !== "resize" && !drawn()) return
             try {
               if (latest.preventDefault === "always") preventDefault()
               const message = invokeHandler(latest.handler, payload)

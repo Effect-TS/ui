@@ -30,7 +30,6 @@ import {
   fill,
   Screen
 } from "./internal/stack.ts"
-import type { StackEntry } from "./Stack.ts"
 
 /**
  * Controls how a stack draws and moves its screens. Create one with
@@ -43,8 +42,8 @@ import type { StackEntry } from "./Stack.ts"
 export interface StackTransition<R = never> {
   readonly draw: (
     h: Native.H<any>,
-    entries: ReadonlyArray<StackEntry<unknown>>,
-    screen: (s: Native.H<never>, entry: StackEntry<unknown>) => any
+    entries: ReadonlyArray<Entry>,
+    screen: (s: Native.H<never>, entry: Entry) => any
   ) => Native.ViewElement<any, any, Native.ViewEvents, "view">
   readonly "~requirements"?: ((_: never) => R) | undefined
 }

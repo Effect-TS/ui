@@ -5,12 +5,11 @@
  * **Details**
  *
  * `layer` provides the `Router` and its Commands, as `BrowserRouter` does
- * in the browser. Each history entry is a screen: the root holds the
- * entries up to the current one, as a list of routes with an `id` each,
- * and draws them with the kit's `Stack`. `props` reads them when the root
- * mounts, and `subscription` reports each navigation, which `follow`
- * applies to the list. Covered screens stay mounted, so the Router saves
- * nothing of a page it leaves: Back shows the screen that is still there.
+ * in the browser. Each history entry is a screen: the root holds a
+ * `RouterStack.Stack`, follows it with `RouterStack.subscription` and
+ * `RouterStack.follow`, and draws it with the kit's `Stack`. Covered
+ * screens stay mounted, so the Router saves nothing of a page it leaves:
+ * Back shows the screen that is still there.
  *
  * Back goes back one entry while there is one, and otherwise runs Android's
  * default, which closes the app. A `BackHandler.onPress` on the top screen
@@ -36,6 +35,7 @@
  * **Example** (An app with two screens)
  *
  * ```ts
+ * import { RouterStack } from "@effect/ui"
  * import { Native, NativeApp, NativeRouter } from "@effect/ui-native"
  * import { Stack } from "@effect/ui-native/kit"
  * import { Layer, Schema } from "effect"
@@ -43,23 +43,23 @@
  *
  * const App = Native.component({
  *   name: "App",
- *   props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
- *   model: NativeRouter.Stack(AppRoute),
+ *   props: Schema.Struct({ stack: RouterStack.Stack(AppRoute) }),
+ *   model: RouterStack.Stack(AppRoute),
  *   message: Message
  * }).make({
  *   init: ($) => $.props.stack,
  *   update: {
  *     Navigated: ($, { navigation }) =>
- *       $.set(NativeRouter.follow(AppRoute, $.model, navigation))
+ *       $.set(RouterStack.follow(AppRoute, $.model, navigation))
  *   },
  *   subscriptions: ({ model }) => [
- *     NativeRouter.subscription(AppRoute, model, (navigation) => Message.Navigated({ navigation }))
+ *     RouterStack.subscription(AppRoute, model, (navigation) => Message.Navigated({ navigation }))
  *   ],
  *   view: (h, stack) => Stack(h, { entries: stack, screen })
  * })
  *
  * NativeApp.register(
- *   NativeApp.mount(App, NativeRouter.props(AppRoute)).pipe(
+ *   NativeApp.mount(App, RouterStack.props(AppRoute)).pipe(
  *     Layer.provide(NativeRouter.layer({ routes: AppRoute, prefixes: ["myapp://"] }))
  *   )
  * )
@@ -70,66 +70,14 @@
  */
 import type * as Route from "@effect/ui/Route"
 import * as Router from "@effect/ui/Router"
-import type * as Subscription from "@effect/ui/Subscription"
+import * as RouterStack from "@effect/ui/RouterStack"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { handle } from "./kit/internal/back.ts"
 import * as Linking from "./kit/Linking.ts"
-import type { StackEntry } from "./kit/Stack.ts"
 import * as Native from "./Native.ts"
-
-/**
- * The entries up to the current one, the current one last.
- *
- * @stability experimental
- * @category models
- * @since 0.1.0
- */
-export type Stack<A> = ReadonlyArray<StackEntry<A>>
-
-/**
- * The Schema of a `Stack` of the routes, for a root's props and Model.
- *
- * @stability experimental
- * @category schemas
- * @since 0.1.0
- */
-export const Stack = <U extends Router.Routes & Schema.Top>(routes: U) =>
-  Schema.Array(Schema.Struct({ id: Schema.Number, route: routes }))
-
-/**
- * A navigation `subscription` reports: the route it went to, the index of
- * the history entry it went to, and the `id` a new entry gets, which no
- * earlier navigation had.
- *
- * @stability experimental
- * @category models
- * @since 0.1.0
- */
-export interface Navigation<A> {
-  readonly route: A
-  readonly index: number
-  readonly id: number
-}
-
-/**
- * The Schema of a `Navigation` of the routes, for a message.
- *
- * @stability experimental
- * @category schemas
- * @since 0.1.0
- */
-export const Navigation = <U extends Router.Routes & Schema.Top>(
-  routes: U
-) =>
-  Schema.Struct({
-    route: routes,
-    index: Schema.Number,
-    id: Schema.Number
-  })
 
 /**
  * The options of `layer`.
@@ -180,22 +128,6 @@ export const pathOf = (
     return Option.some(rest.startsWith("/") ? rest : "/" + rest)
   }
   return Option.none()
-}
-
-// Opens hrefs the routes don't parse with `Linking.openURL`.
-const memoryHistory = (url: string, device: Native.Device): Router.History => {
-  const history = Router.memoryHistory(url)
-  return {
-    ...history,
-    load: (href) => {
-      Effect.runFork(
-        Linking.openURL(href).pipe(
-          Effect.ignore,
-          Effect.provideService(Native.Device, device)
-        )
-      )
-    }
-  }
 }
 
 /**
@@ -259,80 +191,18 @@ export const layer = (options: Options): Layer.Layer<Router.Services> =>
     })).pipe(Layer.provide(Layer.succeed(Native.Device, device)))
     return Layer.provideMerge(
       follow,
-      Router.make({
+      RouterStack.layer({
         routes: options.routes,
-        history: memoryHistory(start, device),
-        restore: false,
+        url: start,
+        load: (href) => {
+          Effect.runFork(
+            Linking.openURL(href).pipe(
+              Effect.ignore,
+              Effect.provideService(Native.Device, device)
+            )
+          )
+        },
         onSettled: options.onSettled
       })
     )
   }))
-
-/**
- * The props of a root whose only prop is the stack: `{ stack }`, with the
- * Router's current entry.
- *
- * @stability experimental
- * @category constructors
- * @since 0.1.0
- */
-export const props = <U extends Router.Routes>(
-  routes: U
-): Effect.Effect<{ readonly stack: Stack<U["Type"]> }, never, Router.Router> =>
-  Effect.map(Router.currentRoute(routes), (route) => ({
-    stack: [{ id: 0, route }]
-  }))
-
-/**
- * The Subscription that reports each navigation to a root holding a stack.
- * Apply it with `follow`.
- *
- * @stability experimental
- * @category subscriptions
- * @since 0.1.0
- */
-export const subscription = <U extends Router.Routes, Msg>(
-  routes: U,
-  held: Stack<U["Type"]>,
-  f: (navigation: Navigation<U["Type"]>) => Msg
-): Subscription.Subscription<Msg, Router.Router> =>
-  Router.subscription(
-    routes,
-    held[held.length - 1]!.route,
-    (route, { index }) => f({ route, index, id: issued += 1 })
-  )
-
-// Navigation ids never repeat: a `#hash` entry keeps its location's seq,
-// and a popped screen can still be sliding out under its id.
-let issued = 0
-
-/**
- * The stack after a navigation.
- *
- * **Details**
- *
- * The stack keeps the entries before the navigation's `index`. The entry
- * at the index keeps its `id`, so its screen stays mounted, while its
- * route is on the same page: after Back, a `patchSearch`, or a link to the
- * current route. Otherwise it gets a new `id`.
- *
- * @stability experimental
- * @category combinators
- * @since 0.1.0
- */
-export const follow = <U extends Router.Routes>(
-  routes: U,
-  stack: Stack<U["Type"]>,
-  navigation: Navigation<U["Type"]>
-): Stack<U["Type"]> => {
-  const { index, route } = navigation
-  const at = stack[index]
-  const same = at !== undefined && at.route._tag === route._tag &&
-    routes.printPath(at.route) === routes.printPath(route)
-  const kept = stack.slice(0, index)
-  const id = same
-    ? at.id
-    : Math.max(navigation.id, ...stack.map((entry) => entry.id + 1))
-  kept.push({ id, route })
-  return kept
-}

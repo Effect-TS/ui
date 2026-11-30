@@ -37,8 +37,10 @@ import { AppRoute } from "./fixtures/routes.ts"
 //
 // On React Native, `NativeRouter.layer` from `@effect/ui-native` provides
 // the same Router on a history in memory, with Android Back and deep links.
-// Its root holds a stack of screens and draws it with the kit's `Stack`,
-// which `StackTransition` and `StackSwipe` can animate.
+// Its root holds a `RouterStack.Stack` of screens and draws it with the
+// kit's `Stack`, which `StackTransition` and `StackSwipe` can animate. In a
+// terminal, `RouterStack.layer` provides it, and `RouterStack.Screens` draws
+// the stack.
 //
 // The Router and the HTTP client are the only Layers here. The pages provide
 // their own domain Layers.

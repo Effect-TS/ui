@@ -241,6 +241,9 @@ export interface OnServer {
  * way. A source that calls user code, such as `HtmlSubscription.onDocument`'s
  * handler, does so inside `enter`, so a stale declaration never runs.
  *
+ * `drawn` is whether the subscribing instance is drawn: `false` while it,
+ * or a component above it, is a kept child no view writes.
+ *
  * `Router.subscription` uses it, so a navigation reaches the root inside the
  * flush whose Command made it.
  *
@@ -258,7 +261,8 @@ export interface Direct {
     fail: (cause: Cause.Cause<unknown>) => void,
     enter: (
       f: (latest: Subscription.Subscription<unknown, unknown>) => void
-    ) => void
+    ) => void,
+    drawn: () => boolean
   ) =>
     | {
       readonly initial: Effect.Effect<void>
