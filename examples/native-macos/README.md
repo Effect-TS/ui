@@ -32,7 +32,7 @@ pnpm bundle    # dist/main.jsbundle
 
 - The app launches with no red screen and shows the first screen.
 - Clicking the counter increments it. Typing in the input updates the name, and Reset clears it.
-- The list scrolls with a trackpad or wheel, the sticky header follows, and new rows fade in.
+- Add 20 rows and scroll with a trackpad or wheel. The count stays visible at the top, halfway down, and at the bottom. The divider fades in as the rows scroll, and new rows fade in when added.
 - The About link pushes the second screen with a slide. Its Back button returns to the first screen with the count kept.
 - Resizing the window lays the screen out again.
 - Editing `../native/src/App.ts` swaps the component in place and keeps its state.

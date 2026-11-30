@@ -331,30 +331,25 @@ export const Home = Native.component({
         model.hovered === "" ? "" : `, hovering ${model.hovered}`,
         model.pointer === "" ? "" : `\nPointer: ${model.pointer}`
       ),
-      pipe(h.scroll.style({ flex: 1 }), Animation.source(list)).children(
-        // A sticky header: it moves down as far as the list scrolls up, on
-        // the UI thread, and its rule fades in once the rows pass under it.
+      h.view.style({ flex: 1 }).children(
+        h.text.style({ fontSize: 14, color: "#6b7280", paddingVertical: 8 })
+          .children(`${model.items.length} items`),
         pipe(
-          h.view.style({ backgroundColor: "white", zIndex: 1 }),
-          Animation.style({ transform: [{ translateY: scrolled }] })
-        ).children(
-          h.text.style({ fontSize: 14, color: "#6b7280", paddingVertical: 8 })
-            .children(`${model.items.length} items`),
-          pipe(
-            h.view.style({ height: 1, backgroundColor: "#d1d5db" }),
-            Animation.style({
-              opacity: Animation.interpolate(scrolled, [0, 24], [0, 1], "clamp")
-            })
-          )
+          h.view.style({ height: 1, backgroundColor: "#d1d5db" }),
+          Animation.style({
+            opacity: Animation.interpolate(scrolled, [0, 24], [0, 1], "clamp")
+          })
         ),
-        ...model.items.map((item) =>
-          Pressable(h, {
-            onPress: Message.SelectedItem({ item }),
-            onHoverIn: Message.HoveredItem({ item }),
-            onHoverOut: Message.HoveredItem({ item: "" }),
-            props: { pressedStyle: { backgroundColor: "#f3f4f6" } }
-          }).key(item).style({ paddingVertical: 8 }).children(
-            h.text.style({ fontSize: 16, color: "#111827" }).children(item)
+        pipe(h.scroll.style({ flex: 1 }), Animation.source(list)).children(
+          ...model.items.map((item) =>
+            Pressable(h, {
+              onPress: Message.SelectedItem({ item }),
+              onHoverIn: Message.HoveredItem({ item }),
+              onHoverOut: Message.HoveredItem({ item: "" }),
+              props: { pressedStyle: { backgroundColor: "#f3f4f6" } }
+            }).key(item).style({ paddingVertical: 8 }).children(
+              h.text.style({ fontSize: 16, color: "#111827" }).children(item)
+            )
           )
         )
       )
