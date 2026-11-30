@@ -7010,7 +7010,7 @@ describe("Runtime", () => {
       assert.include(error.message, "Again")
     }).pipe(Effect.provide(TestHost.layer({ budget: 200 }))))
 
-  it.effect("Commands queued past the inline bound start in order with those issued after them", () =>
+  it.effect("Commands past the inline bound start after a yield, in order with those issued after them", () =>
     provideHost(Effect.gen(function*() {
       const seen: Array<number> = []
       const Msg = UiSchema.TaggedEnum({ Go: {}, Ran: { n: Schema.Number } })
@@ -7041,6 +7041,8 @@ describe("Runtime", () => {
       })
       const root = yield* TestHost.mount(Marks, {})
       root.send(Msg.Go())
+      // The drain yields after a bounded number of starts, so a loop of synchronous Commands can't freeze the task.
+      assert.isBelow(seen.length, 102)
       yield* TestHost.settle
       assert.deepStrictEqual(seen.slice(99), [100, 101, 102, 103])
     })))
@@ -7132,29 +7134,6 @@ describe("Runtime", () => {
       sender.send(Msg.Go())
       assert.deepStrictEqual(seen, ["other started", "sent"])
     })))
-
-  it.effect("a loop of synchronous Commands yields after a bounded number of runs", () =>
-    Effect.gen(function*() {
-      const Msg = UiSchema.TaggedEnum({ Again: {} })
-      const Again = Command.make(
-        "Again",
-        { args: {} },
-        () => Effect.succeed(Msg.Again())
-      )
-      const Loop = Component.define({
-        name: "Loop",
-        model: Schema.Number,
-        message: Msg
-      }).make({
-        init: ($) => $.set(0).run(Again.make()),
-        update: ($) => $.set($.model + 1).run(Again.make()),
-        view: (h, n) => h.text(String(n))
-      })
-      const root = yield* TestHost.mount(Loop, {})
-      const runs = root.model()!
-      assert.isAbove(runs, 1)
-      assert.isBelow(runs, 1000)
-    }).pipe(Effect.provide(TestHost.layer({ budget: 200 }))))
 
   it.effect("settle fails when a fiber outside the tree never stops", () =>
     Effect.gen(function*() {
