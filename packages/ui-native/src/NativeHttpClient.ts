@@ -210,19 +210,31 @@ const bodyOf = (
     }))
 }
 
-const client = HttpClient.make((request, url, signal, fiber) =>
-  Effect.flatMap(bodyOf(request), (data) =>
+const client = HttpClient.make((request, url, signal, fiber) => {
+  const transportError = (cause: unknown) =>
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.TransportError({ request, cause })
+    })
+  // Fails once the request's scope closes, which may be before it is sent.
+  const aborted = Effect.callback<never, HttpClientError.HttpClientError>(
+    (resume) => {
+      const onAbort = () => resume(Effect.fail(transportError(signal.reason)))
+      if (signal.aborted) return onAbort()
+      signal.addEventListener("abort", onAbort)
+      return Effect.sync(() => signal.removeEventListener("abort", onAbort))
+    }
+  )
+  if (signal.aborted) return aborted
+  const body = request.body._tag === "Stream"
+    ? Effect.raceFirst(bodyOf(request), aborted)
+    : bodyOf(request)
+  return Effect.flatMap(body, (data) =>
     Effect.callback<
       HttpClientResponse.HttpClientResponse,
       HttpClientError.HttpClientError
     >((resume) => {
       const fail = (cause: unknown) =>
-        resume(Effect.fail(
-          new HttpClientError.HttpClientError({
-            reason: new HttpClientError.TransportError({ request, cause })
-          })
-        ))
-      // A request whose scope has already closed must not reach the server.
+        resume(Effect.fail(transportError(cause)))
       if (signal.aborted) return fail(signal.reason)
       const device = fiber.getRef(Native.Device)
       const networking = device.module("Networking")
@@ -301,7 +313,7 @@ const client = HttpClient.make((request, url, signal, fiber) =>
         }, started)
       }
     }))
-)
+})
 
 // Native decodes these as text badly: iOS drops them, Android garbles them.
 const binaryType =

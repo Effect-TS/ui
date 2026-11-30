@@ -56,24 +56,44 @@ describe("NativeHttpClient", () => {
   )
 
   it.each(["android", "ios"] as const)(
-    "on %s, doesn't send a request whose scope has closed",
+    "on %s, doesn't read the upload or send a request whose scope closes first",
     async (platform) => {
       let sent = 0
+      let pulled = 0
       await run(platform, async () => {
         sent++
         return new Response("")
       }, (client) =>
         Effect.gen(function*() {
-          const scope = yield* Scope.make()
-          yield* Scope.close(scope, Exit.void)
-          const error = yield* HttpClient.withScope(client).post(
-            "https://api.test/charge"
-          ).pipe(
-            Effect.flip,
-            Scope.provide(scope)
+          const charge = (body: Stream.Stream<Uint8Array>) =>
+            HttpClient.withScope(client).execute(
+              HttpClientRequest.post("https://api.test/charge").pipe(
+                HttpClientRequest.bodyStream(body)
+              )
+            ).pipe(Effect.flip)
+
+          const closed = yield* Scope.make()
+          yield* Scope.close(closed, Exit.void)
+          const counted = Stream.fromEffect(
+            Effect.sync(() => (pulled++, new Uint8Array(1)))
+          )
+          const before = yield* charge(counted).pipe(Scope.provide(closed))
+
+          // Closing the scope while the upload is read stops the read.
+          const open = yield* Scope.make()
+          const during = yield* charge(Stream.never).pipe(
+            Scope.provide(open),
+            Effect.forkChild({ startImmediately: true })
+          )
+          yield* Scope.close(open, Exit.void)
+
+          assert.strictEqual(before.reason._tag, "TransportError")
+          assert.strictEqual(
+            (yield* Fiber.join(during)).reason._tag,
+            "TransportError"
           )
           yield* Effect.sleep(1)
-          assert.strictEqual(error.reason._tag, "TransportError")
+          assert.strictEqual(pulled, 0)
           assert.strictEqual(sent, 0)
         }))
     }
