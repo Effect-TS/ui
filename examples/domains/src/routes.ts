@@ -8,8 +8,6 @@ export const AppRoute = Route.union({
 })
 export type AppRoute = typeof AppRoute.Type
 
-export const homeUrl = AppRoute.Search.href({ search: {} })
-
 export const queryOf = (route: AppRoute): string =>
   route._tag === "Search" ? route.search.q ?? "" : ""
 

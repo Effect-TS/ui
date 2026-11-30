@@ -37,7 +37,7 @@ import { AsyncResult } from "effect/reactivity"
 import { bootstrapConfig } from "./bootstrap.ts"
 import { Icon, Logo } from "./components/Icon.ts"
 import { NotFoundPage } from "./pages/NotFoundPage.ts"
-import { AppRoute, homeUrl, labelOfRoute, queryOf } from "./routes.ts"
+import { AppRoute, labelOfRoute, queryOf } from "./routes.ts"
 import {
   failedSearchMessage,
   invalidQueryMessage,
@@ -373,7 +373,7 @@ const CartDialog = AppDef.fragment((h, model: AppModel) => {
 
 const Header = AppDef.fragment((h, model: AppModel) =>
   h.header.class("header").children(
-    h.a.attrs({ href: homeUrl, "aria-label": "Domains home" })
+    h.a.attrs({ href: AppRoute.Search.href(), "aria-label": "Domains home" })
       .class("brand")
       .on("click", AppMessage.ClickedDomainsHome())
       .children(

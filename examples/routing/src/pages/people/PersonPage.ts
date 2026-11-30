@@ -3,8 +3,6 @@ import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
 import { AppRoute } from "../../routes.ts"
 
-const peopleUrl = AppRoute.People.href()
-
 const Detail = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div.children(
     h.h2.class("text-sm font-medium text-gray-500 uppercase tracking-wide")
@@ -22,12 +20,14 @@ export const PersonPage = <M>(h: Html.H<M>, personId: number) =>
         h.p.class("text-lg text-gray-600 mb-4").children(
           `No person found with ID: ${personId}`
         ),
-        h.a.attr("href", peopleUrl).class("text-blue-500 hover:underline")
+        h.a.attr("href", AppRoute.People.href()).class(
+          "text-blue-500 hover:underline"
+        )
           .children("← Back to People")
       ),
     onSome: (person) =>
       h.div.children(
-        h.a.attr("href", peopleUrl).class(
+        h.a.attr("href", AppRoute.People.href()).class(
           "text-blue-500 hover:underline mb-4 inline-block"
         )
           .children("← Back to People"),

@@ -4,8 +4,6 @@ import type { Html } from "@effect/ui/html"
 import { type Array, Option } from "effect"
 import { AppRoute } from "../../routes.ts"
 
-const filesIndexUrl = AppRoute.FilesIndex.href()
-
 export const FilesPage = <M>(
   h: Html.H<M>,
   path: Array.NonEmptyReadonlyArray<string>
@@ -14,7 +12,9 @@ export const FilesPage = <M>(
     h.nav.attr("aria-label", "Breadcrumb").class(
       "flex flex-wrap items-center gap-2 mb-6 text-sm"
     ).children(
-      h.a.attr("href", filesIndexUrl).class("text-blue-500 hover:underline")
+      h.a.attr("href", AppRoute.FilesIndex.href()).class(
+        "text-blue-500 hover:underline"
+      )
         .children("Files"),
       path.map((segment, index) => {
         const crumbPath = path.slice(0, index + 1)
@@ -38,7 +38,9 @@ export const FilesPage = <M>(
           h.p.class("text-lg text-gray-600 mb-4").children(
             `No file or directory at "${path.join("/")}".`
           ),
-          h.a.attr("href", filesIndexUrl).class("text-blue-500 hover:underline")
+          h.a.attr("href", AppRoute.FilesIndex.href()).class(
+            "text-blue-500 hover:underline"
+          )
             .children("← Back to Files")
         ),
       onSome: FileTreeEntry.$match({
