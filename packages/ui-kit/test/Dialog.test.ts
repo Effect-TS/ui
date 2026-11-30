@@ -178,7 +178,7 @@ describe("Dialog", () => {
       assert.isUndefined(scene.get(layer).attrs?.inert)
       assert.match(
         scene.get(layer).attrs?.style ?? "",
-        /^position:fixed;inset:0;z-index:-1;user-select:none/
+        /^position:fixed;inset:0;z-index:-2;user-select:none/
       )
       assert.deepInclude(scene.get(backdrop).attrs, {
         role: "presentation",

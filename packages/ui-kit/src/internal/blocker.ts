@@ -4,11 +4,13 @@ import { flag, noSelect, visuallyHidden } from "./attributes.ts"
 import { isElement } from "./dom.ts"
 
 export const blockers = (attribute: string) => {
+  // It comes after the popup, so one level lower keeps it beneath a popup at
+  // `z-index:-1`, as it was when it came first.
   const blocker = new Html.Element<never>("div")
     .attrs({
       role: "presentation",
       [attribute]: "",
-      style: "position:fixed;inset:0;z-index:-1;" + noSelect
+      style: "position:fixed;inset:0;z-index:-2;" + noSelect
     })
   const is = (target: EventTarget | null): target is Element =>
     isElement(target) && target.hasAttribute(attribute)
