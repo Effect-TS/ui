@@ -17,19 +17,14 @@
  * @since 0.1.0
  */
 import * as Mount from "@effect/ui/Mount"
+import type * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import { pipe } from "effect/Function"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import * as Native from "../Native.ts"
 import * as Animation from "./Animation.ts"
-import {
-  DrawSchema,
-  type Entry,
-  EntrySchema,
-  fill,
-  Screen
-} from "./internal/stack.ts"
+import { DrawSchema, EntrySchema, fill, Screen } from "./internal/stack.ts"
 
 /**
  * Controls how a stack draws and moves its screens. Create one with
@@ -42,8 +37,8 @@ import {
 export interface StackTransition<R = never> {
   readonly draw: (
     h: Native.H<any>,
-    entries: ReadonlyArray<Entry>,
-    screen: (s: Native.H<never>, entry: Entry) => any
+    entries: ReadonlyArray<RouterStack.Entry<unknown>>,
+    screen: (s: Native.H<never>, entry: RouterStack.Entry<unknown>) => any
   ) => Native.ViewElement<any, any, Native.ViewEvents, "view">
   readonly "~requirements"?: ((_: never) => R) | undefined
 }
@@ -113,9 +108,9 @@ const under = -0.3
 
 // The popped screens still shown: in `shown`, and not in `entries`.
 const leavingOf = (
-  entries: ReadonlyArray<Entry>,
-  shown: ReadonlyArray<Entry>
-): ReadonlyArray<Entry> =>
+  entries: ReadonlyArray<RouterStack.Entry<unknown>>,
+  shown: ReadonlyArray<RouterStack.Entry<unknown>>
+): ReadonlyArray<RouterStack.Entry<unknown>> =>
   shown.filter((e) => !entries.some((entry) => entry.id === e.id))
 
 const Slide = Native.component({
@@ -179,9 +174,13 @@ const Slide = Native.component({
     const leaving = width === 0 ? [] : leavingOf(entries, model.shown)
     const fresh = !model.shown.some((e) => e.id === entries[top]?.id)
     const moving = !model.settled || fresh || leaving.length > 0
-    const name = (entry: Entry | undefined) =>
+    const name = (entry: RouterStack.Entry<unknown> | undefined) =>
       h.id(String(model.scope), entry?.id ?? "none")
-    const screen = (entry: Entry, index: number, gone: boolean) => {
+    const screen = (
+      entry: RouterStack.Entry<unknown>,
+      index: number,
+      gone: boolean
+    ) => {
       const x = gone ? width : index === top ? 0 : under * width
       const shown = gone || index === top || (index === top - 1 && moving)
       const element = pipe(
