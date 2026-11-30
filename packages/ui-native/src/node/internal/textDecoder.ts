@@ -1,45 +1,46 @@
 /**
  * Installs a UTF-8 `TextDecoder` on `g` when it has none, as the Hermes of
  * React Native before 0.88 doesn't. `withEffectUi` writes it out as a
- * script that runs before the bundle, so it uses nothing from outside.
+ * script that runs before the bundle, so it uses nothing from outside,
+ * not even the Babel helpers Metro would load with `require`.
  *
  * @internal
  */
 export const installTextDecoder = (g: any): void => {
   if (g.TextDecoder !== undefined) return
   const replacement = 0xfffd
-  class TextDecoder {
-    readonly encoding = "utf-8"
-    readonly fatal: boolean
-    readonly ignoreBOM: boolean
-    pending: Array<number> = []
-    started = false
-    constructor(
-      label = "utf-8",
-      options?: { readonly fatal?: boolean; readonly ignoreBOM?: boolean }
-    ) {
-      if (!/^\s*(?:unicode-1-1-)?utf-?8\s*$/i.test(label)) {
-        throw new RangeError(`The "${label}" encoding is not supported`)
-      }
-      this.fatal = options?.fatal === true
-      this.ignoreBOM = options?.ignoreBOM === true
+  // A function returning its instance, as a class or spread compiles to
+  // helpers.
+  g.TextDecoder = function TextDecoder(
+    label = "utf-8",
+    options?: { readonly fatal?: boolean; readonly ignoreBOM?: boolean }
+  ) {
+    if (!/^\s*(?:unicode-1-1-)?utf-?8\s*$/i.test(label)) {
+      throw new RangeError(`The "${label}" encoding is not supported`)
     }
-    decode(
+    const fatal = options?.fatal === true
+    const ignoreBOM = options?.ignoreBOM === true
+    let pending = new Uint8Array(0)
+    let started = false
+    const decode = (
       input?: ArrayBuffer | ArrayBufferView,
       options?: { readonly stream?: boolean }
-    ): string {
+    ): string => {
       const view = input === undefined
         ? new Uint8Array(0)
         : ArrayBuffer.isView(input)
         ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
         : new Uint8Array(input)
-      const bytes = this.pending.length === 0
-        ? view
-        : Uint8Array.from([...this.pending, ...view])
+      let bytes = view
+      if (pending.length > 0) {
+        bytes = new Uint8Array(pending.length + view.length)
+        bytes.set(pending)
+        bytes.set(view, pending.length)
+        pending = new Uint8Array(0)
+      }
       const stream = options?.stream === true
       const codes: Array<number> = []
       const n = bytes.length
-      this.pending = []
       let i = 0
       while (i < n) {
         const b = bytes[i]!
@@ -76,24 +77,22 @@ export const installTextDecoder = (g: any): void => {
           continue
         }
         if (need > 0 && i + 1 + j === n && stream) {
-          this.pending = Array.from(bytes.subarray(i))
+          pending = bytes.slice(i)
           break
         }
-        if (this.fatal) throw new TypeError("The encoded data was not valid")
+        if (fatal) throw new TypeError("The encoded data was not valid")
         codes.push(replacement)
         i += 1 + j
       }
       const any = codes.length > 0
-      if (!this.started && !this.ignoreBOM && codes[0] === 0xfeff) {
-        codes.shift()
-      }
-      this.started = stream && (this.started || any)
+      if (!started && !ignoreBOM && codes[0] === 0xfeff) codes.shift()
+      started = stream && (started || any)
       let out = ""
       for (let k = 0; k < codes.length; k += 4096) {
-        out += String.fromCodePoint(...codes.slice(k, k + 4096))
+        out += String.fromCodePoint.apply(null, codes.slice(k, k + 4096))
       }
       return out
     }
+    return { encoding: "utf-8", fatal, ignoreBOM, decode }
   }
-  g.TextDecoder = TextDecoder
 }
