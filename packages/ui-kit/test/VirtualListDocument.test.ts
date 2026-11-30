@@ -832,4 +832,27 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* next
       assert.strictEqual(scrollTop(), 1008 * itemSize - 100)
     }))
+  it.effect("jumps to the end on a smooth request when placed, and glides to it on a later one from far away", () =>
+    Effect.gen(function*() {
+      const smooth = (id: string): VirtualListScrollTo => ({
+        target: VirtualListScrollTarget.End(),
+        id,
+        behavior: "smooth"
+      })
+      const end = 1000 * itemSize - 100
+      const { settle } = yield* frames
+      const { next, scrollTo, scrollTop } = yield* Steps([
+        { scrollTo: smooth("placed") },
+        { scrollTo: smooth("send") }
+      ])
+      assert.strictEqual(scrollTop(), end)
+
+      scrollTo(0)
+      yield* tick
+      yield* next
+      assert.isAbove(scrollTop(), 0)
+      assert.isBelow(scrollTop(), end)
+      yield* settle
+      assert.strictEqual(scrollTop(), end)
+    }))
 })
