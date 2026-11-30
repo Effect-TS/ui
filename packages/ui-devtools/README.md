@@ -43,7 +43,7 @@ Effect.runFork(Layer.launch(Main))
 
 An entry shared with production can choose between `DevTools.layer(...)` and `Layer.empty` with its build tool's development flag, such as `import.meta.env.DEV` in Vite.
 
-When the app provides `DevTools.layer()` while the plugin runs, the Layer's overlay, with its options, takes over from the plugin's, so only one mounts.
+When the app provides `DevTools.layer()` while the plugin runs, the Layer's overlay and options take over from the plugin's, so only one mounts.
 
 The overlay starts as a button, with a count of the failures logged since the panel was last closed. Opened, it shows:
 
@@ -76,7 +76,7 @@ It follows the latest entry until one is selected, and remembers whether the pan
 
 `DevTools.layer` and the plugin's `overlay` accept `position` and `exclude`: message `_tag` strings or rules (`{ tag: "Ticked", component: "Kit" }`, `{ component: "Menu" }`, `{ path: "/LaunchPage/Kit[]" }` for an instance and everything below it). Tag rules also exclude the `PropsChanged` entries their updates cause. Excluded entries add no rows and take no slots, while Model diffs and Time travel stay accurate. `exclude` does not hide sensitive data, since later entries still carry what an excluded message changed in the Model; use `Schema.Redacted`. `size` sets how many entries are shown, 1,000 by default. With the plugin, pass it to `DevToolsVite.plugin`, so the server keeps as many.
 
-Use `DevToolsVite.plugin({ fields: ["commandId"] })` or `DevTools.layer({ fields: ["commandId"] })` to show top-level message and Command argument values on timeline rows. Only string, number and boolean values are shown; redacted values are omitted. Click a value to filter by its field name and value across instances. Click it again, or click the chip under the filters, to clear the field filter. Other filters still apply.
+Pass `fields: ["commandId"]` to `DevToolsVite.plugin` or `DevTools.layer` to show top-level message and Command argument values on timeline rows. Only string, number and boolean values are shown; redacted values are omitted. Click a value to filter by its field name and value across instances. Click it again, or click the chip under the filters, to clear the field filter. Other filters still apply.
 
 To change the policy at runtime, select an entry and pick a rule from **Stop recording** (its message in its component, every instance of its component, or its instance or ancestor subtree). Matching rows already in the buffer are hidden, and future matching entries are not recorded. Click a rule in the **Not recording** strip to resume recording and show previously buffered rows again; entries logged while stopped can't be recovered.
 
@@ -107,7 +107,7 @@ Then point the agent at `http://127.0.0.1:4774/mcp`, for example in `.mcp.json`:
 }
 ```
 
-The plugin starts the server with `vite dev` only and adds a `<meta>` tag with its URL, `size` and `fields` to the page, which the overlay reads, whether the plugin or `DevTools.layer` mounts it. Without Vite, run `effect-ui-devtools [--port <n>] [--size <n>] [--dispatch] [--field <name>]...` or `DevToolsServer.layer`, and pass `DevTools.layer({ server: "http://127.0.0.1:4774" })`. A server process can add `MessageLog.socket("ws://127.0.0.1:4774/log", { host: "server" })` to show its renders as sessions.
+The plugin also adds a `<meta>` tag with the server's URL, `size` and `fields` to the page, which the overlay reads, whether the plugin or `DevTools.layer` mounts it. Without Vite, run `effect-ui-devtools [--port <n>] [--size <n>] [--dispatch] [--field <name>]...` or `DevToolsServer.layer`, and pass `DevTools.layer({ server: "http://127.0.0.1:4774" })`. A server process can add `MessageLog.socket("ws://127.0.0.1:4774/log", { host: "server" })` to show its renders as sessions.
 
 | Tool                 | Does                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------- |

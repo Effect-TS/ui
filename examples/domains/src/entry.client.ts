@@ -1,5 +1,4 @@
 import { Router } from "@effect/ui"
-import { DevTools } from "@effect/ui-devtools"
 import { BrowserRouter, HtmlHydrate } from "@effect/ui/html"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
@@ -24,8 +23,7 @@ const Main = Layer.effectDiscard(Effect.gen(function*() {
     // sample catalog in the browser.
     import.meta.env.PROD
       ? Domains.layerSample
-      : Domains.layerHttp.pipe(Layer.provide(FetchHttpClient.layer)),
-    DevTools.layer()
+      : Domains.layerHttp.pipe(Layer.provide(FetchHttpClient.layer))
   ])
 )
 
