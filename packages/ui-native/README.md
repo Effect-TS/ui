@@ -142,23 +142,42 @@ NativeApp.register(
 
 The two Layers are siblings, and the query cache reads both when the app mounts, so their order doesn't matter. The persistence restores saved results before the first frame. `AppState.layerVisibility` refetches the stale queries on screen when the app returns to the foreground.
 
-A test that restores provides the same `layerKvs` over a store in memory. Without `layerKvs`, `persist: true` does nothing, so other tests need no store.
+To test a restore, run two sessions over one store in memory. The example tests `Notes`, a screen that shows the notes of `GetNotes`, a `persist: true` query, and keeps the last ones on screen when a fetch fails. `online` decides whether the query's fetch succeeds.
 
 ```ts
 import { QueryPersistence } from "@effect/ui"
 import { TestDevice } from "@effect/ui-native/testing"
-import { TestHost } from "@effect/ui/testing"
-import { Layer } from "effect"
+import { Locator, Play, TestHost } from "@effect/ui/testing"
+import { Effect, Layer } from "effect"
 import { KeyValueStore } from "effect/persistence"
 
-const TestLayer = Layer.mergeAll(
-  TestHost.layer(),
-  TestDevice.layer("ios"),
-  QueryPersistence.layerKvs({ prefix: "app", maxAge: "7 days" }).pipe(
-    Layer.provide(KeyValueStore.layerMemory)
+Effect.gen(function*() {
+  // One store for both sessions. Each session builds its own cache over it.
+  const store = Layer.succeed(
+    KeyValueStore.KeyValueStore,
+    yield* KeyValueStore.KeyValueStore
   )
-)
+  const session = Play.make(Notes, {}).pipe(
+    Effect.flatMap((play) => play.expect(Locator.text("draft")).toExist()),
+    Effect.scoped,
+    Effect.provide(
+      Layer.mergeAll(
+        TestHost.layer(),
+        TestDevice.layer("ios"),
+        GetNotes.layer,
+        QueryPersistence.layerKvs({ prefix: "app", maxAge: "7 days" }).pipe(
+          Layer.provide(store)
+        )
+      )
+    )
+  )
+  yield* session
+  online = false
+  yield* session
+}).pipe(Effect.provide(KeyValueStore.layerMemory), Effect.runPromise)
 ```
+
+Each session builds and closes its own Layers, as a relaunch does, so only the store carries the notes to the second. `KeyValueStore.layerMemory` provided inside the session would be a new, empty store each time. Without `layerKvs`, `persist: true` does nothing, so other tests need no store.
 
 Packages with native code are left to Metro, which doesn't tree-shake, so a release carries every module they import. A package that imports from `react-native`, rather than from a file inside it, brings in React and most of React Native's JavaScript. One such import takes the release JavaScript of `examples/native` from about 410 KB to 1.2 MB. `react-native-mmkv` 4.3 has one, and its entry also exports React hooks.
 
@@ -169,7 +188,15 @@ npx expo export --platform android --no-bytecode --source-maps --output-dir dist
 grep -lF 'node_modules/react/' dist/js/_expo/static/js/android/*.map
 ```
 
-No output means no React. For iOS, replace `android` with `ios` in both commands. When `grep` names a map, that map lists every file in the bundle, which shows the package that brought React in. Import that package by a path that skips its React code if it has one. If its JavaScript only wraps a TurboModule, the app's Layer can call the module itself: `Native.Device`'s `module(name)` returns it, as the kit does for React Native's own. That ties the Layer to the module's native method names.
+No output means no React. For iOS, replace `android` with `ios` in both commands. The search covers both bundlers: the map lists the files Metro bundled, and it embeds the pre-bundle, whose comments name each file Vite put in it.
+
+When `grep` names a map, React is in the release, but the map doesn't say what imports it. Search the pre-bundle to narrow that down:
+
+```sh
+grep -lF 'node_modules/react/' node_modules/.cache/@effect/ui-native/main.android.js
+```
+
+If this names the file, the app's code or a package Vite bundles imports React. If not, a package left to Metro does, so follow the imports of the ones the app uses. Import such a package by a path that skips its React code if it has one. If its JavaScript only wraps a TurboModule, the app's Layer can call the module itself: `Native.Device`'s `module(name)` returns it, as the kit does for React Native's own. That ties the Layer to the module's native method names.
 
 ## Routing
 
