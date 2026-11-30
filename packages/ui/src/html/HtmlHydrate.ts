@@ -775,7 +775,7 @@ export const hydrateEffect = <
   component:
     & Component.Members<Name, Props, Model, Msg, Events, R, V, any>
     & BrowserHost.HtmlRoot<V>,
-  props: Props | Effect.Effect<Props, EP, RP>,
+  props: Component.PropsInput<Props, EP, RP>,
   container: globalThis.Element,
   state: Renderer.State,
   options?: Omit<BrowserHost.MountOptions<V, RF, Events>, "key">
@@ -894,7 +894,7 @@ export const hydrate = <
   component:
     & Component.Members<Name, Props, Model, Msg, Events, R, V, any>
     & BrowserHost.HtmlRoot<V>,
-  props: Props | Effect.Effect<Props, EP, RP>,
+  props: Component.PropsInput<Props, EP, RP>,
   container: globalThis.Element,
   state: Renderer.State,
   options?: Omit<BrowserHost.MountOptions<V, RF, Events>, "key">

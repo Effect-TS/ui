@@ -885,7 +885,7 @@ export const mount: <
   RP = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any>,
-  props: Props | Effect.Effect<Props, never, RP>,
+  props: Component.PropsInput<Props, never, RP>,
   container: unknown,
   options?: {
     readonly key?: string | undefined
@@ -976,7 +976,7 @@ export const prerender: <
   RP = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any>,
-  props: Props | Effect.Effect<Props, never, RP>,
+  props: Component.PropsInput<Props, never, RP>,
   options?: {
     readonly budget?: Duration.Input | undefined
     readonly elements?: ReadonlyArray<string> | "any" | undefined

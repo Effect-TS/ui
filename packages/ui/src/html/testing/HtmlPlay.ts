@@ -630,7 +630,7 @@ export const make = <
   RP = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any>,
-  props: Props | Effect.Effect<Props, never, RP>
+  props: Component.PropsInput<Props, never, RP>
 ): Effect.Effect<
   HtmlPlay<Model, Msg, Events, Props>,
   Play.StepError,

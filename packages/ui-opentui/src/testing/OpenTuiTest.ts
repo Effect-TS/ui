@@ -136,7 +136,7 @@ export const mount = <
   component:
     & Component.Members<Name, Props, Model, Msg, Events, R, V, any>
     & OpenTuiHost.OpenTuiRoot<V>,
-  props: Props | Effect.Effect<Props, never, RP>,
+  props: Component.PropsInput<Props, never, RP>,
   options?: TestOptions | undefined
 ): Effect.Effect<
   MountedApp<Model, Msg, Props>,

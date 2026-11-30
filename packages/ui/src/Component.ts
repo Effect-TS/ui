@@ -59,6 +59,7 @@
  * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
+import type * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import type * as Option from "effect/Option"
 import * as Pipeable from "effect/Pipeable"
@@ -2181,6 +2182,39 @@ export type Any = Mountable<any, any, any>
  */
 export type Props<C> = C extends
   Mountable.Members<infer P, infer _Events, infer _R> ? P : never
+
+/**
+ * Accepts plain props or an Effect that produces them. Effects must satisfy
+ * the error type `E`, even when `Props` is `{}`, `object`, `any` or `unknown`.
+ *
+ * @stability experimental
+ * @category utility types
+ * @since 0.1.0
+ */
+export type PropsInput<Props, E = never, R = never> =
+  | PlainProps<Props>
+  | Effect.Effect<Props, E, R>
+
+type Primitive = string | number | boolean | bigint | symbol | null | undefined
+
+type NotEffectObject = { readonly [Effect.TypeId]?: never }
+
+// The record arm accepts object literals; the other arm admits arrays and
+// class instances without requiring a string index signature.
+type AnyObject =
+  & object
+  & (NotEffectObject | (NotEffectObject & { readonly [key: string]: unknown }))
+
+/**
+ * The runtime executes Effects supplied as props, so exclude them from the
+ * plain branch. Handle `any` separately: intersecting it with an exclusion
+ * would collapse back to `any`.
+ */
+type PlainProps<Props> = unknown extends Props ? Primitive | AnyObject
+  : Props extends Primitive ? Props
+  :
+    & Props
+    & ([keyof Props] extends [never] ? Primitive | AnyObject : NotEffectObject)
 
 /**
  * The events of a component.

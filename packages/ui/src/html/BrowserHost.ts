@@ -536,7 +536,7 @@ export const mount = <
   component:
     & Component.Members<Name, Props, Model, Msg, Events, R, V, any>
     & HtmlRoot<V>,
-  props: Props | Effect.Effect<Props, never, RP>,
+  props: Component.PropsInput<Props, never, RP>,
   container: globalThis.Element,
   options?: MountOptions<V, RF, Events>
 ): Layer.Layer<never, never, Exclude<R | RF | RP, Html.Host>> =>
@@ -575,7 +575,7 @@ export const mountEffect = <
   component:
     & Component.Members<Name, Props, Model, Msg, Events, R, V, any>
     & HtmlRoot<V>,
-  props: Props | Effect.Effect<Props, never, RP>,
+  props: Component.PropsInput<Props, never, RP>,
   container: globalThis.Element,
   options?: MountOptions<V, RF, Events>
 ): Effect.Effect<

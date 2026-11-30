@@ -213,7 +213,7 @@ export const make = <
   RP = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any>,
-  props: Props | Effect.Effect<Props, never, RP>
+  props: Component.PropsInput<Props, never, RP>
 ): Effect.Effect<
   Play<Model, Msg, Events, Props>,
   StepError,
@@ -386,9 +386,7 @@ export type Start =
  */
 export interface PlainStart<C extends Case.AnyComponent, RP = never> {
   readonly component: C
-  readonly props:
-    | Component.Props<C>
-    | Effect.Effect<Component.Props<C>, never, RP>
+  readonly props: Component.PropsInput<Component.Props<C>, never, RP>
 }
 
 /**
@@ -405,19 +403,10 @@ export type StartRequirements<S> = S extends Case.Case<any, infer R> ? R
       | (P extends Effect.Effect<any, any, infer RP> ? RP : never)
   : never
 
-/**
- * Checks a plain start's props against its component, an Effect first so
- * one can't pass as `{}` props, and rejects what only a `Case` carries.
- */
 type CheckStart<S> = S extends Case.Case<any, any> ? unknown
-  : S extends {
-    readonly component: infer C extends Case.AnyComponent
-    readonly props: infer P
-  } ? {
+  : S extends { readonly component: infer C extends Case.AnyComponent } ? {
       readonly component: C
-      readonly props: P extends Effect.Effect<any, any, any>
-        ? Effect.Effect<Component.Props<C>, never, any>
-        : Component.Props<C>
+      readonly props: Component.PropsInput<Component.Props<C>, never, any>
       readonly model?: never
       readonly messages?: never
       readonly layer?: never
