@@ -139,6 +139,71 @@ const renderLate = Effect.fnUntraced(function*<A, E>(
   return [rendered, Deferred.succeed(latch, undefined)] as const
 })
 
+// Like `@ui-sdk/web`'s parts, once on connect: it marks itself, wraps its
+// children in a button when it has no element child, binds its buttons and
+// adds an element of its own.
+class XTab extends HTMLElement {
+  connectedCallback() {
+    this.setAttribute("data-bound", "")
+    if (this.firstElementChild === null) {
+      const button = document.createElement("button")
+      button.append(...this.childNodes)
+      this.append(button)
+    }
+    for (const button of this.querySelectorAll(":scope > button")) {
+      button.setAttribute("role", "tab")
+      button.setAttribute("tabindex", "-1")
+      button.addEventListener(
+        "click",
+        () => button.setAttribute("aria-selected", "true")
+      )
+    }
+    this.append(document.createElement("i"))
+  }
+}
+const Tab = Html.customElement({ tag: "x-tab" })
+
+const Word = Html.component({
+  name: "Word",
+  props: Schema.Struct({ word: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => h.text(h.props.word)
+})
+
+const LateWord = Html.component({
+  name: "LateWord",
+  model: LateLabel,
+  message: Schema.Never
+}).make({
+  init: () => "late",
+  update: ($) => $.model,
+  view: (h) => h.text("late word")
+})
+
+const Tabs = Html.component({
+  name: "Tabs",
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    h.div(
+      Tab(h).children(
+        h.button.attr("tabindex", "0").children("now"),
+        Word(h, { key: "a", props: { word: "after" } })
+      ),
+      Tab(h).children("wrapped"),
+      Tab(h).children(Word(h, { key: "b", props: { word: "word" } })),
+      Tab(h).children(LateWord(h, { key: "c" })),
+      h.p("outside")
+    )
+})
+
 const submitted = (form: Element): boolean =>
   form.dispatchEvent(
     new Event("submit", { bubbles: true, cancelable: true })
@@ -676,6 +741,56 @@ describe("HtmlHydrate", () => {
         yield* root.adopted
       }).pipe(Effect.scoped))
   })
+
+  it.effect("keeps what a defined custom element added to itself and its children", () =>
+    Effect.gen(function*() {
+      const [rendered, open] = yield* renderLate(
+        HtmlServer.renderToHtml(Tabs, {})
+      )
+      if (customElements.get("x-tab") === undefined) {
+        customElements.define("x-tab", XTab)
+      }
+      const app = yield* container(rendered.html)
+      app.querySelector("p")!.setAttribute("data-drift", "")
+      const served = [...app.querySelectorAll("button")]
+      yield* HtmlHydrate.hydrateEffect(Tabs, {}, app, rendered.state)
+      yield* open
+      yield* tick
+      const tab = (label: string) =>
+        `<button role="tab" tabindex="-1">${label}</button>`
+      assert.strictEqual(
+        app.innerHTML,
+        `<div><x-tab data-bound=""><button tabindex="0" role="tab">now</button>after<i></i></x-tab><x-tab data-bound="">${
+          tab("wrapped")
+        }<i></i></x-tab><x-tab data-bound="">${
+          tab("word")
+        }<i></i></x-tab><x-tab data-bound="">${
+          tab("late word")
+        }<i></i></x-tab><p>outside</p></div>`
+      )
+      assert.deepStrictEqual([...app.querySelectorAll("button")], served)
+      for (const wrapper of served.slice(1)) {
+        wrapper.click()
+        assert.strictEqual(wrapper.getAttribute("aria-selected"), "true")
+      }
+    }).pipe(Effect.scoped))
+
+  it.effect("drops drift in a parsed document, which has no custom elements", () =>
+    Effect.gen(function*() {
+      const rendered = yield* HtmlServer.renderToHtml(Search, {})
+      const parsed = new DOMParser().parseFromString(
+        `<div>${rendered.html}</div>`,
+        "text/html"
+      )
+      Object.defineProperty(parsed, "defaultView", { value: null })
+      const app = parsed.body.firstElementChild!
+      app.querySelector("input")!.setAttribute("data-stale", "")
+      yield* HtmlHydrate.hydrateEffect(Search, {}, app, rendered.state)
+      assert.strictEqual(
+        app.innerHTML,
+        "<form method=\"dialog\"><input name=\"q\"></form>"
+      )
+    }).pipe(Effect.scoped))
 
   describe("forms", () => {
     it.effect("own an adopted form's submissions, as a built one's", () =>
