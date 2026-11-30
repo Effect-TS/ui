@@ -26,6 +26,10 @@ const TaskMessage = UiSchema.TaggedEnum({
   SubmittedDraft: {},
   ChangedSelection: { index: Schema.Number },
   SwitchedFocus: {},
+  RequestedCopy: {},
+  CompletedCopy: {
+    status: Schema.Literals(["written", "sent", "unsupported", "failed"])
+  },
   RequestedQuit: {}
 })
 
@@ -33,7 +37,8 @@ const TaskModel = Schema.Struct({
   draft: Schema.String,
   items: Schema.Array(Schema.String),
   selectedIndex: Schema.Number,
-  focus: Schema.Literals(["input", "list"])
+  focus: Schema.Literals(["input", "list"]),
+  copied: Schema.Boolean
 })
 
 // `OpenTui.component` supplies the OpenTUI vocabulary automatically, putting
@@ -50,7 +55,8 @@ export const TaskBoard = OpenTui.component({
     draft: "",
     items: ["Wire OpenTUI host", "Add terminal Snake example"],
     selectedIndex: 0,
-    focus: "input" as const
+    focus: "input" as const,
+    copied: false
   }),
   update: {
     UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
@@ -65,6 +71,17 @@ export const TaskBoard = OpenTui.component({
     ChangedSelection: ($, { index }) => $.evolve({ selectedIndex: index }),
     SwitchedFocus: ($) =>
       $.evolve({ focus: (f) => (f === "input" ? "list" : "input") }),
+    // `writeClipboardText` never fails. `written` is confirmed by the host
+    // clipboard, `sent` went to the terminal over OSC 52 unconfirmed.
+    RequestedCopy: ($) =>
+      $.run(
+        OpenTuiCommand.writeClipboardText(
+          $.model.items[$.model.selectedIndex] ?? "",
+          ({ status }) => TaskMessage.CompletedCopy({ status })
+        )
+      ),
+    CompletedCopy: ($, { status }) =>
+      $.evolve({ copied: status === "written" || status === "sent" }),
     // `OpenTuiCommand.quit()` destroys the CliRenderer cleanly, which ends
     // `OpenTuiHost.run(...)` and closes the application Scope.
     RequestedQuit: ($) => $.run(OpenTuiCommand.quit())
@@ -76,6 +93,7 @@ export const TaskBoard = OpenTui.component({
   subscriptions: () => [
     OpenTuiSubscription.shortcuts([
       { key: "tab", message: TaskMessage.SwitchedFocus(), whileTyping: true },
+      { key: "c", message: TaskMessage.RequestedCopy() },
       { key: "q", message: TaskMessage.RequestedQuit() }
     ])
   ],
@@ -104,9 +122,11 @@ export const TaskBoard = OpenTui.component({
           TaskMessage.ChangedSelection({ index })),
       h.text.style({ fg: "#9ca3af" }).children(
         h.b("Tab"),
-        ": switch focus  ",
+        ": focus  ",
         h.b("Enter"),
         ": add  ",
+        h.b("c"),
+        model.copied ? ": copied  " : ": copy  ",
         h.b("q"),
         ": quit"
       )
@@ -147,6 +167,7 @@ export const unitTest = Effect.gen(function*() {
 
 // Use `OpenTuiTest.mount` to mount onto `@opentui/core/testing` and assert on
 // rendered character frames (run Node with `--experimental-ffi`, or run on Bun).
+// Clipboard Commands use an in-memory clipboard, exposed as `app.clipboard`.
 export const frameTest = Effect.gen(function*() {
   const app = yield* OpenTuiTest.mount(TaskBoard, {}, {
     width: 54,
@@ -154,5 +175,7 @@ export const frameTest = Effect.gen(function*() {
   })
   yield* app.typeText("Ship it")
   yield* app.pressEnter
-  return app.captureFrame()
+  yield* app.pressKey("\t")
+  yield* app.pressKey("c")
+  return { frame: app.captureFrame(), copied: app.clipboard.get("clipboard") }
 }).pipe(Effect.scoped)

@@ -50,7 +50,8 @@ describe("OpenTui FFI-free testing", () => {
                 Message.Measured({
                   width: Option.isSome(rect) ? rect.value.width : -1
                 })),
-              OpenTuiCommand.quit()
+              OpenTuiCommand.quit(),
+              OpenTuiCommand.writeClipboardText("copied", () => Message.Done())
             ),
           Measured: ($, { width }) => $.evolve({ measured: width }),
           Done: ($) => $.model
@@ -108,6 +109,7 @@ describe("OpenTui FFI-free testing", () => {
         "Quit",
         "ScrollTo"
       ])
+      expect(recorder.clipboard.get("clipboard")).toBe("copied")
     }).pipe(Effect.provide(testLayer)))
 
   it.effect("rejects stray text in h.el and in box slots via Outlet", () =>

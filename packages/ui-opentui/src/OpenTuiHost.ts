@@ -53,6 +53,14 @@ export interface MakeHostOptions {
     | Readonly<Record<string, RenderableConstructor>>
     | undefined
   readonly onTitle?: ((title: string) => void) | undefined
+  /**
+   * Creates the clipboard service on the first clipboard Command. It is
+   * disposed when `renderer` is destroyed. Defaults to OpenTUI's
+   * `createClipboard` over the host clipboard and OSC 52.
+   */
+  readonly clipboard?:
+    | ((renderer: OT.CliRenderer) => OT.ClipboardService)
+    | undefined
 }
 
 /**
@@ -64,7 +72,9 @@ export interface MakeHostOptions {
  * @since 0.1.0
  */
 export interface LayerConfig
-  extends OT.CliRendererConfig, Pick<MakeHostOptions, "renderables">
+  extends
+    OT.CliRendererConfig,
+    Pick<MakeHostOptions, "renderables" | "clipboard">
 {}
 
 /**
@@ -342,31 +352,52 @@ interface EventEntry {
   readonly wired: Set<string>
 }
 
+const defaultClipboard = (renderer: OT.CliRenderer): OT.ClipboardService =>
+  OT.createClipboard({
+    host: OT.createHostClipboard(),
+    terminal: OT.createRendererClipboardAdapter(renderer)
+  })
+
 const makeHostService = (
-  renderer: OT.CliRenderer
-): Context.Service.Shape<typeof OpenTui.Host> => ({
-  focus: (node) => {
-    if (!node.isDestroyed) node.focus()
-  },
-  blur: (node) => {
-    if (!node.isDestroyed) node.blur()
-  },
-  scrollTo: (node, position) => {
-    if (!node.isDestroyed) node.scrollTo(position as any)
-  },
-  scrollBy: (node, delta) => {
-    if (!node.isDestroyed) node.scrollBy(delta as any)
-  },
-  measure: (node) => ({
-    x: node.x,
-    y: node.y,
-    width: node.width,
-    height: node.height
-  }),
-  quit: () => {
-    if (!renderer.isDestroyed) renderer.destroy()
+  renderer: OT.CliRenderer,
+  options?: MakeHostOptions | undefined
+): Context.Service.Shape<typeof OpenTui.Host> => {
+  let clipboard: OT.ClipboardService | undefined
+  return {
+    focus: (node) => {
+      if (!node.isDestroyed) node.focus()
+    },
+    blur: (node) => {
+      if (!node.isDestroyed) node.blur()
+    },
+    scrollTo: (node, position) => {
+      if (!node.isDestroyed) node.scrollTo(position as any)
+    },
+    scrollBy: (node, delta) => {
+      if (!node.isDestroyed) node.scrollBy(delta as any)
+    },
+    measure: (node) => ({
+      x: node.x,
+      y: node.y,
+      width: node.width,
+      height: node.height
+    }),
+    quit: () => {
+      if (!renderer.isDestroyed) renderer.destroy()
+    },
+    clipboardService: () => {
+      if (renderer.isDestroyed) throw new Error("Renderer is destroyed")
+      if (clipboard === undefined) {
+        const created = (options?.clipboard ?? defaultClipboard)(renderer)
+        clipboard = created
+        renderer.once(OT.CliRenderEvents.DESTROY, () => {
+          created.dispose().catch(() => {})
+        })
+      }
+      return clipboard
+    }
   }
-})
+}
 
 const makeGlobalEvents = (
   renderer: OT.CliRenderer
@@ -893,7 +924,7 @@ const makeContext = (
   options?: MakeHostOptions | undefined
 ): Context.Context<Renderer.Renderer | OpenTui.Host> =>
   Context.make(Renderer.Renderer, { host: makeHost(renderer, options) }).pipe(
-    Context.add(OpenTui.Host, makeHostService(renderer)),
+    Context.add(OpenTui.Host, makeHostService(renderer, options)),
     Context.add(OpenTuiSubscription.GlobalEvents, makeGlobalEvents(renderer))
   )
 
@@ -934,11 +965,11 @@ export const layerFromRenderer = (
 export const layer = (
   config?: LayerConfig | undefined
 ): Layer.Layer<Renderer.Renderer | OpenTui.Host> => {
-  const { renderables, ...rendererConfig } = config ?? {}
+  const { renderables, clipboard, ...rendererConfig } = config ?? {}
   return Layer.effectContext(
     Effect.map(
       acquireRenderer(rendererConfig),
-      (renderer) => makeContext(renderer, { renderables })
+      (renderer) => makeContext(renderer, { renderables, clipboard })
     )
   )
 }
@@ -973,11 +1004,12 @@ export const mountEffect = <
   Exclude<R | RF | RP, OpenTui.Host> | Scope.Scope
 > =>
   Effect.gen(function*() {
-    const { renderables, ...rendererConfig } = options?.renderer ?? {}
+    const { renderables, clipboard, ...rendererConfig } = options?.renderer ??
+      {}
     const renderer = yield* acquireRenderer(rendererConfig)
     return yield* Effect.provideContext(
       Renderer.mount(component as any, props as any, renderer.root, options),
-      makeContext(renderer, { renderables })
+      makeContext(renderer, { renderables, clipboard })
     )
   }) as any
 

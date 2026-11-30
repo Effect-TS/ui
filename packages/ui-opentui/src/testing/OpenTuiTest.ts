@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
 import type * as OpenTui from "../OpenTui.ts"
 import * as OpenTuiHost from "../OpenTuiHost.ts"
+import { makeClipboard } from "./TestOpenTuiEvents.ts"
 
 /**
  * Options for {@link mount} and {@link layer}.
@@ -28,7 +29,9 @@ import * as OpenTuiHost from "../OpenTuiHost.ts"
  * @since 0.1.0
  */
 export interface TestOptions
-  extends TestRendererOptions, Pick<OpenTuiHost.MakeHostOptions, "renderables">
+  extends
+    TestRendererOptions,
+    Pick<OpenTuiHost.MakeHostOptions, "renderables" | "clipboard">
 {}
 
 interface Modifiers {
@@ -48,6 +51,8 @@ export interface MountedApp<out Model, in Msg, in Props = never> {
   readonly root: Renderer.Root<Model, Msg, Props>
   readonly setup: TestRendererSetup
   readonly titles: ReadonlyArray<string>
+  /** In-memory clipboard text, used unless `clipboard` is passed. */
+  readonly clipboard: Map<OpenTui.ClipboardSelection, string>
   readonly settle: Effect.Effect<void>
   readonly render: Effect.Effect<string>
   readonly captureFrame: () => string
@@ -87,6 +92,7 @@ const acquireSetup = (
 /**
  * Provides an OpenTUI test renderer as `Renderer.Renderer`, `OpenTui.Host`,
  * and `OpenTuiSubscription.GlobalEvents`, cleaning it up when the Scope closes.
+ * Clipboard Commands use an in-memory clipboard unless `clipboard` is passed.
  *
  * @stability experimental
  * @category layers
@@ -95,11 +101,15 @@ const acquireSetup = (
 export const layer = (
   options?: TestOptions | undefined
 ): Layer.Layer<Renderer.Renderer | OpenTui.Host> => {
-  const { renderables, ...rendererOptions } = options ?? {}
+  const { clipboard, renderables, ...rendererOptions } = options ?? {}
   return Layer.unwrap(
     Effect.map(
       acquireSetup(rendererOptions),
-      (setup) => OpenTuiHost.layerFromRenderer(setup.renderer, { renderables })
+      (setup) =>
+        OpenTuiHost.layerFromRenderer(setup.renderer, {
+          renderables,
+          clipboard: clipboard ?? (() => makeClipboard())
+        })
     )
   )
 }
@@ -134,13 +144,15 @@ export const mount = <
   Exclude<R | RP, OpenTui.Host> | Scope.Scope
 > =>
   Effect.gen(function*() {
-    const { renderables, ...rendererOptions } = options ?? {}
+    const { clipboard, renderables, ...rendererOptions } = options ?? {}
     const titles: Array<string> = []
+    const contents = new Map<OpenTui.ClipboardSelection, string>()
     const setup = yield* acquireSetup(rendererOptions)
     const root = yield* Effect.provide(
       Renderer.mount(component as any, props as any, setup.renderer.root),
       OpenTuiHost.layerFromRenderer(setup.renderer, {
         renderables,
+        clipboard: clipboard ?? (() => makeClipboard(contents)),
         onTitle: (title) => {
           titles.push(title)
         }
@@ -160,6 +172,7 @@ export const mount = <
       root,
       setup,
       titles,
+      clipboard: contents,
       settle,
       render: Effect.andThen(
         settle,
