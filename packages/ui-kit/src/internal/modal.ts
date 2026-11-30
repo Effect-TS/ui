@@ -179,13 +179,17 @@ const hide = (
     },
     blocks: (target) => {
       sync(observer.takeRecords())
+      // `child` starts as the target, as a kept element can take focus
+      // itself. Focus on `body` is no focus at all.
       for (
-        let node: Node | null = target, child: Node | null = null;
+        let node: Node | null = target, child = target;
         node !== null;
         child = node, node = flatParent(node)
       ) {
         if (stops.has(node)) return false
-        if (keep.has(node)) return isElement(child) && inertFor(child)
+        if (keep.has(node)) {
+          return child !== body && isElement(child) && inertFor(child)
+        }
       }
       return false
     }
@@ -249,7 +253,8 @@ export const hideOthers = (
 }
 
 // Whether focus on `target` escapes the inert page behind `inside`: on an
-// element `inert` doesn't apply to, such as an SVG, or one added this task.
+// element `inert` doesn't apply to, such as an SVG, one added this task, or
+// one `inside` is in, which a press outside the popup focuses.
 export const blocked = (inside: Element, target: Node): boolean => {
   const stack = stackOf(inside.ownerDocument)
   return stack.marked[1]?.inside === inside &&

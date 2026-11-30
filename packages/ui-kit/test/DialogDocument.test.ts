@@ -456,7 +456,7 @@ const Hinted = Html.component({
 })
 
 const mountPage = Effect.fnUntraced(
-  function*(overrides: Partial<Config>, into?: Element) {
+  function*(overrides: Partial<Config>, into?: HTMLElement) {
     if (into === undefined) yield* popovers
     const app = into ?? (yield* container)
     const root = yield* BrowserHost.mountEffect(Page, config(overrides), app)
