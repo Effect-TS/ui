@@ -252,34 +252,38 @@ const Counted = Component.define({
   update: ($) => $.model + 1,
   parts: (_, count) => ({ count })
 })
-const LateReader = Html.component({
-  name: "LateReader",
-  model: Late,
-  message: Schema.Never,
-  reads: { group: { owner: Counted, report: () => true } }
-}).make({
-  init: () => "client",
-  update: ($) => $.model,
-  view: (h, text) => h.span(text)
-})
-const LateOwner = Html.component({
-  name: "LateOwner",
-  model: Schema.Boolean,
-  message: Schema.Boolean
-}).make({
-  init: () => true,
-  update: (_, shown) => shown,
-  view: (h, shown) =>
-    Counted(h, {
-      key: "g",
-      view: (group) =>
-        h.div(
-          h.p(`collected ${group.count}`),
-          h.button.on("click", () => false).children("hide"),
-          shown ? LateReader(h, { key: "r" }) : null
-        )
-    })
-})
+const lateOwner = (model: typeof Late | typeof Schema.String) => {
+  const Reader = Html.component({
+    name: "Reader",
+    model,
+    message: Schema.Never,
+    reads: { group: { owner: Counted, report: () => true } }
+  }).make({
+    init: () => "client",
+    update: ($) => $.model,
+    view: (h, text) => h.span(text)
+  })
+  return Html.component({
+    name: "Owner",
+    model: Schema.Boolean,
+    message: Schema.Boolean
+  }).make({
+    init: () => true,
+    update: (_, shown) => shown,
+    view: (h, shown) =>
+      Counted(h, {
+        key: "g",
+        view: (group) =>
+          h.div(
+            h.p(`collected ${group.count}`),
+            h.button.on("click", () => false).children("hide"),
+            shown ? Reader(h, { key: "r" }) : null
+          )
+      })
+  })
+}
+const LateOwner = lateOwner(Late)
+const PlainOwner = lateOwner(Schema.String)
 
 const CardHolder = Html.component({
   name: "CardHolder",
@@ -332,6 +336,7 @@ type Page =
   | "open contact"
   | "late contact"
   | "late owner"
+  | "owner beside late form"
 const Routes = Route.union({
   Home: Route.make("/"),
   Next: Route.make("/next"),
@@ -416,6 +421,8 @@ const appOf = (page: Page) =>
           ? CardHolder(h, { key: "f" })
           : page === "late owner"
           ? LateOwner(h, { key: "f" })
+          : page === "owner beside late form"
+          ? h.div(PlainOwner(h, { key: "f" }), LateForm(h, { key: "l" }))
           : page === "open contact" || page === "late contact"
           ? LateCard(h, { key: "f" })
           : SlowForm(h, { key: "f" })
@@ -1002,6 +1009,31 @@ describe("history restore of a page whose hydration hasn't settled", {
       )
     }
   )
+
+  it.effect("Back doesn't hold an owner's reports for a sibling whose state decodes", () => {
+    const history = Router.memoryHistory("/")
+    return Effect.gen(function*() {
+      const { app, root } = yield* visit("owner beside late form", true)
+      const shown = () => app.querySelector("p")?.textContent
+      root.send(Msg.Go())
+      yield* tick
+      const latch = yield* Deferred.make<void>()
+      gate = Deferred.await(latch)
+      history.go(-1)
+      yield* tick
+      assert.strictEqual(shown(), "collected 1")
+      app.querySelector("button")!.click()
+      yield* tick
+      assert.isNull(app.querySelector("span"))
+      assert.strictEqual(shown(), "collected 2")
+      yield* Deferred.succeed(latch, undefined)
+      yield* tick
+      assert.strictEqual(shown(), "collected 2")
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Router.make({ routes: Routes, history }))
+    )
+  })
 
   it.effect("Back restores what the user typed, over the server's Model, while another component waits", () => {
     const history = Router.memoryHistory("/")

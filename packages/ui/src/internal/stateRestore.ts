@@ -260,12 +260,27 @@ export const make = (options: Options): StateRestore => {
     return undefined
   }
   const waitingFor = new Map<Kernel.Rec, Held>()
-  // Restored owners keep their saved reports until no reader's state is still decoding.
-  const owners: Array<Kernel.Instance> = []
-  const releaseOwners = () => {
-    if (waitingFor.size === 0) {
-      for (const owner of owners.splice(0)) release(owner)
+  // Restored owners keep their saved reports while a child that may read them still decodes its state.
+  let owners: Array<Kernel.Instance> = []
+  // Whether the child `held` waits for is where `sharedRun` looks for an owner: below it, by path or slot.
+  const below = (owner: Kernel.Instance, held: Held) => {
+    const prefix = owner.path + "/"
+    if (held.path.startsWith(prefix)) return true
+    for (let at: Kernel.Instance | undefined = held.owner; at; at = at.parent) {
+      if (at.under !== undefined && (at.under + "/").startsWith(prefix)) {
+        return true
+      }
     }
+    return false
+  }
+  const releaseOwners = () => {
+    owners = owners.filter((owner) => {
+      for (const held of waitingFor.values()) {
+        if (!owner.closed && below(owner, held)) return true
+      }
+      release(owner)
+      return false
+    })
   }
   const keepHeld = (held: Held, out: Saved, top: Saved) => {
     const { path, saved } = held
