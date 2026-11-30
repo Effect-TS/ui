@@ -17,6 +17,7 @@ const AppRoute = Route.union({
 const log: Array<string> = []
 
 const Scroll = OpenTui.ref("Scroll", "scrollbox")
+const Issues = OpenTui.ref("Issues", "select")
 
 const ListMessage = UiSchema.TaggedEnum({
   Selected: { index: Schema.Number },
@@ -52,9 +53,13 @@ const IssueList = OpenTui.component({
       log.push("list paste " + text)
       return $.model
     },
+    // A covered screen can still run Commands, and focusing doesn't take
+    // input from the top screen.
     Resized: ($) => {
       log.push("list resize")
-      return $.model
+      return $.run(
+        OpenTuiCommand.focus(Issues, (found) => found).pipe(Command.asNoop)
+      )
     }
   },
   subscriptions: () => [
@@ -70,12 +75,13 @@ const IssueList = OpenTui.component({
       h.scrollbox.ref(Scroll).style({ height: 3 }).children(
         ...Array.from({ length: 8 }, (_, index) => h.text(`line ${index + 1}`))
       ),
-      h.select.style({ height: 6, width: 20 }).focused(true).options(
-        Array.from({ length: 3 }, (_, index) => ({
-          name: `Issue ${index + 1}`,
-          description: ""
-        }))
-      ).on("itemSelected", ({ index }) => ListMessage.Selected({ index }))
+      h.select.ref(Issues).style({ height: 6, width: 20 }).focused(true)
+        .options(
+          Array.from({ length: 3 }, (_, index) => ({
+            name: `Issue ${index + 1}`,
+            description: ""
+          }))
+        ).on("itemSelected", ({ index }) => ListMessage.Selected({ index }))
     )
 })
 

@@ -379,7 +379,8 @@ const makeHostService = (
   let clipboard: OT.ClipboardService | undefined
   return {
     focus: (node) => {
-      if (!node.isDestroyed) node.focus()
+      // A parked node, such as one on a covered screen, isn't under the root.
+      if (!node.isDestroyed && isWithin(node, renderer.root)) node.focus()
     },
     blur: (node) => {
       if (!node.isDestroyed) node.blur()
