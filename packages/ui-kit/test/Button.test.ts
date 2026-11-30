@@ -81,10 +81,11 @@ describe("Button", () => {
       assert.isTrue(scene.defaultPrevented)
       assert.strictEqual(clicked(scene), "card")
 
-      scene.props({ press: true, button: { type: "reset" } }).fire(
-        button,
-        "click"
-      )
+      scene.props({
+        press: true,
+        button: { type: "reset", disabled: false, focusableWhenDisabled: true }
+      })
+        .fire(button, "click")
       assert.deepStrictEqual(scene.get(button).attrs, { type: "reset" })
       assert.isFalse(scene.defaultPrevented)
       assert.strictEqual(clicked(scene), "save")
