@@ -43,20 +43,13 @@ const clicked = (scene: { get: (l: Locator.Locator) => Locator.Node }) =>
 const h = View.makeHelper<typeof CardMessage.Type, {}, Html.Elements>({}, Html)
 
 describe("Button", () => {
-  it.effect("onPress sends without cancelling a reset, no onPress lets the click through, and a focusable disabled button cancels it", () =>
+  it.effect("no onPress lets the click through, a focusable disabled button cancels it, and once re-enabled onPress sends without cancelling a reset", () =>
     Effect.gen(function*() {
       const scene = yield* Scene.make(Card, {
-        press: true,
+        press: false,
         button: { type: "reset" }
       })
       scene.fire(button, "click")
-      assert.strictEqual(clicked(scene), "save")
-      assert.isFalse(scene.defaultPrevented)
-
-      scene.props({ press: false, button: { type: "reset" } }).fire(
-        button,
-        "click"
-      )
       assert.strictEqual(clicked(scene), "card")
       assert.isFalse(scene.defaultPrevented)
 
@@ -80,6 +73,15 @@ describe("Button", () => {
       })
       assert.isTrue(scene.defaultPrevented)
       assert.strictEqual(clicked(scene), "card")
+
+      scene.props({
+        press: true,
+        button: { type: "reset", disabled: false, focusableWhenDisabled: true }
+      })
+        .fire(button, "click")
+      assert.deepStrictEqual(scene.get(button).attrs, { type: "reset" })
+      assert.isFalse(scene.defaultPrevented)
+      assert.strictEqual(clicked(scene), "save")
     }))
 
   it("the caller chains a class, attributes and children, the button's own win, and a click handler clashing with onPress throws", () => {

@@ -30,6 +30,17 @@
  * a server-rendered submit button can still submit its form.
  * An enabled button has neither `aria-disabled` nor `data-disabled`.
  *
+ * **Pending state**
+ *
+ * While saving, use `disabled: model.saving` with `focusableWhenDisabled: true`
+ * to keep the button focusable, and style it with `[data-disabled]`.
+ * In `update`, ignore submissions while saving: `form.requestSubmit()` and
+ * other submit buttons bypass this button's click cancellation.
+ *
+ * Screen readers don't reliably announce label changes or `aria-busy` on a
+ * focused button. Announce progress by updating a `role="status"` element
+ * rendered before saving starts.
+ *
  * **Forms and click handlers**
  *
  * `props.type` overrides the builder's `type` attribute and defaults to
