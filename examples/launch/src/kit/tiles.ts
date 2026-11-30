@@ -54,6 +54,7 @@ import {
   ToggleGroup,
   Toolbar,
   Tooltip,
+  VirtualGrid,
   VirtualList
 } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
@@ -213,14 +214,17 @@ const prefersReducedMotion = () =>
 // Scrolling an element never scrolls the page.
 const ScrollTo = Mount.make(
   "ScrollTo",
-  { args: { top: Schema.Number } },
+  {
+    args: { top: Schema.Number, left: Schema.optional(Schema.Number) }
+  },
   (node: HTMLElement, _args, changes) =>
     Stream.runForEach(
       changes,
-      ({ top }) =>
+      ({ left = 0, top }) =>
         Effect.sync(() =>
           node.scrollTo({
             top,
+            left,
             behavior: prefersReducedMotion() ? "instant" : "smooth"
           })
         )
@@ -1281,6 +1285,54 @@ const pictures: Record<Module, Picture> = {
         h.span.class("kit-edge")
       )
   },
+  VirtualGrid: (h, on) =>
+    VirtualGrid(h, {
+      key: "VirtualGrid",
+      props: {
+        rows: {
+          count: 1000,
+          size: 12,
+          overscan: 20,
+          initialCount: 5
+        },
+        columns: {
+          count: 1000,
+          size: 24,
+          overscan: 4,
+          initialCount: 4
+        }
+      },
+      view: (grid) =>
+        grid.viewport(
+          h.div.class("kit-scroll kit-virtual kit-virtual-grid")
+        )
+          .onMount(
+            ScrollTo({ top: on ? 12 * 16 : 0, left: on ? 24 * 8 : 0 })
+          )
+          .children(
+            grid.grid(h.div.class("kit-cells")).children(
+              grid.body(h.div).children(
+                grid.rows.map((row) =>
+                  grid.row({
+                    element: h.div.key(String(row)),
+                    index: row
+                  })
+                    .children(
+                      grid.columns.map((column) =>
+                        grid.cell({
+                          element: h.div.key(String(column)),
+                          index: column
+                        }).children(
+                          String.fromCharCode(65 + (column % 26)) +
+                            (row + 1)
+                        )
+                      )
+                    )
+                )
+              )
+            )
+          )
+    }),
   VirtualKeyboard: (h, on) =>
     h.div.class("kit-overlay kit-keyboard").children(
       h.div.class("kit-input").children(h.span.class("kit-caret")),

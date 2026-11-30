@@ -239,3 +239,47 @@ button:focus-visible {
   margin: 6px 0 0;
   color: #5b6573;
 }
+
+.scroller.sideways {
+  height: auto;
+}
+
+.strip {
+  display: flex;
+  gap: 8px;
+  inline-size: max-content;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+
+.chip {
+  inline-size: max-content;
+  max-inline-size: 320px;
+  padding: 8px 12px;
+  border: 1px solid #d5dae1;
+  border-radius: 8px;
+}
+
+.chip p {
+  margin: 2px 0 0;
+  color: #5b6573;
+}
+
+.sheet-header {
+  display: flex;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: #f4f5f7;
+  font-weight: 600;
+}
+
+.sheet-cell {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border-block-end: 1px solid #eef0f3;
+  border-inline-end: 1px solid #eef0f3;
+  white-space: nowrap;
+}

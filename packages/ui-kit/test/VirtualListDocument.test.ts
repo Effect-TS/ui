@@ -112,15 +112,115 @@ const layout = (page = false, listTop = 0) =>
       })
   )
 
+/**
+ * Lays out a horizontal list in a 100px wide viewport, its items from the
+ * inline start: the right edge in RTL, where `scrollLeft` runs negative.
+ */
+const sideways = (rtl: boolean) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const original = Element.prototype.getBoundingClientRect
+      const windowScrollTo = window.scrollTo
+      const width = 100
+      let stored = 0
+      let hidden = false
+      const viewport = () => document.querySelector<HTMLElement>(".viewport")!
+      const list = () => document.querySelector<HTMLElement>(".list")!
+      const inlinePadding = (side: "start" | "end") =>
+        Number(
+          new RegExp("padding-inline-" + side + ":([\\d.]+)px").exec(
+            list().getAttribute("style") ?? ""
+          )?.[1] ?? 0
+        )
+      const listWidth = () =>
+        inlinePadding("start") +
+        list().querySelectorAll(".item").length * itemSize +
+        inlinePadding("end")
+      const start = () => (stored = Math.max(
+        0,
+        Math.min(stored, listWidth() - width)
+      ))
+      const listLeft = () => rtl ? width + start() - listWidth() : -start()
+      Element.prototype.getBoundingClientRect = function(this: Element) {
+        const box = (x: number, w: number) =>
+          DOMRect.fromRect({ x, y: 0, width: w, height: itemSize })
+        if (hidden) return DOMRect.fromRect()
+        if (this.classList.contains("viewport")) return box(0, width)
+        if (this.classList.contains("list")) return box(listLeft(), listWidth())
+        if (this.classList.contains("item")) {
+          const index = Number(this.getAttribute("data-index"))
+          return box(
+            rtl
+              ? listLeft() + listWidth() - (index + 1) * itemSize
+              : listLeft() + index * itemSize,
+            itemSize
+          )
+        }
+        return original.call(this)
+      }
+      const relayout = () => viewport().dispatchEvent(new Event("scroll"))
+      const install = () => {
+        const element = viewport()
+        const define = (key: string, descriptor: PropertyDescriptor) =>
+          Object.defineProperty(element, key, {
+            configurable: true,
+            ...descriptor
+          })
+        define("clientWidth", { value: width })
+        define("clientHeight", { value: itemSize })
+        define("scrollHeight", { value: itemSize })
+        define("scrollWidth", { get: listWidth })
+        // The list's content box ends where it does, in RTL its start.
+        Object.defineProperty(list(), "clientWidth", {
+          configurable: true,
+          get: listWidth
+        })
+        define("scrollLeft", {
+          get: () => rtl ? -start() : start(),
+          set: (value: number) => {
+            stored = rtl ? -value : value
+            start()
+          }
+        })
+        element.scrollTo = ((options: ScrollToOptions) => {
+          if (options.left !== undefined) element.scrollLeft = options.left
+          setTimeout(relayout, 0)
+        }) as typeof element.scrollTo
+      }
+      /** Scrolls to `offset` from the inline start. */
+      const scrollTo = (offset: number) => {
+        stored = offset
+        relayout()
+      }
+      return {
+        install,
+        scrollTo,
+        relayout,
+        hide: (value: boolean) => void (hidden = value),
+        scrollTop: start,
+        original,
+        windowScrollTo
+      }
+    }),
+    ({ original }) =>
+      Effect.sync(() => {
+        Element.prototype.getBoundingClientRect = original
+      })
+  )
+
 const Steps = Effect.fnUntraced(function*(
   steps: ReadonlyArray<Partial<VirtualListProps>>,
-  { listTop = 0, ownViewport = false, page = false }: {
+  { inline, listTop = 0, ownViewport = false, page = false }: {
     readonly listTop?: number
     readonly ownViewport?: boolean
     readonly page?: boolean
+    /** Lays the list out sideways, in this direction. */
+    readonly inline?: "ltr" | "rtl"
   } = {}
 ) {
-  const geometry = yield* layout(page, listTop)
+  const geometry = yield* (inline === undefined
+    ? layout(page, listTop)
+    : sideways(inline === "rtl"))
   const events: Array<VirtualListEvents> = []
   const Message = UiSchema.TaggedEnum({ Advanced: {} })
   const Demo = Html.component({
@@ -160,6 +260,10 @@ const Steps = Effect.fnUntraced(function*(
       )
   })
   const app = yield* container
+  if (inline === "rtl") {
+    app.setAttribute("dir", "rtl")
+    app.style.direction = "rtl"
+  }
   yield* BrowserHost.mountEffect(Demo, {}, app)
   geometry.install()
   yield* tick
@@ -239,6 +343,23 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* tick
       assert.deepStrictEqual(indices(), span(47, 57))
     }))
+
+  for (const inline of ["ltr", "rtl"] as const) {
+    it.effect(`renders the items around the scroll position of a horizontal list (${inline})`, () =>
+      Effect.gen(function*() {
+        const { indices, scrollTo } = yield* Steps([{ horizontal: true }], {
+          inline
+        })
+        scrollTo(1000)
+        yield* tick
+        assert.deepStrictEqual(indices(), span(47, 57))
+        assert.strictEqual(
+          document.querySelector<HTMLElement>(".list")!.style
+            .paddingInlineStart,
+          "940px"
+        )
+      }))
+  }
 
   it.effect("lets the keyboard reach the viewport while its content overflows", () =>
     Effect.gen(function*() {

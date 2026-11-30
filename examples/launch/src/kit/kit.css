@@ -677,6 +677,19 @@
     }
   }
 
+  .kit-virtual-grid {
+    @apply overflow-x-scroll;
+  }
+
+  .kit-cells {
+    @apply mt-1.5 font-mono text-[0.5rem] leading-none text-muted-foreground;
+    font-feature-settings: normal;
+
+    [role="cell"] {
+      @apply flex items-center;
+    }
+  }
+
   .kit-select {
     @apply justify-between;
   }

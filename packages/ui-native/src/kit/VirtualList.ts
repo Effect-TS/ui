@@ -99,17 +99,13 @@ const scrollEndDelay = 100
 const { layout: _layout, ...coreFields } = Virtualizer.Props.fields
 
 /**
- * `Virtualizer.Props` in points, excluding `layout`, plus `horizontal`
- * for horizontal scrolling.
+ * `Virtualizer.Props` in points, excluding `layout`.
  *
  * @stability experimental
  * @category models
  * @since 0.1.0
  */
-export const VirtualListProps = Schema.Struct({
-  ...coreFields,
-  horizontal: Schema.optional(Schema.Boolean)
-})
+export const VirtualListProps = Schema.Struct(coreFields)
 
 /**
  * The props of `VirtualList`.

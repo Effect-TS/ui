@@ -105,6 +105,9 @@ export const focusVisible = (element: Element): boolean => {
   }
 }
 
+export const focusableSelector =
+  "a[href],button,input,select,textarea,summary,iframe,[tabindex],[contenteditable]:not([contenteditable=\"false\"])"
+
 export const activeOf = (
   root: Document | ShadowRoot
 ): Element | null => {

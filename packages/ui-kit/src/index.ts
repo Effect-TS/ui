@@ -324,4 +324,10 @@ export * as VirtualKeyboard from "./VirtualKeyboard.ts"
  * @stability experimental
  * @since 0.1.0
  */
+export * from "./VirtualGrid.ts"
+
+/**
+ * @stability experimental
+ * @since 0.1.0
+ */
 export * from "./VirtualList.ts"
