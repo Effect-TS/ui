@@ -2202,6 +2202,8 @@ const build = (
 
     /** Moves through history to the entry at `target`. */
     const move = (target: number): Outcome => {
+      // A direct service call skips the Schema, and a fractional delta reloads in the browser.
+      if (!Number.isInteger(target)) return "navigated"
       if (holds.length > 0) return stopped({ _tag: "Go", index: target })
       flush()
       if (target !== index) history.go(target - index)

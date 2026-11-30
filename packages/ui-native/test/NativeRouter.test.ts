@@ -366,6 +366,9 @@ describe("NativeRouter", { concurrent: false }, () => {
 
   it("closes the app when Back on the first screen is retried after a block", async () => {
     const app = await start("myapp://people/7")
+    // A fractional index from a direct call moves nowhere.
+    await app.run(app.router.retry({ _tag: "Go", index: -0.5 }))
+    assert.strictEqual(app.exits(), 0)
     await app.press("dirty")
     await app.back()
     assert.isTrue(app.shown("asks 1"))
