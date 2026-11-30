@@ -997,10 +997,12 @@ export interface Recorded {
  * `MessageLog` entries carry, while it is mounted. See `ControlledInstance`.
  *
  * `pause` hides the root's container and paints a frozen copy of the tree
- * next to it, in a copy of the container without its children and with the
- * HTML `inert` attribute. Each instance of the copy adopts the state that
- * `state` returns for its path, and one it returns nothing for starts from
- * `init`. See `Painted` for what it returns.
+ * next to it. The copy keeps its content inert while showing a `not-allowed`
+ * cursor over its box and open dialogs and popovers, and drops the
+ * container's `tabindex`, `contenteditable`, `accesskey`, `draggable`,
+ * `autofocus` and event handler attributes. Each instance of the
+ * copy adopts the state that `state` returns for its path, or starts from
+ * `init` when `state` returns nothing. See `Painted` for what it returns.
  *
  * The frozen copy runs nothing: no Command, `init`'s included, no
  * Subscription, query watch or fetch, element mount or provided Layer, and
@@ -1019,14 +1021,13 @@ export interface Recorded {
  * container. While it's paused, its modal dialogs and auto popovers are
  * closed, without a `toggle` or `close` reaching the Model, and its document
  * and window listeners don't hear the user's mouse, pointer, touch and key
- * input. So a click on the copy, which `inert` passes to the element under
- * it, doesn't reach the live tree or light-dismiss its popovers, and nothing
- * it shows blocks the rest of the page. Events that aren't the user's input,
- * and ones code dispatches, still reach it. Pausing again replaces the
- * painted copy. `resume` removes the copy, shows the container again, with
- * whatever happened meanwhile, and shows the modal dialogs and popovers its
- * Model has open. When
- * a paint fails, `pause` removes its copy and leaves the page as it was.
+ * input. So a click on the copy doesn't reach the live tree or light-dismiss
+ * its popovers, and nothing it shows blocks the rest of the page. Events
+ * that aren't the user's input, and ones code dispatches, still reach it.
+ * Pausing again replaces the painted copy. `resume` removes the copy, shows
+ * the container again, with whatever happened meanwhile, and shows the modal
+ * dialogs and popovers its Model has open. When a paint fails, `pause`
+ * removes its copy and leaves the page as it was.
  *
  * **Gotchas**
  *
@@ -1034,6 +1035,12 @@ export interface Recorded {
  * uncontrolled input, scroll positions, focus and media, isn't painted. An
  * element mount of the live root that measures reads zero while it's
  * hidden. Elements of the copy have the same ids as the live ones.
+ *
+ * Containers that cannot have a shadow root, such as `form` and `ul`, get
+ * an inert copy without the cursor override. Dialog and popover cursor
+ * covers require CSS anchor positioning. Without it, the pointer reaches
+ * the page underneath those elements. The pointer also passes through
+ * content painted outside the copy's box unless it is in the top layer.
  *
  * @stability experimental
  * @category models
@@ -1159,7 +1166,7 @@ export const Controllables: Context.Reference<Controllables> = Context
     { defaultValue: () => defaultControllables }
   )
 
-// `showModal()` makes everything outside the dialog inert, DevTools included, while the copy's own `inert`
+// `showModal()` makes everything outside the dialog inert, DevTools included, while the copy's inertness
 // leaves the dialog unusable, and an auto popover shown in the copy would close the live page's. Both are
 // shown as manual popovers: in the top layer, with no effect on the rest of the page.
 const painting = <
@@ -1182,6 +1189,40 @@ const painting = <
     host.setProp(node, "popoverOpen", true)
   }
 })
+
+const interactive =
+  /^on|^(tabindex|contenteditable|accesskey|draggable|autofocus)$/
+
+// An inert element cannot supply the cursor. Keep only the content inert so the copy can be hit-tested.
+const freeze = (copy: HTMLElement) => {
+  const document = copy.ownerDocument
+  const slot = document.createElement("slot")
+  let shadow: ShadowRoot
+  try {
+    shadow = copy.attachShadow({ mode: "open", slotAssignment: "manual" })
+  } catch {
+    return
+  }
+  slot.inert = true
+  shadow.append(slot)
+  // Manual assignment keeps named children visible too. The renderer writes only elements and text.
+  slot.assign(...(copy.childNodes as NodeListOf<Element | Text>))
+  for (const { name } of Array.from(copy.attributes)) {
+    if (interactive.test(name)) copy.removeAttribute(name)
+  }
+  copy.inert = false
+  copy.style.setProperty("cursor", "not-allowed", "important")
+  // Top-layer content needs its own hit target, even outside the copy's box.
+  for (const popover of copy.querySelectorAll<HTMLElement>("[popover]")) {
+    if (!dom.matches(popover, ":popover-open")) continue
+    const cover = shadow.appendChild(document.createElement("div"))
+    cover.popover = "manual"
+    // `all:initial` keeps the page's popover styles off the cover, and leaves it 0×0 without `anchor()`.
+    cover.style.cssText =
+      "all:initial;position:fixed;position-anchor:auto;inset:anchor(inside);cursor:not-allowed"
+    cover.showPopover({ source: popover })
+  }
+}
 
 const controllable = (
   component: Component.Any,
@@ -1241,7 +1282,7 @@ const controllable = (
         const scope = yield* Scope.fork(owner, "sequential")
         const copy = container.cloneNode(false) as HTMLElement
         show(copy.style, hide())
-        copy.setAttribute("inert", "")
+        copy.inert = true
         copies.add(copy)
         ;(painted?.copy ?? container).after(copy)
         const result = yield* runtime.paintDom(
@@ -1253,6 +1294,7 @@ const controllable = (
           [Html.name],
           root.path
         ).pipe(
+          Effect.tap(() => Effect.sync(() => freeze(copy))),
           Effect.provideContext(Context.add(context, Scope.Scope, scope)),
           Effect.onError(() =>
             Effect.andThen(

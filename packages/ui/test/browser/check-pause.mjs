@@ -3,7 +3,7 @@ import { run } from "./run.mts"
 const scene = (page) =>
   page.evaluate(() => {
     const live = document.getElementById("root")
-    const copy = live.nextElementSibling?.hasAttribute("inert")
+    const copy = live.nextElementSibling?.shadowRoot
       ? live.nextElementSibling
       : null
     return {
@@ -14,7 +14,9 @@ const scene = (page) =>
       copy: copy?.querySelector(".count").textContent ?? null,
       liveMenuOpen: live.querySelector(".menu").matches(":popover-open"),
       liveSubOpen: live.querySelector(".sub").matches(":popover-open"),
-      blocked: document.querySelector(":modal") !== null
+      blocked: document.querySelector(":modal") !== null,
+      clicks: globalThis.clicks ?? 0,
+      copyFocused: copy !== null && document.activeElement === copy
     }
   })
 
@@ -27,10 +29,11 @@ const clickAt = async (page, locator) => {
 const markup =
   `<style>body { margin: 0; font: 14px system-ui; } main { display: flex; gap: 8px; padding: 24px; }</style>
     <button id="resume">Resume</button>
-    <div id="root" style="display: flex"></div>`
+    <div id="root" style="display: flex" tabindex="0" onclick="globalThis.clicks = (globalThis.clicks ?? 0) + 1"></div>
+    <form id="form"></form>`
 
 await run("pause", markup, async (page, expect) => {
-  await clickAt(page, page.locator("#root:not([inert]) .count"))
+  await clickAt(page, page.locator("#resume + #root .count"))
   const live = await scene(page)
   expect(
     live.model.count === 1 && live.model.heard === 1,
@@ -39,7 +42,7 @@ await run("pause", markup, async (page, expect) => {
   )
 
   await page.evaluate(() => globalThis.check.pause())
-  await clickAt(page, page.locator("[inert] .count"))
+  await clickAt(page, page.locator("#root + #root .count"))
   const clicked = await scene(page)
   expect(
     clicked.copy === "Count 5" && !clicked.liveShown,
@@ -47,9 +50,10 @@ await run("pause", markup, async (page, expect) => {
     clicked
   )
   expect(
-    clicked.model.count === 1 && clicked.model.heard === 1,
-    "a physical click on the copy reaches no live listener",
-    clicked.model
+    clicked.model.count === 1 && clicked.model.heard === 1 &&
+      clicked.clicks === live.clicks && !clicked.copyFocused,
+    "a physical click on the copy reaches no live listener, and doesn't focus the copy or run the container's handler",
+    clicked
   )
 
   await page.evaluate(() => document.dispatchEvent(new MouseEvent("click")))
@@ -78,7 +82,7 @@ await run("pause", markup, async (page, expect) => {
     resumed
   )
 
-  await clickAt(page, page.locator("#root:not([inert]) .close"))
+  await clickAt(page, page.locator("#resume + #root .close"))
   const closed = await scene(page)
   expect(
     !closed.model.dialog && !closed.blocked,
@@ -140,8 +144,8 @@ await run("pause", markup, async (page, expect) => {
     escaped
   )
 
-  await clickAt(page, page.locator("#root:not([inert]) .open-menu"))
-  await clickAt(page, page.locator("#root:not([inert]) .open-sub"))
+  await clickAt(page, page.locator("#resume + #root .open-menu"))
+  await clickAt(page, page.locator("#resume + #root .open-sub"))
   const nested = await scene(page)
   expect(
     nested.model.menu && nested.model.sub && nested.liveMenuOpen &&
@@ -151,7 +155,7 @@ await run("pause", markup, async (page, expect) => {
   )
   await page.evaluate(() => globalThis.check.pause())
   await page.waitForTimeout(150)
-  await clickAt(page, page.locator("[inert] .count"))
+  await clickAt(page, page.locator("#root + #root .count"))
   await page.mouse.click(400, 500)
   await page.waitForTimeout(100)
   const nestedPaused = await scene(page)
@@ -192,7 +196,7 @@ await run("pause", markup, async (page, expect) => {
     "a submenu the live Model opens while paused waits",
     waitingSub
   )
-  await clickAt(page, page.locator("[inert] .count"))
+  await clickAt(page, page.locator("#root + #root .count"))
   await clickAt(page, page.locator("#resume"))
   const subOpened = await scene(page)
   expect(
@@ -245,7 +249,7 @@ await run("pause", markup, async (page, expect) => {
   await page.evaluate(() => globalThis.check.dialog(false))
   await page.waitForTimeout(100)
 
-  await clickAt(page, page.locator("#root:not([inert]) .open-menu"))
+  await clickAt(page, page.locator("#resume + #root .open-menu"))
   const beforeSub = await scene(page)
   await page.evaluate(() => {
     const sub = document.querySelector("#root .sub")
@@ -328,4 +332,81 @@ await run("pause", markup, async (page, expect) => {
     "pausing and resuming before the open toggles arrive delivers the same toggles as no pause",
     { baseline, pausedAround, around }
   )
+
+  const cursors = (selectors) =>
+    page.evaluate((selectors) =>
+      selectors.map((selector) => {
+        const box = document.querySelector(selector).getBoundingClientRect()
+        const at = [box.x + box.width / 2, box.y + box.height / 2]
+        const hit = document.elementFromPoint(...at)
+        return {
+          hit: hit.shadowRoot?.elementFromPoint(...at).popover
+            ? "cover"
+            : hit.id || hit.localName,
+          cursor: getComputedStyle(hit).cursor
+        }
+      }), selectors)
+  await page.evaluate(
+    () => (globalThis.check.dialog(false), globalThis.check.sub(false))
+  )
+  await page.waitForTimeout(100)
+  await page.evaluate(() => globalThis.check.pause({ menu: true }))
+  await page.waitForTimeout(100)
+  const menuCursors = await cursors([
+    "#root + #root .count",
+    "#root + #root .menu"
+  ])
+  expect(
+    JSON.stringify(menuCursors) === JSON.stringify([
+      { hit: "root", cursor: "not-allowed" },
+      { hit: "cover", cursor: "not-allowed" }
+    ]),
+    "while paused the copy and a cover over its popover show not-allowed",
+    menuCursors
+  )
+  await clickAt(page, page.locator("#resume"))
+
+  await page.evaluate(() => globalThis.check.pauseForm())
+  const formCopy = await page.evaluate(() => {
+    const copy = document.querySelector("#form + #form")
+    return {
+      inert: copy?.hasAttribute("inert"),
+      shadow: copy?.shadowRoot !== null,
+      text: copy?.textContent
+    }
+  })
+  await page.evaluate(() => globalThis.check.resumeForm())
+  expect(
+    formCopy.inert && !formCopy.shadow && formCopy.text === "Sent 3" &&
+      (await page.locator("#form + #form").count()) === 0,
+    "a container that can't have a shadow root gets an inert copy",
+    formCopy
+  )
+
+  const failed = await page.evaluate(() => {
+    const show = HTMLElement.prototype.showPopover
+    HTMLElement.prototype.showPopover = function(options) {
+      // Only a cover is shown anchored to another popover.
+      if (options?.source) throw new Error("no cover")
+      return show.call(this, options)
+    }
+    try {
+      globalThis.check.pause({ menu: true })
+      return false
+    } catch {
+      return true
+    } finally {
+      HTMLElement.prototype.showPopover = show
+    }
+  })
+  const rolledBack = await scene(page)
+  expect(
+    failed && rolledBack.liveShown &&
+      (await page.locator("#root + #root").count()) === 0,
+    "a cover that fails to show fails the pause and leaves the page as it was",
+    { failed, rolledBack }
+  )
+}, {
+  // Reject HTML parsing sinks during pause, even without a Trusted Types default policy.
+  "content-security-policy": "require-trusted-types-for 'script'"
 })

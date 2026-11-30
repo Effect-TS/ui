@@ -844,10 +844,16 @@ describe("DevToolsServer", { concurrent: false }, () => {
           text(root.querySelector(".paused-label")) ===
             "Paused at #" + raced.paused
         )
-        assert.strictEqual(document.querySelectorAll("[inert]").length, 1)
+        assert.strictEqual(
+          document.querySelectorAll("[style*=not-allowed]").length,
+          1
+        )
         yield* agent.call("resume")
         yield* until(() => root.querySelector(".paused") === null)
-        assert.strictEqual(document.querySelectorAll("[inert]").length, 0)
+        assert.strictEqual(
+          document.querySelectorAll("[style*=not-allowed]").length,
+          0
+        )
 
         const outside = yield* agent.fails("show_entry", { seq: 10_000 })
         assert.include(outside, "not in the session's buffer")
@@ -1188,7 +1194,10 @@ describe("DevToolsServer", { concurrent: false }, () => {
         assert.isBelow(paused, rows[0].seq)
         assert.strictEqual(older.style.display, "none")
         assert.notStrictEqual(newer.style.display, "none")
-        assert.strictEqual(document.querySelectorAll("[inert]").length, 1)
+        assert.strictEqual(
+          document.querySelectorAll("[style*=not-allowed]").length,
+          1
+        )
       }).pipe(Effect.scoped),
     30_000
   )

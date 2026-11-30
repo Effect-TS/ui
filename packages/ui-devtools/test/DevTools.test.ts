@@ -678,7 +678,7 @@ describe("DevTools overlay", { concurrent: false }, () => {
       yield* open(root)
       yield* showActive(root)
       const copy = () =>
-        app.nextElementSibling?.hasAttribute("inert") === true
+        app.nextElementSibling?.shadowRoot != null
           ? app.nextElementSibling
           : null
       const show = () =>
@@ -718,7 +718,10 @@ describe("DevTools overlay", { concurrent: false }, () => {
       )
 
       yield* click(oldest(root, /Update UpdatedDraft$/))
-      assert.strictEqual(document.querySelectorAll("[inert]").length, 1)
+      assert.strictEqual(
+        document.querySelectorAll("[style*=not-allowed]").length,
+        1
+      )
       assert.strictEqual(
         Array.from(copy()!.querySelectorAll("p")).map((status) =>
           status.textContent
@@ -739,7 +742,8 @@ describe("DevTools overlay", { concurrent: false }, () => {
       const { app, root, services } = yield* mount("closed")
       yield* open(root)
       yield* showActive(root)
-      const inert = () => document.querySelectorAll("[inert]").length
+      const copies = () =>
+        document.querySelectorAll("[style*=not-allowed]").length
       yield* selectClickedSave(root)
       yield* click(
         HtmlLocator.getByRole(root, "button", { name: "Time travel" })
@@ -755,13 +759,13 @@ describe("DevTools overlay", { concurrent: false }, () => {
       yield* click(oldest(root, /Update UpdatedDraft$/))
       assert.strictEqual(app.style.getPropertyValue("display"), "none")
       assert.strictEqual(other.style.getPropertyValue("display"), "")
-      assert.strictEqual(inert(), 1)
+      assert.strictEqual(copies(), 1)
 
       yield* click(
         HtmlLocator.getByRole(root, "button", { name: "Resume the live page" })
       )
       assert.strictEqual(app.style.getPropertyValue("display"), "")
-      assert.strictEqual(inert(), 0)
+      assert.strictEqual(copies(), 0)
 
       yield* click(oldest(root, /Update UpdatedDraft$/))
       yield* click(
@@ -769,10 +773,10 @@ describe("DevTools overlay", { concurrent: false }, () => {
       )
       assert.strictEqual(other.style.getPropertyValue("display"), "none")
       assert.strictEqual(app.style.getPropertyValue("display"), "")
-      assert.strictEqual(inert(), 1)
+      assert.strictEqual(copies(), 1)
       yield* Scope.close(scope, Exit.void)
       yield* settle
-      assert.strictEqual(inert(), 0)
+      assert.strictEqual(copies(), 0)
       assert.isNull(root.querySelector(".paused"))
     }))
 
@@ -816,7 +820,7 @@ describe("DevTools overlay", { concurrent: false }, () => {
         HtmlLocator.getByRole(root, "button", { name: "Time travel" })
       )
       const copy = app.nextElementSibling!
-      assert.isTrue(copy.hasAttribute("inert"))
+      assert.isNotNull(copy.shadowRoot)
       assert.strictEqual(
         Array.from(copy.querySelectorAll("span"), (node) => node.textContent)
           .join(),

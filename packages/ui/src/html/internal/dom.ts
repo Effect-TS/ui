@@ -75,7 +75,10 @@ const boxOf = (
 const isDialog = (node: globalThis.Node): node is HTMLDialogElement =>
   (node as globalThis.Element).localName === "dialog"
 
-const matches = (element: globalThis.Element, selector: string): boolean => {
+export const matches = (
+  element: globalThis.Element,
+  selector: string
+): boolean => {
   try {
     return element.matches(selector)
   } catch {

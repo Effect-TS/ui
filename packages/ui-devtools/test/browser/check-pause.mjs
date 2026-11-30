@@ -3,7 +3,7 @@ import { run } from "./run.mts"
 const scene = (page) =>
   page.evaluate(() => {
     const live = document.getElementById("root")
-    const copy = live.nextElementSibling?.hasAttribute("inert")
+    const copy = live.nextElementSibling?.shadowRoot
       ? live.nextElementSibling
       : null
     const describe = (root) =>
@@ -24,10 +24,33 @@ const scene = (page) =>
       .getBoundingClientRect()
     const x = Math.max(panel.left, dialog.left) + 4
     const y = Math.max(panel.top, dialog.top) + 4
-    copy?.removeAttribute("inert")
     const hit = document.elementFromPoint(x, y)
-    copy?.setAttribute("inert", "")
+    const cursor = (element) => {
+      const box = element.getBoundingClientRect()
+      const at = [box.x + box.width / 2, box.y + box.height / 2]
+      let hit = document.elementFromPoint(...at)
+      if (hit === copy) hit = copy.shadowRoot.elementFromPoint(...at)
+      return (hit === frame
+        ? "frame"
+        : hit === copy
+        ? "copy"
+        : hit.popover
+        ? "cover"
+        : hit.localName) + " " + getComputedStyle(hit).cursor
+    }
+    const shown = copy ?? live
     return {
+      cursors: [
+        cursor(shown.querySelector("main > button")),
+        cursor(shown.querySelector("dialog")),
+        cursor(shown.querySelector("[popover]:not(dialog)")),
+        cursor(frame)
+      ],
+      styles: [
+        document.documentElement.getAttribute("style"),
+        document.body.getAttribute("style"),
+        live.style.cursor
+      ],
       panelOnTop: x > Math.min(panel.right, dialog.right) ||
         y > Math.min(panel.bottom, dialog.bottom) ||
         hit === frame,
@@ -35,7 +58,8 @@ const scene = (page) =>
       liveShown: getComputedStyle(live).display !== "none",
       live: describe(live),
       copy: describe(copy),
-      inert: document.querySelectorAll("[inert]").length,
+      inert: document.querySelectorAll("[inert]").length +
+        (copy?.shadowRoot.querySelectorAll("[inert]").length ?? 0),
       blocked: document.querySelector(":modal") !== null
     }
   })
@@ -66,6 +90,7 @@ await run("pause", async ({ browser, expect, failures, url }) => {
     "the Time travel toggle has its tooltip",
     tooltip
   )
+  const before = await scene(page)
   await travel.click({ timeout: 5_000 })
   await frame.getByRole("button", { name: "Resume the live page" }).waitFor()
   await frame.locator(".row-button", { hasText: "ClickedOpenDialog" }).first()
@@ -86,7 +111,7 @@ await run("pause", async ({ browser, expect, failures, url }) => {
   expect(paused.copy?.menu === true, "the copy's popover shows", paused.copy)
   expect(
     !paused.blocked && paused.inert === 1,
-    "nothing is a modal and only the copy is inert",
+    "nothing is a modal and only the copy's content is inert",
     paused
   )
   expect(
@@ -98,6 +123,18 @@ await run("pause", async ({ browser, expect, failures, url }) => {
   await frame.getByRole("button", { name: "Close the inspector" }).click()
   await frame.getByRole("button", { name: "Open the Effect UI inspector" })
     .waitFor()
+  const collapsed = await scene(page)
+  expect(
+    JSON.stringify(collapsed.cursors.slice(0, 3)) ===
+        JSON.stringify([
+          "copy not-allowed",
+          "cover not-allowed",
+          "cover not-allowed"
+        ]) &&
+      collapsed.cursors[3].startsWith("frame "),
+    "with the panel closed, the copy, its dialog and its menu show not-allowed and the launcher keeps its cursors",
+    collapsed
+  )
   const badge = await frame.locator(".launch .paused-label").textContent()
   expect(
     /^Paused at #\d+$/.test(badge ?? ""),
@@ -120,6 +157,12 @@ await run("pause", async ({ browser, expect, failures, url }) => {
     null
   )
   const resumed = await scene(page)
+  expect(
+    JSON.stringify(resumed.styles) === JSON.stringify(before.styles) &&
+      resumed.cursors[0] === "button default",
+    "Resume leaves no cursor style behind",
+    { resumed, before: before.styles }
+  )
   expect(
     resumed.copy === null && resumed.inert === 0 && resumed.liveShown,
     "Resume restores the live root",
