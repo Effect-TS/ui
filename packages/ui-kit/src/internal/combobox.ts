@@ -1867,7 +1867,7 @@ export const make = <P, E, V extends string = string>(
       chipsDrawn = true
       return inside(b)
         .attrs({
-          role: values.length > 0 ? "toolbar" : undefined,
+          role: "toolbar",
           "data-combobox-chips": owner
         })
         .on("mousedown", pressGroup, { preventDefault: true })
@@ -1965,7 +1965,7 @@ export const make = <P, E, V extends string = string>(
           holdExit: props.holdExit === true,
           inputInPopup: inPopup,
           modal,
-          hide: dismissable && topLayer,
+          hide: dismissable && modal,
           touch: model.openMethod === "touch",
           pressing: model.pressing,
           finalFocus: props.finalFocus !== false,

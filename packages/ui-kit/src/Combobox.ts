@@ -502,9 +502,10 @@ const propsSchema = <S extends Schema.Codec<string, string>>(value: S) => {
  *   left out, the nearest `DirectionProvider`'s or, without one, the CSS
  *   `direction` of the chips for the chip keys, and of the popup or an
  *   inline list for the item keys.
- * - `modal`: while open, the page doesn't scroll and a press outside only
- *   closes the popup. With `inputInPopup`, the popup is also a modal
- *   dialog that Tab doesn't leave. False when left out.
+ * - `modal`: while open, the page doesn't scroll, a press outside only
+ *   closes the popup, and the rest of the page is hidden from assistive
+ *   technology. With `inputInPopup`, the popup is also a modal dialog that
+ *   Tab doesn't leave. False when left out.
  * - `dismissLabel`: the name of the visually hidden dismiss button in the
  *   popup. `"Dismiss"` when left out.
  * - `removedLabel`: announced after a chip's label once `value` drops
@@ -787,7 +788,7 @@ export const makeCombobox = <V extends string>(
  *   left out when the builder has a name or text children, and is a
  *   `title` when a child is a component, so text the component renders
  *   still wins
- * - `chips`: `role="toolbar"` while a value is selected, and a visually
+ * - `chips`: `role="toolbar"`, and a visually
  *   hidden `role="status"` that says which chip `value` lost last
  * - `chip`: `tabindex="-1"`, and `aria-keyshortcuts="Backspace Delete"`
  *   unless `disabled` or `readOnly`
