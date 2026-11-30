@@ -321,6 +321,22 @@ message: `s.resolve(SaveNote, NoteEditorMessage.SucceededSaveNote({ note }))`.
 A mapped Command takes its own value in `s.resolve`, or its typed error in
 `s.fail`, and the mapping runs in the test.
 
+#### Issue Commands from an instance that stays mounted
+
+Every Command run belongs to the instance that issued it. On unmount, the
+runtime requests interruption of started runs and cancels pending runs,
+regardless of the Command's kind or mode.
+
+Issue an optimistic row delete from the list. If the row issues it, the
+patch removes the row, interrupting the delete; the patch rolls back and
+the row reappears. Issue a save from the layout if it must outlive the page.
+For the row's own optimistic delete, the message log links the interruption
+back to the delete update.
+
+Wrapping a handler in `Effect.uninterruptible` lets a started run finish
+after unmount, but its result or failure reaches no `update`. It cannot
+preserve a pending run, such as one queued behind its group.
+
 #### Tracing a workflow
 
 Each Command run has its own span, and its work and RPCs are children of it.

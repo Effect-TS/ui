@@ -1591,6 +1591,126 @@ describe("Runtime", () => {
         assert.strictEqual(server.requests, 2)
       })))
 
+    it.effect("a row's teardown names the update whose query patch removed it, a close that shares the render, and nothing when two patches share it", () =>
+      Effect.gen(function*() {
+        class GetIds extends Query.Service<GetIds>()("ids/GetIds", {
+          success: Schema.Array(Schema.String),
+          staleTime: "Infinity"
+        }) {}
+        // Never-ending writes: only their optimistic patches matter here.
+        class Remove extends Command.Service<Remove>()("ids/Remove", {
+          args: { id: Schema.String },
+          optimistic: ({ id }) => [
+            GetIds.patch({}, (ids) => ids.filter((x) => x !== id))
+          ]
+        }) {}
+        class Append extends Command.Service<Append>()("ids/Append", {
+          args: {},
+          optimistic: () => [GetIds.patch({}, (ids) => [...ids, "c"])]
+        }) {}
+        const Row = Component.define({
+          name: "Row",
+          props: Schema.Struct({ id: Schema.String }),
+          model: Schema.Null,
+          message: Schema.Null
+        }).make({
+          init: () => null,
+          update: ($) => $.run(Remove.make({ id: $.props.id })),
+          view: (h) =>
+            h.el("button").on("click", null).children("delete " + h.props.id)
+        })
+        // A sibling of the list, so its updates don't render the list early.
+        const Toolbar = Component.define({
+          name: "Toolbar",
+          model: Schema.Null,
+          message: Schema.Literals(["Append", "Remove"])
+        }).make({
+          init: () => null,
+          update: ($, message) =>
+            $.run(
+              message === "Append" ? Append.make() : Remove.make({ id: "a" })
+            ),
+          view: (h) =>
+            h.el("div", [
+              h.el("button").on("click", "Append").children("append"),
+              h.el("button").on("click", "Remove").children("remove a")
+            ])
+        })
+        const List = Component.define({
+          name: "List",
+          model: Schema.Boolean,
+          message: Schema.Literal("Close"),
+          queries: { ids: { query: GetIds, args: () => ({}) } }
+        }).make({
+          init: () => true,
+          update: () => false,
+          view: (h, open) =>
+            h.el("div", [
+              h.el("button").on("click", "Close").children("close"),
+              ...(open
+                ? AsyncResult.getOrElse(h.queries.ids, () => []).map((id) =>
+                  Row(h, { key: id, props: { id } })
+                )
+                : [])
+            ])
+        })
+        const App = Component.define({
+          name: "App",
+          model: Schema.Null,
+          message: Schema.Null
+        }).make({
+          init: () => null,
+          update: ($) => $.model,
+          view: (h) =>
+            h.el("main", [Toolbar(h, { props: {} }), List(h, { props: {} })])
+        })
+        const teardown = Effect.fnUntraced(
+          function*(by: string, ...clicks: ReadonlyArray<string>) {
+            const root = yield* TestHost.mount(App, {})
+            yield* TestHost.settle
+            for (const text of clicks) click(root, text)
+            yield* TestHost.settle
+            const at = (tag: string, path: string) =>
+              root.log().find((entry) =>
+                entry._tag === tag && "path" in entry && entry.path === path
+              )
+            const unmounted = at("Unmounted", "/App/List[]/Row[a]")
+            assert.isDefined(unmounted, clicks.join())
+            return [
+              unmounted.causedBy,
+              at("CommandInterrupted", "/App/List[]/Row[a]")?.causedBy,
+              at("Update", by)?.seq
+            ]
+          },
+          Effect.provide(
+            Layer.mergeAll(
+              Remove.toLayer(() => Effect.never),
+              Append.toLayer(() => Effect.never)
+            ).pipe(
+              Layer.provideMerge(
+                GetIds.toLayer(() => Effect.succeed(["a", "b"]))
+              )
+            )
+          )
+        )
+        const [unmounted, interrupted, own] = yield* teardown(
+          "/App/List[]/Row[a]",
+          "delete a"
+        )
+        assert.isDefined(own)
+        assert.deepStrictEqual([unmounted, interrupted], [own, own])
+        // The later append's patch doesn't replace the close's cause.
+        const [byClose, , close] = yield* teardown(
+          "/App/List[]",
+          "close",
+          "append"
+        )
+        assert.strictEqual(byClose, close)
+        // Distinct query origins share this render, so teardown stays unattributed.
+        const [byRemove] = yield* teardown("", "append", "remove a")
+        assert.strictEqual(byRemove, undefined)
+      }).pipe(provideHost))
+
     it.effect("a removed branch doesn't start a queued Stream Command while a sibling's cleanup holds its close", () =>
       provideHost(Effect.gen(function*() {
         const finish = yield* Deferred.make<void>()
@@ -3581,6 +3701,73 @@ describe("Runtime", () => {
           "CommandInterrupted"
         ])
       })))
+
+    it.effect("a query result that reaches a mounting instance doesn't become the cause of its next render", () => {
+      class GetN extends Query.Service<GetN>()("test/GetN", {
+        success: Schema.Number,
+        staleTime: "Infinity"
+      }) {
+        static readonly layer = this.toLayer(() => Effect.succeed(1))
+      }
+      const Work = Command.make(
+        "test/Work",
+        { args: {} },
+        () => Effect.never
+      )
+      const Spinner = Component.define({
+        name: "Spinner",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.text("")
+      })
+      // A cached result reaches the row as it mounts, in the render caused by Add.
+      const Row = Component.define({
+        name: "Row",
+        model: Schema.Null,
+        message: Schema.Null,
+        queries: { n: { query: GetN, args: () => ({}) } }
+      }).make({
+        init: () => null,
+        update: ($) => $.run(Work.make()),
+        view: (h) =>
+          h.el("button").on("click", null).children(
+            "work",
+            h.isRunning(Work) ? Spinner(h, { props: {} }) : null
+          )
+      })
+      const List = Component.define({
+        name: "List",
+        model: Schema.Boolean,
+        message: Schema.Literal("Add"),
+        queries: { n: { query: GetN, args: () => ({}) } }
+      }).make({
+        init: () => false,
+        update: () => true,
+        view: (h, shown) =>
+          h.el("div", [
+            h.el("button").on("click", "Add").children("add"),
+            shown ? Row(h, { props: {} }) : null
+          ])
+      })
+      return provideHost(
+        Effect.gen(function*() {
+          const root = yield* TestHost.mount(List, {})
+          yield* TestHost.settle
+          click(root, "add")
+          yield* TestHost.settle
+          click(root, "work")
+          yield* TestHost.settle
+          const add = root.log().find((entry) => entry._tag === "Update")!
+          const spinner = root.log().find((entry) =>
+            entry._tag === "Mounted" && entry.path === "/List/Row[]/Spinner[]"
+          )!
+          assert.notStrictEqual(spinner.causedBy, add.seq)
+        }).pipe(Effect.provide(GetN.layer))
+      )
+    })
 
     it.effect("a run logs CommandStarted with its span, and its CommandInterrupted names what stopped it", () =>
       provideHost(Effect.gen(function*() {

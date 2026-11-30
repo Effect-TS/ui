@@ -33,6 +33,9 @@ export const make = (
 ): Recording => {
   const numbers = new WeakMap<Kernel.Instance, number>()
   const seqs = new WeakMap<Kernel.Instance, number>()
+  // Pending render cause: positive seq for model/props, negative for queries,
+  // zero for distinct query origins. Model/props take precedence. Seqs start
+  // at 1; rendering restores positive seqs and omits zero from the log.
   const causes = new WeakMap<Kernel.Instance, number>()
   const outer: Array<number | Starting | undefined> = []
   let born = 0
@@ -103,7 +106,8 @@ export const make = (
     switch (draft._tag) {
       case "Render": {
         outer.push(origin, starting)
-        origin = causes.get(inst)
+        const stored = causes.get(inst)
+        origin = stored ? Math.abs(stored) : undefined
         causes.delete(inst)
         starting = undefined
         depth++
@@ -155,8 +159,18 @@ export const make = (
         seqs.set(inst, next)
         break
       }
+      // A mounting instance's first render emits no `Render` to consume a cause.
+      case "QueryChanged": {
+        if (origin === undefined || inst.rendered === undefined) break
+        const was = causes.get(inst)
+        if (was === undefined) causes.set(inst, -origin)
+        else if (was < 0 && was !== -origin) causes.set(inst, 0)
+        break
+      }
       case "PropsChanged": {
-        if (origin !== undefined) causes.set(inst, origin)
+        if (origin !== undefined && inst.rendered !== undefined) {
+          causes.set(inst, origin)
+        }
         break
       }
       case "Mounted": {
