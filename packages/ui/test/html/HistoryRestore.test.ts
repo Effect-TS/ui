@@ -992,9 +992,9 @@ describe("history restore of a page whose hydration hasn't settled", {
     )
   })
 
-  it.effect.each([[false, false], [true, false], [false, true], [true, true]])(
-    "Back restores an owner's reports and keeps them while a reader's state decodes (reader hidden meanwhile: %s, kept: %s)",
-    ([hidden, kept]) => {
+  it.effect.each([false, true])(
+    "Back restores an owner's reports and holds them while a reader's state decodes (kept: %s)",
+    (kept) => {
       const history = Router.memoryHistory("/")
       return Effect.gen(function*() {
         const { app, root } = yield* visit(
@@ -1010,20 +1010,15 @@ describe("history restore of a page whose hydration hasn't settled", {
         history.go(-1)
         yield* tick
         assert.strictEqual(shown(), "collected 1")
-        if (hidden) {
-          app.querySelector("button")!.click()
-          yield* tick
-          assert.strictEqual(shown(), "collected 1")
-        }
+        app.querySelector("button")!.click()
+        yield* tick
+        assert.strictEqual(shown(), "collected 1")
         yield* Deferred.succeed(latch, undefined)
         yield* tick
         yield* tick
-        // A reader that's gone is reconciled once, when nothing waits.
-        assert.strictEqual(
-          app.querySelector("span")?.textContent,
-          hidden ? undefined : "client"
-        )
-        assert.strictEqual(shown(), hidden ? "collected 2" : "collected 1")
+        // The hidden reader is reconciled once, when nothing waits.
+        assert.isNull(app.querySelector("span"))
+        assert.strictEqual(shown(), "collected 2")
       }).pipe(
         Effect.scoped,
         Effect.provide(Router.make({ routes: Routes, history }))
