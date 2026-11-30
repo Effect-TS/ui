@@ -239,22 +239,13 @@
  * @stability experimental
  * @since 0.1.0
  */
-import type * as Component from "@effect/ui/Component"
 import * as Html from "@effect/ui/html/Html"
-import * as Subscription from "@effect/ui/Subscription"
 import * as UiSchema from "@effect/ui/UiSchema"
-import * as View from "@effect/ui/View"
+import { escape } from "effect/RegExp"
 import * as Schema from "effect/Schema"
-import * as Stream from "effect/Stream"
-import { defaults, flag, textInputDefaults } from "./internal/attributes.ts"
-import { CalendarLocale, formatterOf } from "./internal/calendar.ts"
-import { input as hiddenInput } from "./internal/formInputs.ts"
-import {
-  cached,
-  formatControls,
-  type Locale as LocaleOption,
-  toAsciiDigits
-} from "./internal/number.ts"
+import { formatterOf } from "./internal/calendar.ts"
+import { cached, formatControls, type Locale } from "./internal/number.ts"
+import * as TextField from "./internal/textField.ts"
 
 /**
  * A time of day with no day or time zone: `"HH:mm"`, or `"HH:mm:ss"` when the
@@ -328,15 +319,11 @@ export const timeOfDayParts = (time: TimeOfDay): {
 export const formatTimeOfDay = (
   time: TimeOfDay,
   options?: {
-    readonly locale?: LocaleOption
+    readonly locale?: Locale
     readonly hourCycle?: HourCycle | undefined
     readonly seconds?: boolean | undefined
   }
-): string => {
-  const { hour, minute, second } = timeOfDayParts(time)
-  return clockOf(options?.locale, options?.hourCycle, options?.seconds === true)
-    .formatter.format(new Date(Date.UTC(1970, 0, 1, hour, minute, second)))
-}
+): string => format(clockOf(options ?? {}), time)
 
 const HourCycle = Schema.Literals(["h12", "h23"])
 
@@ -366,14 +353,9 @@ type HourCycle = typeof HourCycle.Type
  */
 export const TimeFieldProps = Schema.Struct({
   value: Schema.NullOr(TimeOfDay),
-  locale: Schema.optional(CalendarLocale),
   hourCycle: Schema.optional(HourCycle),
   seconds: Schema.optional(Schema.Boolean),
-  name: Schema.optional(Schema.String),
-  form: Schema.optional(Schema.String),
-  disabled: Schema.optional(Schema.Boolean),
-  readOnly: Schema.optional(Schema.Boolean),
-  required: Schema.optional(Schema.Boolean)
+  ...TextField.PropsFields
 })
 
 /**
@@ -412,32 +394,12 @@ export const TimeFieldEvents = UiSchema.TaggedEnum({
  */
 export type TimeFieldEvents = typeof TimeFieldEvents.Type
 
-const TimeFieldModel = Schema.Struct({
-  draft: Schema.NullOr(Schema.String)
-})
-
-type TimeFieldModel = typeof TimeFieldModel.Type
-
-const TimeFieldMessage = UiSchema.TaggedEnum({
-  UpdatedInput: { value: Schema.String },
-  BlurredInput: { disabled: Schema.Boolean },
-  PressedEnter: {}
-})
-
-type TimeFieldMessage = typeof TimeFieldMessage.Type
-
-type TimeFieldUpdate = Component.Update<
-  TimeFieldModel,
-  TimeFieldMessage,
-  TimeFieldEvents,
-  TimeFieldProps
->
-
 interface Clock {
   readonly formatter: Intl.DateTimeFormat
   readonly pattern: string
   readonly reader: RegExp
   readonly am: string
+  readonly seconds: boolean
 }
 
 const patternOf: Record<string, string> = {
@@ -447,17 +409,29 @@ const patternOf: Record<string, string> = {
   dayPeriod: "am"
 }
 
-const escape = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const readerOf: Record<string, string> = {
+  hour: "(?<h>\\d{1,2})",
+  minute: "(?<m>\\d{2})",
+  second: "(?<s>\\d{2})"
+}
 
-const atHour = (hour: number): Date => new Date(Date.UTC(1970, 0, 1, hour))
+const am = new Date(Date.UTC(1970, 0, 1, 1))
+const pm = new Date(Date.UTC(1970, 0, 1, 13))
+
+const periodOf = (parts: ReadonlyArray<Intl.DateTimeFormatPart>): string =>
+  parts.find((part) => part.type === "dayPeriod")?.value.replace(
+    formatControls,
+    ""
+  ).trim() ?? ""
 
 const clocks = new Map<string, Clock>()
 
 const clockOf = (
-  locale: LocaleOption,
-  hourCycle: HourCycle | undefined,
-  seconds: boolean
+  { hourCycle, locale, seconds = false }: {
+    readonly locale?: Locale
+    readonly hourCycle?: HourCycle | undefined
+    readonly seconds?: boolean | undefined
+  }
 ): Clock =>
   cached(clocks, { locale, hourCycle, seconds }, () => {
     const cycle = hourCycle ??
@@ -468,43 +442,36 @@ const clockOf = (
       second: seconds ? "2-digit" : undefined,
       hourCycle: cycle === "h11" || cycle === "h12" ? "h12" : "h23"
     })
-    const periodAt = (hour: number) =>
-      formatter.formatToParts(atHour(hour)).find((part) =>
-        part.type === "dayPeriod"
-      )?.value.replace(formatControls, "").trim() ?? ""
-    const am = periodAt(1)
+    const parts = formatter.formatToParts(am)
+    const amName = periodOf(parts)
     let pattern = ""
     let reader = ""
-    for (const { type, value } of formatter.formatToParts(atHour(1))) {
+    for (const { type, value } of parts) {
       const literal = value.replace(formatControls, "")
       pattern += patternOf[type] ?? literal
-      reader += type === "hour"
-        ? "(?<h>\\d{1,2})"
-        : type === "minute"
-        ? "(?<m>\\d{2})"
-        : type === "second"
-        ? "(?<s>\\d{2})"
-        : type === "dayPeriod"
-        ? "(?<p>" + escape(am) + "|" + escape(periodAt(13)) + ")"
-        : "\\s*" + escape(literal.trim()) + "\\s*"
+      reader += readerOf[type] ?? (type === "dayPeriod"
+        ? "(?<p>" + escape(amName) + "|" +
+          escape(periodOf(formatter.formatToParts(pm))) + ")"
+        : "\\s*" + escape(literal.trim()) + "\\s*")
     }
     return {
       formatter,
       pattern,
       reader: new RegExp("^" + reader + "$", "iu"),
-      am: am.toLowerCase()
+      am: amName.toLowerCase(),
+      seconds
     }
   })
+
+const format = ({ formatter }: Clock, time: TimeOfDay): string =>
+  formatter.format(new Date("1970-01-01T" + time + "Z"))
 
 const fullTime = /^(?<h>\d{1,2}):(?<m>\d{2})(?::(?<s>\d{2}))?$/
 
 const pad = (value: number): string => String(value).padStart(2, "0")
 
-const parseTime = (
-  text: string,
-  { am, reader }: Clock,
-  seconds: boolean
-): TimeOfDay | null => {
+const parseTime = (text: string, props: TimeFieldProps): TimeOfDay | null => {
+  const { am, reader, seconds } = clockOf(props)
   const groups = (fullTime.exec(text) ?? reader.exec(text))?.groups
   if (groups === undefined || (!seconds && groups.s !== undefined)) return null
   let hour = Number(groups.h)
@@ -519,34 +486,6 @@ const parseTime = (
     : (pad(hour) + ":" + pad(minute) +
       (second === 0 ? "" : ":" + pad(second))) as TimeOfDay
 }
-
-const isLocked = (props: TimeFieldProps): boolean =>
-  props.disabled === true || props.readOnly === true
-
-const idle: TimeFieldModel = { draft: null }
-
-const commit = ($: TimeFieldUpdate, keepOnInvalid: boolean) => {
-  if ($.model.draft === null) return $.model
-  const { hourCycle, locale, seconds = false } = $.props
-  const text = toAsciiDigits($.model.draft.replace(formatControls, ""), locale)
-    .trim()
-  const time = text === ""
-    ? null
-    : parseTime(text, clockOf(locale, hourCycle, seconds), seconds)
-  if (time === null && text !== "") return keepOnInvalid ? $.model : idle
-  // Compare with `value`, not the text shown, so seconds hidden without
-  // `seconds` survive a blur.
-  return time === $.props.value
-    ? idle
-    : $.set(idle).emit(TimeFieldEvents.Committed({ time }))
-}
-
-// A browser may not fire blur when a focused input is disabled, so drop the
-// draft here.
-const lostFocus = Subscription.make(
-  "lostFocus",
-  Stream.make(TimeFieldMessage.BlurredInput({ disabled: true }))
-)
 
 /**
  * A headless time field. Call it with the consumer's `h`, the `props`, and a
@@ -579,85 +518,30 @@ const lostFocus = Subscription.make(
 export const TimeField = Html.component({
   name: "TimeField",
   props: TimeFieldProps,
-  model: TimeFieldModel,
-  message: TimeFieldMessage,
+  model: TextField.Model,
+  message: TextField.Message,
   events: TimeFieldEvents,
   restore: false
 }).make({
-  init: () => idle,
-  update: {
-    UpdatedInput: ($, { value }) =>
-      isLocked($.props) ? $.model : { draft: value },
-    BlurredInput: ($, { disabled }) =>
-      disabled || isLocked($.props) ? idle : commit($, false),
-    PressedEnter: ($) => isLocked($.props) ? $.model : commit($, true)
-  },
-  subscriptions: ({ model, props }) => [
-    model.draft !== null && props.disabled === true && lostFocus
-  ],
+  init: TextField.init,
+  update: TextField.update(
+    parseTime,
+    (props: TimeFieldProps) => props.value,
+    (time) => TimeFieldEvents.Committed({ time })
+  ),
+  subscriptions: TextField.subscriptions,
   parts: (p, model) => {
-    const props = p.props
-    const disabled = props.disabled === true
-    const readOnly = props.readOnly === true
-    const required = props.required === true
-    const locked = disabled || readOnly
-    const value = props.value
-    const seconds = props.seconds === true
-    const { pattern } = clockOf(props.locale, props.hourCycle, seconds)
-    const inputValue = model.draft !== null && !disabled
-      ? model.draft
-      : value === null
-      ? ""
-      : formatTimeOfDay(value, props)
-    const formValue = value ?? ""
-    const hidden = props.name === undefined ? undefined : View.toNode(
-      hiddenInput()
-        .attrs({
-          type: "hidden",
-          name: props.name,
-          form: props.form,
-          value: formValue
-        })
-        .value(formValue)
-        .disabled(disabled)
-    )
+    const { value } = p.props
+    const clock = clockOf(p.props)
     return {
       value,
-      inputValue,
-      pattern,
-      disabled,
-      readOnly,
-      required,
-      input: p.part("input", (b) =>
-        b
-          .attrs({
-            type: "text",
-            name: undefined,
-            form: props.form,
-            required: flag(required),
-            readonly: flag(readOnly),
-            "aria-disabled": undefined,
-            "data-disabled": flag(disabled),
-            "data-readonly": flag(readOnly),
-            "data-required": flag(required)
-          })
-          .disabled(disabled)
-          .value(inputValue)
-          .on("input", ({ value }) => TimeFieldMessage.UpdatedInput({ value }))
-          .on("blur", (payload) =>
-            TimeFieldMessage.BlurredInput({
-              disabled: payload.disabled === true
-            }))
-          .on("keydown", ({ alt, composing, ctrl, key, meta, shift }) =>
-            !locked && !composing && !alt && !ctrl && !meta && !shift &&
-              key === "Enter"
-              ? TimeFieldMessage.PressedEnter()
-              : undefined)
-          .forward((node) => {
-            return new Html.Element<TimeFieldMessage>("span")
-              .attr("style", "display:contents")
-              .children(defaults(node, textInputDefaults), hidden)
-          }))
+      pattern: clock.pattern,
+      ...TextField.parts(
+        p,
+        model,
+        value === null ? "" : format(clock, value),
+        value ?? ""
+      )
     }
   }
 })
