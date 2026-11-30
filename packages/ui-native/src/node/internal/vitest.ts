@@ -115,7 +115,10 @@ const install = () => {
       }
       const found =
         fork !== undefined && /^react-native(?:\/|$)/.test(specifier)
-          ? next(fork + specifier.slice(12), { ...context, parentURL: app })
+          ? next(specifier.replace("react-native", fork), {
+            ...context,
+            parentURL: app
+          })
           : next(specifier, context)
       const url = isNative(found.url)
         ? pick(fileURLToPath(found.url).slice(0, -3), variants)

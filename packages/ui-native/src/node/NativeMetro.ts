@@ -23,7 +23,7 @@ import * as Fs from "node:fs"
 import * as Module from "node:module"
 import * as Path from "node:path"
 import { fileURLToPath } from "node:url"
-import { prebundle } from "./internal/prebundle.ts"
+import { cacheDir, prebundle } from "./internal/prebundle.ts"
 import { installTextDecoder } from "./internal/textDecoder.ts"
 import type { Settings } from "./internal/transformer.ts"
 import { variable } from "./internal/transformer.ts"
@@ -183,10 +183,7 @@ const withTextDecoder = <Config extends MetroConfig>(
 ): Config => {
   const minor = reactNativeMinor(config.projectRoot)
   if (minor === undefined || minor >= 88) return config
-  const dir = Path.join(
-    config.projectRoot,
-    "node_modules/.cache/@effect/ui-native"
-  )
+  const dir = cacheDir(config.projectRoot)
   const file = Path.join(dir, "text-decoder.js")
   const code = `(${installTextDecoder})(globalThis);\n`
   Fs.mkdirSync(dir, { recursive: true })

@@ -1,6 +1,10 @@
 import * as Path from "node:path"
 import type { MetroConfig, ResolveRequest } from "../NativeMetro.ts"
 
+/** Where `withEffectUi` writes the files it generates. @internal */
+export const cacheDir = (root: string): string =>
+  Path.join(root, "node_modules/.cache/@effect/ui-native")
+
 // Bare or external asset import resolved by Metro from its original importer.
 export interface DeferredAsset {
   readonly moduleName: string
@@ -84,10 +88,7 @@ export const prebundle = async (
   readonly assets: ReadonlyMap<string, DeferredAsset>
 }> => {
   const { build } = await import("vite")
-  const outDir = Path.join(
-    config.projectRoot,
-    "node_modules/.cache/@effect/ui-native"
-  )
+  const outDir = cacheDir(config.projectRoot)
   const file = `main.${platform}.js`
   const sourceExts = config.resolver?.sourceExts ??
     ["js", "jsx", "json", "ts", "tsx"]

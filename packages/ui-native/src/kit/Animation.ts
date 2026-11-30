@@ -752,7 +752,6 @@ const install = () => {
   props.set("animationSource", setSource)
   props.set("animationName", setName)
   commits.add(flush)
-  listeners.add(relay)
 }
 
 const installSticky = () => {
@@ -822,6 +821,7 @@ const driverOf = (host: Native.ViewHost): Driver | null => {
     const module: AnimatedModule | undefined = (host.os !== "android"
       ? host.device.module("NativeAnimatedTurboModule")
       : null) ?? host.device.module("NativeAnimatedModule")
+    if (module != null && host.os === "macos") listeners.add(relay)
     drivers.set(
       host,
       d = module == null ? null : {

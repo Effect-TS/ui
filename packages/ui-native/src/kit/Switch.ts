@@ -133,8 +133,8 @@ const switchBase = Native.defineView(
   () => new Native.Element<any, never, SwitchEvents, "switch">("switch"),
   {
     viewName: (_, host) =>
-      host.os !== "android" ? "RCTSwitch" : "AndroidSwitch",
-    defaults: (host) => host.os !== "android" ? iosDefaults : defaults,
+      host.os === "android" ? "AndroidSwitch" : "RCTSwitch",
+    defaults: (host) => host.os === "android" ? defaults : iosDefaults,
     props: {
       value(n, value, host) {
         const ios = host.os !== "android"

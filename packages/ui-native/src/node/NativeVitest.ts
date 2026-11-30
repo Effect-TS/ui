@@ -106,7 +106,9 @@ export const plugin = (options?: Options | undefined): Plugin => {
     async resolveId(source, importer, resolveOptions) {
       const fork = platform === "macos" && /^react-native(?:\/|$)/.test(source)
       if (!fork && source !== "react-native/asset-registry") return null
-      const name = fork ? "react-native-macos" + source.slice(12) : source
+      const name = fork
+        ? source.replace("react-native", "react-native-macos")
+        : source
       const from = fork ? Path.join(root, "package.json") : importer
       const resolve = (id: string) =>
         this.resolve(id, from, { ...resolveOptions, skipSelf: true }).catch(
