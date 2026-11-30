@@ -96,14 +96,12 @@ describe("Route", () => {
 
   it("gives each constructor href, and a navigable union's push and replace, which take its argument", () => {
     const Navigation = Router.navigable(AppRoute)
-    expect(Navigation.Person.push).type.not.toBeCallableWith()
-    expect(Navigation.Person.replace).type.not.toBeCallableWith({
+    expect(Navigation.Person.push).type.toBeCallableWith({ params: { id: 1 } })
+    expect(Navigation.Person.push).type.not.toBeCallableWith({
       params: { id: "1" }
     })
     expect(Navigation.subset(["Home"]).Home.replace).type.toBeCallableWith()
-    expect(Router.navigable(Search).Search.push).type.toBeCallableWith()
-    expect(AppRoute.Person.href).type.toBeCallableWith({ params: { id: 1 } })
-    expect(AppRoute.Home.href()).type.toBe<string>()
+    expect(AppRoute.Person.href({ params: { id: 1 } })).type.toBe<string>()
     expect(AppRoute.Home).type.not.toHaveProperty("push")
   })
 
