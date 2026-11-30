@@ -4323,11 +4323,10 @@ const host = (
   // Reflect.ownKeys, so a symbol field counts too.
   const keys = model ? Reflect.ownKeys(model.fields) : []
   const fields = keys.length > 0
-  // A Class has `fields` too, but its instances would lose their methods in a plain Struct.
-  if (
-    fields &&
-    (definition.model.ast._tag !== "Objects" || model!.ast._tag !== "Objects")
-  ) {
+  // A Class has `fields` but no `Objects` AST, and a Record the reverse: only a Struct has both.
+  const isStruct = (schema: any) =>
+    schema.ast._tag === "Objects" && "fields" in schema
+  if (fields && !(isStruct(definition.model) && isStruct(model))) {
     throw new Error(
       `${definition.name}: a host's Model fields need a Schema.Struct Model`
     )
@@ -4337,9 +4336,12 @@ const host = (
   const keep = (source: any, next: any) => {
     let out = next
     for (const key of keys) {
-      if (out[key] !== source[key]) {
+      const has = Object.hasOwn(source, key)
+      if (
+        !Object.is(out[key], source[key]) || Object.hasOwn(out, key) !== has
+      ) {
         if (out === next) out = { ...next }
-        if (key in source) out[key] = source[key]
+        if (has) out[key] = source[key]
         else delete out[key]
       }
     }

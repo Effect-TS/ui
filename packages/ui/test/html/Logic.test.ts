@@ -282,17 +282,30 @@ describe("Definition.logic", () => {
       const AnyTagged = Schema.Struct({ _tag: Schema.String })
       const Note = Html.component(NoteLogic, {
         message: AnyTagged,
-        model: Schema.Struct({ open: Schema.Boolean })
+        model: Schema.Struct({
+          open: Schema.Boolean,
+          selection: Schema.UndefinedOr(Schema.String)
+        })
       }).make({
-        // `saves` isn't the host's, so it's left out.
-        init: () => ({ open: true, saves: 9 }),
+        // `saves` isn't the host's, so it's left out. `selection` is, though `undefined`.
+        init: () => ({ open: true, selection: undefined, saves: 9 }),
         update: ($) => $.model,
         view: (h) => h.p("")
       })
       const story = yield* Story.make(Note, {})
-      assert.deepStrictEqual(story.model, { saves: 0, draft: "", open: true })
+      assert.deepStrictEqual(story.model, {
+        saves: 0,
+        draft: "",
+        open: true,
+        selection: undefined
+      })
+      assert.isTrue("selection" in story.model)
       story.send(NoteMessage.Saved())
-      assert.deepStrictEqual(story.model, { saves: 1, open: true })
+      assert.deepStrictEqual(story.model, {
+        saves: 1,
+        open: true,
+        selection: undefined
+      })
     }))
 
   it.effect("a host's fields come only from the host, a record runs only its own handlers, and a Class Model takes no fields", () =>
@@ -342,6 +355,23 @@ describe("Definition.logic", () => {
       })
       assert.throws(() =>
         Html.component(TotalsLogic, {
+          model: Schema.Struct({ open: Schema.Boolean })
+        }).make({
+          init: () => ({ open: false }),
+          view: (h) => h.p("")
+        })
+      )
+      // A Record has an `Objects` AST but no `fields`.
+      const CountsLogic = Component.define({
+        name: "Counts",
+        model: Schema.Record(Schema.Literal("count"), Schema.Number),
+        message: Closed
+      }).logic({
+        init: () => ({ count: 0 }),
+        update: { Closed: ($) => $.model }
+      })
+      assert.throws(() =>
+        Html.component(CountsLogic, {
           model: Schema.Struct({ open: Schema.Boolean })
         }).make({
           init: () => ({ open: false }),
