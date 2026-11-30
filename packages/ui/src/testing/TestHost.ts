@@ -729,8 +729,8 @@ export const layer = (options?: {
       )
     )
     return Context.make(TestHost, service).pipe(
-      Context.add(services.Unhandled, (path, where, cause) => {
-        failures.push({ path, in: where, cause })
+      Context.add(services.Unhandled, (failure) => {
+        failures.push(failure)
       }),
       Context.add(Renderer.Renderer, { host }),
       Context.add(Executor.CurrentExecutor, executor),

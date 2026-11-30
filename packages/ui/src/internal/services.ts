@@ -8,7 +8,8 @@ import * as Context from "effect/Context"
 import type * as Effect from "effect/Effect"
 import type {
   Refs as RefsShape,
-  Renderer as RendererShape
+  Renderer as RendererShape,
+  ServerFailure
 } from "../Renderer.ts"
 import type * as Route from "../Route.ts"
 import type * as Subscription from "../Subscription.ts"
@@ -76,8 +77,8 @@ export interface RootHandle {
  * @internal
  */
 export const Unhandled = Context.Service<
-  Kernel.Tree["report"],
-  Kernel.Tree["report"]
+  (failure: ServerFailure) => void,
+  (failure: ServerFailure) => void
 >("@effect/ui/internal/Unhandled")
 
 /**
