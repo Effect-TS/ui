@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { UiSchema } from "@effect/ui"
 import {
   VirtualGrid,
   type VirtualGridEvents,
@@ -8,7 +9,7 @@ import {
 import { BrowserHost, Html, HtmlServer } from "@effect/ui/html"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { container, tick } from "./utils/document.ts"
+import { click, container, tick } from "./utils/document.ts"
 
 const rowSize = 20
 const columnSize = 50
@@ -18,53 +19,66 @@ const base: VirtualGridProps = {
   columns: { count: 100, size: columnSize, overscan: 1 }
 }
 
-const Page = (props: VirtualGridProps, events: Array<VirtualGridEvents> = []) =>
+const Advanced = UiSchema.TaggedEnum({ Advanced: {} })
+
+/** Renders `steps[step]`, and keys the cells by step, so `.next` replaces them. */
+const Page = (
+  steps: ReadonlyArray<VirtualGridProps>,
+  events: Array<VirtualGridEvents> = []
+) =>
   Html.component({
     name: "Page",
-    model: Schema.Struct({}),
-    message: Schema.Never
+    model: Schema.Struct({ step: Schema.Number }),
+    message: Advanced
   }).make({
-    init: () => ({}),
-    update: ($) => $.model,
-    view: (h) =>
-      VirtualGrid(h, {
-        props,
-        onEmit: (event) => {
-          events.push(event)
-          return undefined
-        },
-        view: (grid) =>
-          grid.viewport(h.div.class("viewport")).children(
-            grid.grid(h.div.class("grid")).children(
-              h.div.class("header").attr("role", "row").children(
-                grid.columns.map((column) =>
-                  grid.cell({
-                    element: h.div.class("heading").key(String(column)).attr(
-                      "role",
-                      "columnheader"
-                    ),
-                    index: column
-                  }).children("Column " + column)
-                )
-              ),
-              grid.body(h.div.class("body")).children(
-                grid.rows.map((row) =>
-                  grid.row({
-                    element: h.div.class("row").key(String(row)),
-                    index: row
-                  }).children(
-                    grid.columns.map((column) =>
-                      grid.cell({
-                        element: h.div.class("cell").key(String(column)),
-                        index: column
-                      }).children(h.button.children(row + ":" + column))
+    init: () => ({ step: 0 }),
+    update: { Advanced: ($) => ({ step: $.model.step + 1 }) },
+    view: (h, model) =>
+      h.div.children(
+        h.button.class("next").on("click", Advanced.Advanced()).children(
+          "Next"
+        ),
+        VirtualGrid(h, {
+          props: steps[model.step]!,
+          onEmit: (event) => {
+            events.push(event)
+            return undefined
+          },
+          view: (grid) =>
+            grid.viewport(h.div.class("viewport")).children(
+              grid.grid(h.div.class("grid")).children(
+                h.div.class("header").attr("role", "row").children(
+                  grid.columns.map((column) =>
+                    grid.cell({
+                      element: h.div.class("heading").key(String(column)).attr(
+                        "role",
+                        "columnheader"
+                      ),
+                      index: column
+                    }).children("Column " + column)
+                  )
+                ),
+                grid.body(h.div.class("body")).children(
+                  grid.rows.map((row) =>
+                    grid.row({
+                      element: h.div.class("row").key(String(row)),
+                      index: row
+                    }).children(
+                      grid.columns.map((column) =>
+                        grid.cell({
+                          element: h.div.class("cell").key(
+                            model.step + ":" + column
+                          ),
+                          index: column
+                        }).children(h.button.children(row + ":" + column))
+                      )
                     )
                   )
                 )
               )
             )
-          )
-      })
+        })
+      )
   })
 
 /**
@@ -174,7 +188,7 @@ const layout = (rtl: boolean) =>
   )
 
 const mount = Effect.fnUntraced(function*(
-  props: VirtualGridProps,
+  steps: ReadonlyArray<VirtualGridProps>,
   { rtl = false }: { readonly rtl?: boolean } = {}
 ) {
   const geometry = yield* layout(rtl)
@@ -184,11 +198,16 @@ const mount = Effect.fnUntraced(function*(
     app.setAttribute("dir", "rtl")
     app.style.direction = "rtl"
   }
-  yield* BrowserHost.mountEffect(Page(props, events), {}, app)
+  yield* BrowserHost.mountEffect(Page(steps, events), {}, app)
   geometry.install()
   yield* tick
   yield* tick
-  return { ...geometry, app, events }
+  const next = Effect.gen(function*() {
+    click(app.querySelector(".next")!)
+    yield* tick
+    yield* tick
+  })
+  return { ...geometry, app, events, next }
 })
 
 const indices = (elements: Iterable<Element>) =>
@@ -212,10 +231,10 @@ describe("VirtualGrid", { concurrent: false }, () => {
   it.effect("renders the first rows and columns as a table with positions in the whole grid", () =>
     Effect.gen(function*() {
       const { html } = yield* HtmlServer.renderToHtml(
-        Page({
+        Page([{
           rows: { ...base.rows, initialCount: 3 },
           columns: { ...base.columns, initialCount: 4 }
-        }),
+        }]),
         {}
       )
       const app = document.createElement("div")
@@ -274,7 +293,7 @@ describe("VirtualGrid", { concurrent: false }, () => {
   for (const rtl of [false, true]) {
     it.effect(`windows the rows below the header and the columns from the inline start${rtl ? " in RTL" : ""}`, () =>
       Effect.gen(function*() {
-        const { app, events, scrollTo } = yield* mount(base, { rtl })
+        const { app, events, scrollTo } = yield* mount([base], { rtl })
         assert.deepStrictEqual(rows(app), span(0, 3))
         assert.deepStrictEqual(columns(app, 0), span(0, 4))
 
@@ -302,7 +321,7 @@ describe("VirtualGrid", { concurrent: false }, () => {
 
   it.effect("keeps the focused cell and its neighbours rendered while both axes scroll away", () =>
     Effect.gen(function*() {
-      const { app, scrollTo } = yield* mount(base)
+      const { app, next, scrollTo } = yield* mount([base, base])
       const button = at(
         app,
         ".row[data-index=\"3\"] .cell[data-index=\"2\"] button"
@@ -326,27 +345,41 @@ describe("VirtualGrid", { concurrent: false }, () => {
         "750px"
       )
 
-      button.blur()
+      // A new key at the same row and column takes the focus over.
+      yield* next
+      const replaced = at(
+        app,
+        ".row[data-index=\"3\"] .cell[data-index=\"2\"] button"
+      )
+      assert.notStrictEqual(replaced, button)
+      assert.strictEqual(document.activeElement, replaced)
+
+      replaced.blur()
       yield* tick
       assert.deepStrictEqual(rows(app), span(97, 103))
       assert.deepStrictEqual(columns(app, 97), span(19, 24))
     }).pipe(Effect.scoped))
 
-  it.effect("scrolls each axis to its requested index, past the header and from the right in RTL", () =>
+  it.effect("centres each axis on its requested index, past the header and from the right in RTL", () =>
     Effect.gen(function*() {
-      const { app } = yield* mount({
-        rows: {
-          ...base.rows,
-          scrollTo: { target: VirtualListScrollTarget.Index({ index: 500 }) }
-        },
-        columns: {
-          ...base.columns,
-          scrollTo: { target: VirtualListScrollTarget.Index({ index: 40 }) }
-        }
-      }, { rtl: true })
+      const center = (index: number) => ({
+        target: VirtualListScrollTarget.Index({ index }),
+        align: "center" as const
+      })
+      const columnsOnly: VirtualGridProps = {
+        rows: { ...base.rows, count: 0, scrollTo: center(500) },
+        columns: { ...base.columns, scrollTo: center(40) }
+      }
+      // The rows load after the column jump, and their request still waits.
+      const { app, next } = yield* mount([columnsOnly, {
+        ...columnsOnly,
+        rows: { ...columnsOnly.rows, count: base.rows.count }
+      }], { rtl: true })
       const viewport = at(app, ".viewport")
-      assert.strictEqual(viewport.scrollTop, 10040)
-      assert.strictEqual(viewport.scrollLeft, -2000)
+      assert.strictEqual(viewport.scrollLeft, -1925)
+      yield* next
+      assert.strictEqual(viewport.scrollTop, 10000)
+      assert.strictEqual(viewport.scrollLeft, -1925)
       assert.include(rows(app), 500)
       assert.include(columns(app, 500), 40)
     }).pipe(Effect.scoped))
