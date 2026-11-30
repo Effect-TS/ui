@@ -42,8 +42,7 @@
  * momentum after it ends, or 100ms after a drag that has none.
  *
  * `sticky` keeps the last sticky item at or before the viewport's start
- * pinned to the viewport until the next sticky item pushes it away. Lists
- * with sticky items anchor by row so pinning cannot move the viewport.
+ * pinned to the viewport until the next sticky item pushes it away.
  *
  * **Example** (A list of rows)
  *
@@ -227,6 +226,7 @@ const ScrollEnd = Command.make(
   () => withRoot((host, node) => host.scrollToEnd(node, false))
 )
 
+// Waits a tick, so layouts native reports in separate passes apply together.
 const Measure = Command.make(
   "VirtualList.measure",
   { args: {} },
@@ -365,8 +365,8 @@ const aim = (
   }
 }
 
-// A pinned header moves through the content. Keep the visible row as the
-// anchor ourselves so native never anchors the viewport to the moving header.
+// Native anchoring could follow a pinned header as it moves, so sticky lists
+// keep the visible row in place themselves.
 const anchorTarget = (model: Model, props: VirtualListProps) => {
   const { position } = model
   if (
@@ -553,8 +553,7 @@ export const VirtualList = Native.component({
           items.set(index, { index, key, top: at, left: 0, size })
         }
         const next = { ...model, placed, pending: [] }
-        // Native reports rows separately, sometimes from different layout passes.
-        // Apply their sizes together without inferring a grid gap from their positions.
+        // Positions from separate layout passes don't imply a grid gap.
         return finish(
           $,
           props,
@@ -684,7 +683,8 @@ export const VirtualList = Native.component({
       const start = startOf(model, props, offset, plan)
       // Most scroll events leave the same items visible and send nothing.
       // A waiting request's plan is around its target, not the viewport, so
-      // the scroll that reaches the target is sent.
+      // the scroll that reaches the target is sent, as is every scroll that
+      // moves a pinned header.
       return (pinned < 0 || Virtualizer.same(offset, model.scrollOffset)) &&
           props.trackScroll !== true && plan.request === null &&
           Virtualizer.same(viewport, model.viewport) &&
