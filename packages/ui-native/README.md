@@ -142,7 +142,7 @@ NativeApp.register(
 
 Saved results show on the first frame, and `AppState.layerVisibility` refetches stale queries when the app returns to the foreground.
 
-To test a restore, run two sessions over one `KeyValueStore.layerMemory`, each building its own `layerKvs`, as the `QueryPersistence` module example does. In a Play, provide `TestDevice.layer(...)` beside them. Tests that don't check persistence need no store.
+To test a restore, run two sessions over one `KeyValueStore.layerMemory`, each building its own `layerKvs`, as the [`QueryPersistence` module example](../ui/src/QueryPersistence.ts) does. In a Play, provide `TestDevice.layer(...)` beside them. Tests that don't check persistence need no store.
 
 Metro doesn't tree-shake the packages left to it (see Setup), so a release carries every module they import. A package that imports from `react-native`, rather than from a file inside it, brings in React and most of React Native's JavaScript. One such import takes the release JavaScript of `examples/native` from about 410 KB to 1.2 MB. `react-native-mmkv` 4.3 has one, and its entry also exports React hooks.
 
