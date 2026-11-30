@@ -45,8 +45,7 @@ const CartDef = Component.define({
   message: CartMessage
 })
 
-// `logic` takes everything but the view. The result is a component with an
-// empty view, so `Story` tests it with no host.
+// The empty view lets Story test CartLogic without a host.
 export const CartLogic = CartDef.logic({
   init: () => ({ quantity: 1, placing: false, error: null }),
   update: {
@@ -76,9 +75,7 @@ export const logicTested = Effect.gen(function*() {
 // The browser host
 // ---------------------------------------------------------------------------
 
-// A host adds and never replaces. Its `message` and `model` add tags and
-// fields, its `init` returns only its own fields, and its handler for a
-// shared tag runs after the logic's: here it focuses the error.
+// The shared FailedPlace handler records the error before the host focuses it.
 const WebMessage = UiSchema.TaggedEnum({ ToggledHelp: {}, PressedEscape: {} })
 const ErrorText = Html.ref("Cart.error", "p")
 
@@ -93,7 +90,6 @@ export const WebCart = Html.component(CartLogic, {
     ToggledHelp: ($) => $.evolve({ helpOpen: (open) => !open }),
     PressedEscape: ($) => $.evolve({ helpOpen: false })
   },
-  // Appended to the logic's subscriptions.
   subscriptions: ({ model }) => [
     model.helpOpen && HtmlSubscription.shortcuts([
       { key: "Escape", message: WebMessage.PressedEscape() }
@@ -120,7 +116,6 @@ export const WebCart = Html.component(CartLogic, {
 // The terminal host
 // ---------------------------------------------------------------------------
 
-// Quitting is the terminal's alone, so the browser never sees the message.
 const TuiMessage = UiSchema.TaggedEnum({ PressedQuit: {} })
 
 export const TuiCart = OpenTui.component(CartLogic, { message: TuiMessage })

@@ -1133,41 +1133,40 @@ client, not the services.
 
 ### Sharing a component across hosts
 
-Write a component's logic once and give each host (the browser, the
-terminal, React Native) only a view and what that host alone has. Keep the
-definition and its logic in a package or folder that imports no host:
-`Component.define(...)` with its Schemas, then `CartDef.logic({ init, update,
-subscriptions, head })`. The result, `CartLogic`, is a component with an empty
-view, so `Story.make(CartLogic, props)` tests the logic once for every host.
+Keep shared state and business rules in a component's logic; each host
+adds its view and host-specific behavior. Define the component with
+`Component.define(...)`, then call `CartDef.logic({ init, update,
+subscriptions, head })` in a module with no host imports. The resulting
+`CartLogic` has an empty view and can be tested with
+`Story.make(CartLogic, props)`.
 
-Each host finishes it with its own component function:
+Each host supplies a view and can add messages and Model fields:
 
 ```ts
 export const Cart = Html.component(CartLogic, {
-  message: WebMessage, // optional: messages only this host has
-  model: Schema.Struct({ helpOpen: Schema.Boolean }) // optional: its own fields
+  message: WebMessage,
+  model: Schema.Struct({ helpOpen: Schema.Boolean })
 }).make({ init, update: { FailedPlace, ToggledHelp }, subscriptions, view })
 
 export const TuiCart = OpenTui.component(CartLogic).make({ view })
 ```
 
-A host adds and never replaces. Its `update` must handle every tag of its
-own `message`. A handler for one of the logic's tags is optional and runs
-after the logic's, as `$.combine` would, so a host can focus an element or
-vibrate after a failure the logic recorded. Its `subscriptions` and `head`
-are appended to the logic's. Its `init` returns only its own Model fields,
-and its Commands run after the logic's. A field that repeats one of the
-logic's is a type error, and a host with fields needs the logic's Model to
-be a `Schema.Struct`. When the logic or `restore` returns a whole new Model,
-the host's fields are kept.
+- **Updates:** the host must handle every tag it adds. Handlers for shared
+  tags are optional and run after the shared handler, on its returned Model.
+- **Initialization:** a host with Model fields must supply `init`, returning
+  only those fields. Shared init Commands run before host init Commands.
+- **Subscriptions and head:** host entries are appended to shared entries.
+- **Model fields:** adding fields requires a shared `Schema.Struct` Model.
+  Field names cannot overlap. Shared updates and `restore` preserve host fields.
 
-Name the logic's messages after what the user asked for, such as
-`RequestedPlace` or `RequestedTurn`, not after a key or a click: each host
-maps its own gestures onto them. Put behaviour only one host has in that
-host, as its own messages, or in a `Command.Service` whose Layer each app
-provides. A logic can't have `shares` or `parts`, and a host can't add
-props, queries, `reads`, slots or events. `examples/snake` and
-`examples/snake-tui` share `SnakeGameLogic` this way.
+Name shared messages after user intent, such as `RequestedPlace` or
+`RequestedTurn`; each host maps its gestures to them. Keep host-specific
+behavior in host messages, or use a `Command.Service` with a Layer supplied
+by each app.
+
+Logic cannot have `shares` or `parts`; hosts cannot add props, queries,
+`reads`, slots or events. The runnable `examples/snake` and
+`examples/snake-tui` share `SnakeGameLogic`.
 
 ### Code splitting
 

@@ -3205,10 +3205,9 @@ export interface Definition<
 }
 
 /**
- * What `Definition.logic` returns: a component's logic, with no view, which
- * each host finishes with `Html.component(logic)`, `Native.component(logic)`
- * or `OpenTui.component(logic)`. It is a component that renders nothing, so
- * `Story` tests it without a host.
+ * A component with an empty view, returned by `Definition.logic` and testable
+ * with `Story`. Add a host view with `Html.component(logic)`,
+ * `Native.component(logic)` or `OpenTui.component(logic)`.
  *
  * @stability experimental
  * @category models
@@ -3234,11 +3233,8 @@ export interface Logic<
  * `view`, and what the host adds to the logic. `Model` and `Msg` are the
  * hosted component's, the logic's with the host's own fields and messages.
  *
- * **Details**
- *
- * A host adds to the logic and never replaces it. `update` handles each of
- * the host's messages, and may handle a shared one too, after the logic's
- * handler, on the Model it returned. `init` returns the host's own Model
+ * `update` handles every host message and may handle shared messages after
+ * the logic's handler, on the Model it returned. `init` returns only host Model
  * fields, and its Commands run after the logic's. `subscriptions` and `head`
  * are appended to the logic's. A message both Schemas accept goes to the
  * logic first. `update` is a function when a message has no `_tag`.
@@ -3264,7 +3260,6 @@ export interface Hosted<
   make<
     UI extends HModel | InitStep<HModel, Msg, Events, any> = HModel,
     U extends Model | Step<Model, Msg, Events, any, L> = Model,
-    // A function for each of the host's tags, and any of the logic's.
     UR extends
       & {
         readonly [T in TagOf<HMsg>]: Model | Step<Model, Msg, Events, any, L>
@@ -3307,7 +3302,6 @@ export interface Hosted<
           $: Update<Model, Msg, Events, Props, L, Msg, SR>,
           msg: Msg
         ) => U)
-        // A record only when every message has a tag to find its handler by.
         | (
           & UpdateRecord<Model, Msg, Events, Props, L, SR, UR>
           & DispatchedByTag<Msg>
@@ -3336,7 +3330,6 @@ type HostedOption<K extends string, Required extends boolean, T> =
   Required extends true ? { readonly [_ in K]: T }
     : { readonly [_ in K]?: T | undefined }
 
-// A host's Model fields can't repeat the logic's.
 type NewFields<HModel, Model> = [keyof HModel & keyof Model] extends [never] ?
   unknown
   : `'${
@@ -4299,7 +4292,6 @@ export const withElements = <V extends View.Elements>(
     ? define({ ...options, elements })
     : { make: (rest: any) => host(options, extra ?? {}, elements, rest) }
 
-// A logic's view.
 const empty = () => View.text("")
 
 // A Class has `fields` but no `Objects` AST, and a Record the reverse: only a Struct has both.
@@ -4313,7 +4305,6 @@ const both = <A extends ($: any) => ReadonlyArray<unknown>>(
 
 type LogicOptions = Parameters<typeof finish>[1]
 
-// One Struct of both Structs' fields, which keeps both Structs' checks.
 const merge = (
   logic: Schema.Struct<Schema.Struct.Fields>,
   host: Schema.Struct<Schema.Struct.Fields>
@@ -4345,8 +4336,8 @@ const host = (
       `${definition.name}: a host's Model fields need a Schema.Struct Model`
     )
   }
-  // `next` with the host's fields as `source` has them, whatever `next` says about them. Nothing else is
-  // taken from `source`, so a field the logic dropped stays dropped. Unchanged, `next` is returned as is.
+  // Restore only host fields from `source`, leaving dropped shared fields absent.
+  // Preserve `next` by reference when no host field changed.
   const keep = (source: any, next: any) => {
     let out = next
     for (const key of keys) {
@@ -4392,7 +4383,6 @@ const host = (
         const a = toNext(shared.init($))
         const b = toNext(init($))
         return makeStep(
-          // Only the host's fields, from the host's init.
           keep(b.model, a.model),
           [...a.commands, ...b.commands],
           [...a.events, ...b.events],
