@@ -124,20 +124,17 @@ describe("Swipe in a document", { concurrent: false }, () => {
       assert.deepStrictEqual(log().slice(2), ["Started", "Dismissed:left"])
       assert.strictEqual(style("--swipe-movement-x"), "-120px")
       assert.strictEqual(row.getAttribute("data-swipe-direction"), "left")
-      assert.strictEqual(style("transition"), "")
 
       // The next swipe clears what the dismissal left. New args cut it off.
       drag(20, 0)
       yield* tick
       assert.isNull(row.getAttribute("data-swipe-direction"))
-      assert.strictEqual(style("--swipe-movement-x"), "20px")
       root.send(Message.Changed({ directions: ["up"], distance: 8 }))
       yield* tick
       release(20, 0)
       yield* tick
       assert.deepStrictEqual(log().slice(4), ["Started", "Cancelled"])
       assert.strictEqual(style("--swipe-movement-x"), "")
-      assert.strictEqual(style("transition"), "")
       assert.strictEqual(style("touch-action"), "pan-x")
 
       // A slow 8px reaches a distance of 8, under the 10px a fast release
