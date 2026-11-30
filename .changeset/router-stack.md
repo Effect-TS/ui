@@ -4,4 +4,4 @@
 "@effect/ui-native": minor
 ---
 
-Add `RouterStack`, a screen stack on the Router for terminal and native apps: Back shows the covered screen as it was left. A covered screen's OpenTUI key and paste Subscriptions skip it, and `NativeRouter`'s stack helpers move to `RouterStack`.
+Add `RouterStack` for screen-stack navigation in terminal and native apps, where Back shows the previous screen as it was left, with its focus and scroll. `NativeRouter`'s `Stack`, `Navigation`, `props`, `subscription` and `follow` move to `RouterStack`.

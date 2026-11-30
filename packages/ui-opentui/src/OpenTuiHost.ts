@@ -477,9 +477,10 @@ export const makeHost = (
 
   const detached = new Set<HostNode>()
   const pendingFocus = new Map<OT.Renderable, boolean>()
-  // OpenTUI keeps a removed renderable's focus, and its key and paste
-  // handlers, so a parked node blurs what it holds and focuses it again
-  // when it's back, unless a commit while parked declared otherwise.
+  // OpenTUI leaves focus, and its key and paste handlers, on a removed
+  // renderable. Parking blurs the focused descendant and unparking (Back on
+  // a screen stack) refocuses it, unless a commit while parked set its
+  // `.focused` since.
   const parkedFocus = new WeakMap<HostNode, OT.Renderable>()
   const pendingRevert = new Set<Controlled>()
   let revertScheduled = false

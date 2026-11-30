@@ -233,9 +233,9 @@ const directState = Symbol.for("@effect/ui/Subscription/directState")
  * declared for this Subscription's key, unless the Subscription has stopped.
  * `emit` dispatches a message synchronously, calling `accepted` right before
  * dispatch so a host listener can cancel the event's default. `fail` fails
- * the subscribing instance with `cause`. `drawn` is whether the
- * subscribing instance is drawn: `false` while it, or a component above it,
- * is a kept child no view writes, so a host's input source can skip it.
+ * the subscribing instance with `cause`. `drawn` is `false` while the
+ * instance, or a component above it, is a kept child that isn't drawn, so a
+ * host's input source can skip it.
  *
  * @stability experimental
  * @category models

@@ -350,9 +350,9 @@ export interface ScreensOptions<A, N> {
  * `screen` runs whenever the parent renders.
  *
  * A covered screen is parked: its nodes are out of the tree, so it costs
- * nothing to draw, and it comes back as it was left. Its Subscriptions keep
- * running, so a page can gate the work it only needs on top. The host needs
- * `createContainer`, as `h.keepAlive` does.
+ * nothing to draw, and Back shows it as it was left. In OpenTUI that
+ * includes focus, unless the screen changed `.focused` while covered. The
+ * host needs `createContainer`, as `h.keepAlive` does.
  *
  * @stability experimental
  * @category components
