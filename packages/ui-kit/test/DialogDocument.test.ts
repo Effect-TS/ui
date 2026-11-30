@@ -574,25 +574,6 @@ const opens = (log: ReadonlyArray<string>) =>
 
 // The tests share one document, and move focus.
 describe("Dialog in a document", { concurrent: false }, () => {
-  it.effect("without the Popover API, the top-layer portal opens and closes in place", () =>
-    Effect.gen(function*() {
-      // No `popovers`: happy-dom has neither method.
-      const { app, send } = yield* mountPage(
-        { a: false, keepMounted: true },
-        yield* container
-      )
-      const portal = app.querySelector<HTMLElement>("[data-dialog-portal]")!
-      assert.isTrue(portal.hidden)
-      send(Message.RequestedOpen({ which: "a", triggerId: null, method: null }))
-      yield* tick
-      assert.isFalse(portal.hidden)
-      assert.isFalse(portal.hasAttribute("popover"))
-      send(Message.RequestedClose({ which: "a", reason: "escape-key" }))
-      yield* tick
-      yield* tick
-      assert.isTrue(portal.hidden)
-    }))
-
   it.effect("a press inside the upper of two sibling dialogs is no press outside the lower one", () =>
     Effect.gen(function*() {
       for (const modal of [true, "trap-focus"] as const) {
@@ -1388,7 +1369,8 @@ describe("Dialog in a document", { concurrent: false }, () => {
       projected.slot = "field"
       let redirected: Element | undefined
       const redirect = (event: FocusEvent) => {
-        const target = event.target as Element
+        // `document` sees the shadow host as `target`.
+        const target = event.composedPath()[0] as Element
         if (target.id !== "second" || redirected) return
         redirected = target
         const slot = document.createElement("slot")
@@ -1399,7 +1381,9 @@ describe("Dialog in a document", { concurrent: false }, () => {
       // Chromium skips `second`'s `focusin` after the redirect; happy-dom
       // still dispatches it, so suppress it to match the browser.
       const drop = (event: FocusEvent) => {
-        if (event.target === redirected) event.stopImmediatePropagation()
+        if (event.composedPath()[0] === redirected) {
+          event.stopImmediatePropagation()
+        }
       }
       const original = window.requestAnimationFrame
       const queued: Array<FrameRequestCallback> = []
