@@ -31,6 +31,7 @@ const layout = (page = false, listTop = 0) =>
       const windowScrollTo = window.scrollTo
       const height = page ? window.innerHeight : 100
       let stored = 0
+      let hidden = false
       const scroller = () =>
         page
           ? document.documentElement
@@ -41,11 +42,13 @@ const layout = (page = false, listTop = 0) =>
         padding(list(), "start") +
         list().querySelectorAll(".item").length * itemSize +
         padding(list(), "end")
-      const top = () => (stored = Math.max(
-        0,
-        Math.min(stored, listTop + listHeight() - height)
-      ))
+      const top = () =>
+        hidden ? 0 : (stored = Math.max(
+          0,
+          Math.min(stored, listTop + listHeight() - height)
+        ))
       Element.prototype.getBoundingClientRect = function(this: Element) {
+        if (hidden) return rect(0, 0, 0)
         if (this.classList.contains("viewport")) return rect(0, 100)
         if (this.classList.contains("list")) {
           return rect(listTop - top(), listHeight())
@@ -64,16 +67,18 @@ const layout = (page = false, listTop = 0) =>
         const element = scroller()
         Object.defineProperty(element, "clientHeight", {
           configurable: true,
-          value: height
+          get: () => hidden ? 0 : height
         })
+        // Browsers round scrollHeight to whole pixels.
         Object.defineProperty(element, "scrollHeight", {
           configurable: true,
-          get: () => listTop + listHeight()
+          get: () => hidden ? 0 : Math.round(listTop + listHeight())
         })
         Object.defineProperty(element, "scrollTop", {
           configurable: true,
           get: top,
           set: (value: number) => {
+            if (hidden) return
             stored = value
             top()
           }
@@ -91,6 +96,7 @@ const layout = (page = false, listTop = 0) =>
         install,
         scrollTo,
         relayout,
+        hide: (value: boolean) => void (hidden = value),
         scrollTop: top,
         original,
         windowScrollTo
@@ -593,6 +599,90 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       yield* settle
       assert.isBelow(unfollowed, end(1018))
       assert.strictEqual(scrollTop(), unfollowed)
+    }))
+
+  it.effect("keeps a scroll that a layout sync sees before its scroll event, and a request made after it", () =>
+    Effect.gen(function*() {
+      const send = { target: VirtualListScrollTarget.End(), id: "send" }
+      const again = { target: VirtualListScrollTarget.End(), id: "again" }
+      const end = (count: number) => count * itemSize - 100
+      const viewport = () => document.querySelector<HTMLElement>(".viewport")!
+      const { next, scrollTop } = yield* Steps([
+        { scrollTo: send },
+        { scrollTo: send, count: 1002 },
+        { scrollTo: again, count: 1002 },
+        { scrollTo: again, count: 1004 }
+      ])
+      viewport().scrollTo({ top: 4000 })
+      document.querySelector(".list")!.append(document.createComment(""))
+      yield* next
+      assert.strictEqual(scrollTop(), 4000)
+
+      // The new request must survive the pending scroll event.
+      viewport().scrollTo({ top: end(1002) })
+      yield* next
+      yield* next
+      assert.strictEqual(scrollTop(), end(1004))
+    }))
+
+  it.effect("applies a request made while the viewport is hidden once it shows, and holds it through another hide and growth", () =>
+    Effect.gen(function*() {
+      const scrollTo = { target: VirtualListScrollTarget.End() }
+      const { hide, next, scrollTop } = yield* Steps([
+        {},
+        { scrollTo },
+        { scrollTo, count: 1002 }
+      ])
+      const end = (count: number) => count * itemSize - 100
+      const sync = Effect.gen(function*() {
+        document.querySelector(".list")!.append(document.createComment(""))
+        yield* tick
+      })
+      // Hide before the scroll event fires.
+      document.querySelector<HTMLElement>(".viewport")!.scrollTo({ top: 4000 })
+      hide(true)
+      yield* next
+      hide(false)
+      yield* sync
+      assert.strictEqual(scrollTop(), end(1000))
+
+      hide(true)
+      yield* sync
+      hide(false)
+      yield* next
+      assert.strictEqual(scrollTop(), end(1002))
+    }))
+
+  it.effect("holds a request at a fractional end through a clamping shrink, until a scroll of 0.5px", () =>
+    Effect.gen(function*() {
+      const scrollTo = { target: VirtualListScrollTarget.End() }
+      // The end is 0.5px short of the whole-pixel scroll range.
+      const listTop = 0.5
+      const { next, relayout, scrollTop } = yield* Steps([
+        { scrollTo },
+        { scrollTo, count: 990 },
+        { scrollTo, count: 995 },
+        { scrollTo, count: 990 },
+        { scrollTo, count: 995 }
+      ], { listTop })
+      const end = (count: number) => listTop + count * itemSize - 100
+      const list = document.querySelector(".list")!
+
+      // Deliver the scroll event caused by clamping.
+      yield* next
+      relayout()
+      yield* tick
+      yield* next
+      assert.strictEqual(scrollTop(), end(995))
+
+      // Scroll after sync records the clamp, before either scroll event.
+      yield* next
+      document.querySelector<HTMLElement>(".viewport")!.scrollTo({
+        top: end(990) - 0.5
+      })
+      list.append(document.createComment(""))
+      yield* next
+      assert.strictEqual(scrollTop(), end(990) - 0.5)
     }))
 
   it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>
