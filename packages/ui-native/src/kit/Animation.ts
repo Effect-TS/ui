@@ -70,6 +70,7 @@
  */
 import * as View from "@effect/ui/View"
 import { dual } from "effect/Function"
+import { hold, installHold, record } from "../internal/hold.ts"
 import {
   commits,
   listeners,
@@ -429,8 +430,9 @@ export const source: {
  * scroll. On Android, don't set `removeClippedSubviews` on the scroll view.
  *
  * When a docked header's layout moves, iOS shows it off by as much for a
- * frame, until the driver has its new place. A `VirtualList` with `sticky`
- * keeps the items it renders where native laid them out.
+ * frame, until the driver has its new place. A vertical `VirtualList` whose
+ * `sticky` items are headers keeps the items it renders where native laid
+ * them out.
  *
  * @stability experimental
  * @category combinators
@@ -766,7 +768,9 @@ const installSticky = () => {
   props.set("transform", keep("transform"))
   props.set("onLayout", keep("onLayout"))
   precommits.add(assign)
+  precommits.add(recordItems)
   relayouts.add(relayout)
+  installHold()
   docking = {
     measure: (d) => {
       for (const [n, st] of d.sticky) if (mounted(n)) measure(d, n, st)
@@ -827,6 +831,13 @@ const follow = (n: NativeNode, type: string, payload: any) => {
   }
 }
 
+// Notes where the items of each scroll view with headers are before the
+// commit, for `hold`.
+const recordItems = (host: Native.ViewHost) => {
+  const d = drivers.get(host)
+  if (d != null) record(d.sticky.keys())
+}
+
 // Measured in this commit's layout passes, so `flush` need not again.
 let measured = false
 
@@ -835,6 +846,10 @@ let measured = false
 const relayout = (host: Native.ViewHost) => {
   const d = drivers.get(host)
   if (d == null) return
+  const at = scrolledIn(d)
+  for (const [n, st] of d.sticky) {
+    hold(n, (k) => d.marked.get(k)?.inverted === false, at(st.source, "y"))
+  }
   measured = true
   docking!.measure(d)
 }

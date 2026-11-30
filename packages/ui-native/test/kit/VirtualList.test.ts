@@ -347,15 +347,27 @@ const Sections = Native.component({
     rows: Schema.Array(Schema.Number),
     keys: Schema.Array(Schema.String),
     sticky: Schema.Array(Schema.Number),
-    scrollTo: Schema.NullOr(Virtualizer.ScrollTo)
+    scrollTo: Schema.NullOr(Virtualizer.ScrollTo),
+    // The keys of rows that grew, which show a `+`.
+    grown: Schema.Array(Schema.String),
+    measure: Schema.Boolean
   }),
   message: UiSchema.TaggedEnum({
     Jumped: { key: Schema.String },
-    Prepended: {}
+    Prepended: {},
+    Grown: { key: Schema.String },
+    Fixed: {}
   })
 }).make({
-  init: () => ({ ...rowsOf(0, 10_000), scrollTo: null }),
+  init: () => ({
+    ...rowsOf(0, 10_000),
+    scrollTo: null,
+    grown: [],
+    measure: true
+  }),
   update: {
+    Grown: ($, { key }) => $.evolve({ grown: (keys) => [...keys, key] }),
+    Fixed: ($) => $.evolve({ measure: () => false }),
     Jumped: ($, { key }) =>
       $.evolve({
         scrollTo: (last) => ({
@@ -373,6 +385,7 @@ const Sections = Native.component({
       props: {
         keys: model.keys,
         itemSize: 48,
+        measure: model.measure,
         sticky: model.sticky,
         ...(model.scrollTo === null ? {} : { scrollTo: model.scrollTo })
       },
@@ -387,7 +400,12 @@ const Sections = Native.component({
               ),
               index
             }).children(
-              h.text.children(header ? "S" + row / section : String(row))
+              h.text.children(
+                header
+                  ? "S" + row / section
+                  : String(row) +
+                    (model.grown.includes(model.keys[index]!) ? "+" : "")
+              )
             )
           })
         )
@@ -395,10 +413,12 @@ const Sections = Native.component({
 })
 
 // Headers are 30 tall; rows are 40 or 90, and 13 more every seventh, so
-// none is the 48 the list estimates.
-const sizeOf = (label: string) =>
+// none is the 48 the list estimates. A row that grew is 50 more.
+const sizeOf = (label: string): number =>
   label.startsWith("S")
     ? 30
+    : label.endsWith("+")
+    ? sizeOf(label.slice(0, -1)) + 50
     : (Number(label) % 5 === 0 ? 90 : 40) + (Number(label) % 7 === 0 ? 13 : 0)
 
 // Lays the list out on a fake iOS, as Fabric would, and mounts each JS
@@ -434,9 +454,11 @@ const sections = async () => {
     if (content === undefined) return
     let y = 0
     for (const k of content.children) {
-      const size = k.children.length === 0
-        ? Number(k.props.height)
-        : sizeOf(textOf(k))
+      // Spacers, and items with `measure: false`, have the list's height.
+      const size = k.props.height === undefined
+        ? sizeOf(textOf(k))
+        : Number(k.props.height)
+      y += Number(k.props.marginTop ?? 0)
       fabric.place(k, [0, y, 300, size])
       frames.set(k.tag, [y, size])
       y += size
@@ -455,8 +477,19 @@ const sections = async () => {
       layoutMeasurement: { width: 300, height: viewport }
     })
   }
-  // What the last mount showed: each view's y, and the docked header.
-  let shown = new Map<number, number>()
+  // What the last mount showed: each view's layout y, in the order React
+  // Native mounts them, which puts a higher `zIndex` later, and the docked
+  // header.
+  let shown: ReadonlyArray<FakeFabric.ShadowNode> = []
+  let shownAt = new Map<number, readonly [number, number]>()
+  // A view's frame on screen, with the translation the graph gives it.
+  const frameOf = (
+    k: FakeFabric.ShadowNode,
+    [y, size]: readonly [number, number]
+  ) => {
+    const transform: any = animated.view(k.tag)?.transform ?? k.props.transform
+    return [y + (transform?.[0].translateY ?? 0), size] as const
+  }
   let docked: { readonly tag: number; readonly y: number } | undefined
   const errors: Array<string> = []
   const sent = new Map<number, string>()
@@ -464,12 +497,21 @@ const sections = async () => {
   const mount = (nodes: ReadonlyArray<FakeFabric.ShadowNode>) => {
     const content = contentOf(nodes)
     if (content === undefined) return
-    // maintainVisibleContentPosition, from the first view below the offset.
-    const kept = [...shown].find(([, y]) => y > offset)
-    if (kept !== undefined) {
-      const now = frames.get(kept[0])
-      if (now !== undefined && Math.abs(now[0] - kept[1]) > 0.5) {
-        offset += now[0] - kept[1]
+    // maintainVisibleContentPosition, as React Native's scroll view: before
+    // mounting, the first view from `minIndexForVisible` whose frame ends
+    // past the offset, or else the last; after, the scroll follows it.
+    const { minIndexForVisible } = scrollOf(nodes).props
+      .maintainVisibleContentPosition as { readonly minIndexForVisible: number }
+    const kept = shown.slice(minIndexForVisible).find((k, i, all) => {
+      const [y, size] = frameOf(k, shownAt.get(k.tag)!)
+      return y + size > offset || i === all.length - 1
+    })
+    const now = kept && content.children.find((k) => k.tag === kept.tag)
+    if (kept !== undefined && now !== undefined) {
+      const was = frameOf(kept, shownAt.get(kept.tag)!)[0]
+      const at = frameOf(now, frames.get(now.tag)!)[0]
+      if (Math.abs(at - was) > 0.5) {
+        offset += at - was
         scrolled()
       }
     }
@@ -501,9 +543,12 @@ const sections = async () => {
     ) errors.push(`${docked.tag} docked moved from ${docked.y} to ${top.y}`)
     docked = top
     animated.flush()
-    shown = new Map(
-      content.children.map((k) => [k.tag, frames.get(k.tag)![0]] as const)
-    )
+    shown = content.children.map((k, i) => [k, i] as const).sort((
+      [a, i],
+      [b, j]
+    ) => Number(a.props.zIndex ?? 0) - Number(b.props.zIndex ?? 0) || i - j)
+      .map(([k]) => k)
+    shownAt = new Map(content.children.map((k) => [k.tag, frames.get(k.tag)!]))
     // Native reports layouts that changed, then runs the list's scrolls.
     for (const k of [scrollOf(nodes), content, ...content.children]) {
       const rect = k === content
@@ -597,13 +642,14 @@ describe("VirtualList with sticky headers", () => {
         t.root.send({ _tag: "Prepended" })
         await t.idle()
         await t.drag(-130, 10)
-        t.root.send({ _tag: "Jumped", key: "7050" })
+        t.root.send({ _tag: "Jumped", key: "8050" })
         await t.idle()
-        assert.strictEqual(t.label(), "S70")
-        // Far in one scroll, as with the scroll indicator, where the header
-        // mounts docked.
-        await t.drag(52_000, 1)
         assert.strictEqual(t.label(), "S80")
+        // Far in one scroll, as with the scroll indicator, where the header
+        // mounts docked. Back, since native keeps the scroll on the spacer
+        // after the items when one goes past them all.
+        await t.drag(-52_000, 1)
+        assert.strictEqual(t.label(), "S70")
         await t.drag(130, 5)
         assert.deepStrictEqual(t.errors, [])
       } finally {
@@ -611,4 +657,44 @@ describe("VirtualList with sticky headers", () => {
       }
     }
   )
+
+  it("keeps a docked header in place as a row above it grows", async () => {
+    const t = await sections()
+    try {
+      t.root.send({ _tag: "Jumped", key: "5000" })
+      await t.idle()
+      await t.drag(10, 1)
+      assert.strictEqual(t.label(), "S50")
+      // Overscan rows before the header, in its run, then one after it.
+      for (const key of ["4999", "4998", "5001"]) {
+        t.root.send({ _tag: "Grown", key })
+        await t.idle()
+      }
+      await t.drag(-130, 3)
+      assert.strictEqual(t.label(), "S49")
+      assert.deepStrictEqual(t.errors, [])
+    } finally {
+      await t.close()
+    }
+  })
+
+  it("keeps a docked header in place across a prepend with fixed sizes", async () => {
+    const t = await sections()
+    try {
+      t.root.send({ _tag: "Fixed" })
+      await t.idle()
+      t.root.send({ _tag: "Jumped", key: "5000" })
+      await t.idle()
+      await t.drag(10, 1)
+      assert.strictEqual(t.label(), "S50")
+      t.root.send({ _tag: "Prepended" })
+      await t.idle()
+      assert.strictEqual(t.label(), "S50")
+      await t.drag(-130, 10)
+      assert.strictEqual(t.label(), "S49")
+      assert.deepStrictEqual(t.errors, [])
+    } finally {
+      await t.close()
+    }
+  })
 })
