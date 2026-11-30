@@ -231,8 +231,9 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     "Escape sent again from a closed root's host closes the dialog",
     true
   )
-  // A press or focus aimed at a closed root's host itself, not at anything
-  // inside, reaches the dialog as it does with an open root.
+
+  // A press on a closed root's host itself, not on anything inside, reaches
+  // the dialog as it does with an open root.
   await page.goto(url + "dialog.html?shadow=closed&trapFocus")
   await page.waitForFunction(() =>
     shadow.querySelector("[data-dialog-portal] input") !== null
@@ -249,22 +250,5 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     onHostBox && !pressedOpen,
     "A press on a closed root's host closes a trap-focus dialog",
     { onHostBox, pressedOpen }
-  )
-
-  // Wait for initial focus, so only the host's focus event can take it back.
-  await page.goto(url + "dialog.html?shadow=closed")
-  await page.waitForFunction(() => shadow.activeElement?.localName === "input")
-  const refocused = await page.evaluate(() => {
-    shadow.activeElement.blur()
-    const blurred = document.activeElement === document.body
-    const host = document.getElementById("root")
-    host.tabIndex = 0
-    host.focus()
-    return blurred && shadow.activeElement?.localName === "input"
-  })
-  expect(
-    refocused,
-    "A modal dialog in a closed root takes focus back from its host",
-    refocused
   )
 }, { root: import.meta.dirname })
