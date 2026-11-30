@@ -915,6 +915,7 @@ describe("history restore of a page whose hydration hasn't settled", {
 
   it.effect("Back restores what the user typed in a form a push closed as an earlier Back's state decoded", () => {
     const history = Router.memoryHistory("/")
+    const settled: Array<string> = []
     return Effect.gen(function*() {
       const { app, open, root } = yield* visit("late form")
       yield* open
@@ -931,13 +932,23 @@ describe("history restore of a page whose hydration hasn't settled", {
       yield* tick
       root.send(Msg.Go())
       yield* tick
+      // The push settles on its own page while the Back it superseded still decodes, which never settles.
+      const pushed = ["initial 0", "push 1", "push 3"]
+      assert.deepStrictEqual(settled, pushed)
       yield* Deferred.succeed(latch, undefined)
+      yield* tick
+      assert.deepStrictEqual(settled, pushed)
       history.go(-1)
       yield* tick
       assert.strictEqual(app.querySelector("input")!.value, "typed")
     }).pipe(
       Effect.scoped,
-      Effect.provide(Router.make({ routes: Routes, history }))
+      Effect.provide(Router.make({
+        routes: Routes,
+        history,
+        onSettled: ({ location }) =>
+          settled.push(`${location.action} ${location.seq}`)
+      }))
     )
   })
 
