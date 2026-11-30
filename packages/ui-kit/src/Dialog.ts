@@ -916,14 +916,12 @@ const TrackDialog = Mount.makeStream(
             follow()
           })
         }
-        try {
-          while (focused?.localName === "iframe") {
-            const view = (focused as HTMLIFrameElement).contentWindow!
-            view.addEventListener("blur", onBlur, { signal })
-            focused = activeOf(view.document)
-          }
-        } catch {
-          // Another origin's document.
+        while (focused?.localName === "iframe") {
+          // Null for another origin's document.
+          const inner = (focused as HTMLIFrameElement).contentDocument
+          if (inner === null) break
+          inner.defaultView?.addEventListener("blur", onBlur, { signal })
+          focused = activeOf(inner)
         }
       }
       const onBlur = () => queueMicrotask(follow)
@@ -1058,6 +1056,10 @@ const TrackDialog = Mount.makeStream(
               !node.contains(focusedNow()))
         ) opening(focusedNow())
         if (next.open !== previous.open || next.modal !== previous.modal) hold()
+        // Focus already in an iframe in the popup sends no `blur` to follow.
+        if (next.modal !== previous.modal && node.contains(focusedNow())) {
+          follow()
+        }
         if (next.open !== previous.open) rewatch(stack)
         if (previous.open && !next.open) {
           pressed = undefined

@@ -97,9 +97,9 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     typed
   )
 
-  // The same from an iframe in the popup, by way of a second one, moves the
-  // dialog's document gets no event for. It hears of them from each iframe's
-  // document, or checks each frame when that document is another origin's.
+  // The same from an iframe in the popup, moves the dialog's document gets no
+  // event for. It hears of them from each iframe's document, or checks each
+  // frame when that document is another origin's.
   const input = (name) => page.frame(name).locator("input")
   const focus = (name) => input(name).evaluate((input) => input.focus())
   for (
@@ -120,6 +120,20 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
           await focus("above")
           await page.waitForTimeout(50)
         }
+      ],
+      [
+        "its origin, with a dialog made modal once focus is in its iframe",
+        "?trapFocus",
+        { srcdoc: "<input>" },
+        async (field) => {
+          await field.evaluate((field) =>
+            field.parentElement.querySelector("button").click()
+          )
+          await page.waitForFunction(() =>
+            document.querySelector("body > iframe").inert
+          )
+          await focus("above")
+        }
       ]
     ]
   ) {
@@ -136,9 +150,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
           parent.append(frame)
         })
       // In a shadow root, as a component in the popup would hold them.
-      const host = document.createElement("div")
-      field.after(host)
-      const held = host.attachShadow({ mode: "open" })
+      const held = field.nextElementSibling.attachShadow({ mode: "open" })
       await add(held, "inside")
       await add(held, "next")
       const above = await add(document.body, "above")
@@ -147,7 +159,7 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     }, source)
     await focus("inside")
     await page.keyboard.type("in")
-    await move()
+    await move(field)
     await page.keyboard.type("test")
     const moved = {
       inside: await input("inside").inputValue(),
@@ -158,8 +170,8 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     expect(
       moved.inside === "in" && moved.next === "" && moved.above === "" &&
         moved.dialog === "test",
-      "Keys typed after focus moves between the popup's iframes and on to " +
-        "an iframe above a modal, all of " + what + ", stay in the dialog",
+      "Keys typed after focus moves from an iframe in the popup to an " +
+        "iframe above a modal, all of " + what + ", stay in the dialog",
       moved
     )
   }
