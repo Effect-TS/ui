@@ -1032,13 +1032,16 @@ describe("Router", { concurrent: false }, () => {
   })
 
   it.effect("settles the initial location quietly once its Layer is built, and router.settled replays the latest settle", () => {
-    const { layer, settled } = setup("/slow")
+    const { history, layer, settled } = setup("/slow")
     return run(
       layer,
       Effect.gen(function*() {
         const router = yield* Router.Router
         yield* mount
         yield* TestHost.settle
+        // Back to another entry of the same URL, while the Layer builds, is still the page load.
+        yield* router.navigate("/slow#bio")
+        history.go(-1)
         assert.deepStrictEqual(settled, [])
         yield* TestClock.adjust("1 second")
         yield* TestHost.settle

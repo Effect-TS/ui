@@ -441,7 +441,13 @@ export const make = (options: Options): StateRestore => {
     },
     restored: (inst) => restored.has(inst),
     hold,
-    holding: () => waitingFor.size > 0,
+    holding: () => {
+      // A closed owner's child never shows, so it doesn't hold up a settle.
+      for (const held of waitingFor.values()) {
+        if (!held.owner.closed) return true
+      }
+      return false
+    },
     heldFor,
     pop,
     clear: () => {

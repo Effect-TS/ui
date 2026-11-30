@@ -19,7 +19,6 @@ export interface Root {
   readonly since: () => number
   readonly buildsPendingSince: (flush: number) => number
   readonly hydrated?: (() => boolean) | undefined
-  readonly hydrating: () => boolean
   readonly static?: boolean | undefined
   readonly navigated?: (() => void) | undefined
 }
@@ -217,7 +216,7 @@ export const make = (hooks: services.RootHooks, root: Root): Routed => {
         flush: root.flush(),
         title: instance.tree.head?.title,
         buildsPendingSince: root.buildsPendingSince,
-        hydrating: root.hydrating
+        decoding: state.holding
       })
     },
     detach: () => {

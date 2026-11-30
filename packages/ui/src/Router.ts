@@ -2114,8 +2114,9 @@ const build = (
     let lastSettled: Settled | undefined
     const settled = feed(settledListeners, () => lastSettled)
     const settle = (done: Settled) => {
-      lastSettled = done
+      // After the host hook, so a subscriber it starts sees `done` once, after the host handled it.
       options.onSettled?.(done)
+      lastSettled = done
       for (const listener of Array.from(settledListeners)) listener(done)
       drain()
     }
@@ -2436,12 +2437,13 @@ const build = (
       afterFlush: (root, info) => {
         if (info.buildsPendingSince(0) === 0) {
           forgetRestoring(root)
-          if (!loaded && root === primary() && !info.hydrating()) {
+          if (!loaded && root === primary() && !info.decoding()) {
             loaded = true
             // A navigation that started first superseded the initial location.
             if (current.seq === 0) {
               settle({
-                location: current,
+                // A pop to another entry of the same URL keeps `seq`: it's still the page load.
+                location: { ...current, action: "initial" },
                 from: "",
                 index,
                 container: root.container,
@@ -2458,7 +2460,7 @@ const build = (
         ) return
         if (
           info.flush < pending.since ||
-          info.buildsPendingSince(pending.since) > 0
+          info.buildsPendingSince(pending.since) > 0 || info.decoding()
         ) return
         const done = pending
         pending = undefined
