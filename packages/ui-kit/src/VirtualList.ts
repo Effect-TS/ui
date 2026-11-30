@@ -104,9 +104,10 @@
  * view while the user is there. With `behavior: "smooth"` it glides after
  * the end, such as a streamed reply, and a wheel, a touch, a new `scrollTo`
  * or any other scroll stops it where it is. Placing the list, a `dataset`
- * change and reduced motion still jump. `contentAlignment: "end"` places a list
- * shorter than its viewport at the bottom, as a chat does. Neither reverses
- * the order of the elements.
+ * change and reduced motion still jump. A `scrollTo` of the end with
+ * `behavior: "smooth"` glides the same way, even without `followEnd`.
+ * `contentAlignment: "end"` places a list shorter than its viewport at the
+ * bottom, as a chat does. Neither reverses the order of the elements.
  *
  * A browser that scrolls off the main thread, as Safari and Firefox do, can
  * show the rows past the rendered ones before the list renders again. So
@@ -400,8 +401,10 @@ const TrackVirtualListArgs = {
   track: Schema.Boolean,
   absolute: Schema.Boolean,
   horizontal: Schema.Boolean,
-  // The first rendered index with a smooth `followEnd`, otherwise `null`.
-  head: Schema.NullOr(Schema.Number)
+  // The first rendered index, where a glide starts at the furthest.
+  head: Schema.Number,
+  // Whether `followEnd` glides.
+  smooth: Schema.Boolean
 }
 
 type TrackVirtualListArgs = Schema.Struct<typeof TrackVirtualListArgs>["Type"]
@@ -451,8 +454,8 @@ const TrackVirtualList = Mount.makeStream(
         // The glide's frame request, and the time of its last step.
         let glide = 0
         let glided = 0
-        // A new dataset is placed with a jump, not glided to.
-        let epoch = initial.epoch
+        // The list and each new dataset are placed with a jump, not glided to.
+        let epoch: number | undefined
         let reduced: MediaQueryList | undefined
         const observed = new Set<Element>()
         const watched = new Set<Element>()
@@ -862,10 +865,11 @@ const TrackVirtualList = Mount.makeStream(
         // A glide starts no further back than the first rendered row, so it
         // never shows the space of unrendered ones.
         const follow = () => {
-          if (args.head !== null) {
+          const smooth = args.smooth || pinned?.scrollTo.behavior === "smooth"
+          if (smooth) {
             reduced ??= window.matchMedia?.("(prefers-reduced-motion: reduce)")
           }
-          if (args.head === null || args.epoch !== epoch || reduced?.matches) {
+          if (!smooth || args.epoch !== epoch || reduced?.matches) {
             halt()
             return scrollBy(toEnd())
           }
@@ -960,7 +964,7 @@ const TrackVirtualList = Mount.makeStream(
             pinned = request
             // A fresh request takes precedence over a pending scroll event.
             look()
-            go(request)
+            go(request, follow)
             capture()
             report(request.scrollTo)
           } else {
@@ -979,7 +983,7 @@ const TrackVirtualList = Mount.makeStream(
           measure()
         }
 
-        // Re-applied requests pass `follow` as `end`, so a pinned end glides.
+        // Requests pass `follow` as `end`, so a smooth or followed end glides.
         const go = (
           { index, offset, scrollTo }: Virtualizer.ScrollRequest,
           end = () => scrollBy(toEnd())
@@ -1301,10 +1305,9 @@ export const VirtualList = Html.component({
             track: props.trackScroll === true,
             absolute,
             horizontal: axis === "inline",
-            head: typeof props.followEnd === "object" &&
-                props.followEnd.behavior === "smooth"
-              ? plan.window[0]
-              : null
+            head: plan.window[0],
+            smooth: typeof props.followEnd === "object" &&
+              props.followEnd.behavior === "smooth"
           }))
           .forward((node) => {
             if (table) {
