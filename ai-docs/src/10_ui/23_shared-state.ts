@@ -175,7 +175,8 @@ export const focused = Effect.gen(function*() {
 // `onChange` too. Once a render pass has nothing left to render, its message
 // is dispatched when the reports differ from the last ones, as an `Update`
 // with source `Collected`, and its `update` sees the new reports in
-// `$.collected`. Two panels that swap in one render send nothing.
+// `$.collected`. The reports are compared in order, so the same reports in
+// another order count as a change.
 export const PanelGroup = Html.component({
   name: "PanelGroup",
   model: Schema.Null,

@@ -233,6 +233,54 @@ const Card = Html.component({
   update: ($) => $.model,
   view: (h) => h.div(LateCard(h, { key: "l" }))
 })
+const Changed = UiSchema.TaggedEnum({ ChangedOn: { on: Schema.Boolean } })
+// Counts its reports' onChange messages, so a repeated one shows.
+const Counted = Component.define({
+  name: "Counted",
+  model: Schema.Number,
+  message: Changed,
+  shares: {
+    value: ({ model }) => model,
+    collects: {
+      schema: Schema.Boolean,
+      onChange: (collected) =>
+        Changed.ChangedOn({ on: collected.includes(true) })
+    }
+  }
+}).make({
+  init: () => 0,
+  update: ($) => $.model + 1,
+  parts: (_, count) => ({ count })
+})
+const LateReader = Html.component({
+  name: "LateReader",
+  model: Late,
+  message: Schema.Never,
+  reads: { group: { owner: Counted, report: () => true } }
+}).make({
+  init: () => "client",
+  update: ($) => $.model,
+  view: (h, text) => h.span(text)
+})
+const LateOwner = Html.component({
+  name: "LateOwner",
+  model: Schema.Boolean,
+  message: Schema.Boolean
+}).make({
+  init: () => true,
+  update: (_, shown) => shown,
+  view: (h, shown) =>
+    Counted(h, {
+      key: "g",
+      view: (group) =>
+        h.div(
+          h.p(`collected ${group.count}`),
+          h.button.on("click", () => false).children("hide"),
+          shown ? LateReader(h, { key: "r" }) : null
+        )
+    })
+})
+
 const CardHolder = Html.component({
   name: "CardHolder",
   model: Schema.Null,
@@ -283,6 +331,7 @@ type Page =
   | "open card"
   | "open contact"
   | "late contact"
+  | "late owner"
 const Routes = Route.union({
   Home: Route.make("/"),
   Next: Route.make("/next"),
@@ -365,6 +414,8 @@ const appOf = (page: Page) =>
           ? LateHolder(h, { key: "f" })
           : page === "late card" || page === "open card"
           ? CardHolder(h, { key: "f" })
+          : page === "late owner"
+          ? LateOwner(h, { key: "f" })
           : page === "open contact" || page === "late contact"
           ? LateCard(h, { key: "f" })
           : SlowForm(h, { key: "f" })
@@ -915,6 +966,42 @@ describe("history restore of a page whose hydration hasn't settled", {
       Effect.provide(Router.make({ routes: Routes, history }))
     )
   })
+
+  it.effect.each([false, true])(
+    "Back restores an owner's reports and keeps them while a reader's state decodes (reader hidden meanwhile: %s)",
+    (hidden) => {
+      const history = Router.memoryHistory("/")
+      return Effect.gen(function*() {
+        const { app, root } = yield* visit("late owner", true)
+        const shown = () => app.querySelector("p")?.textContent
+        assert.strictEqual(shown(), "collected 1")
+        root.send(Msg.Go())
+        yield* tick
+        const latch = yield* Deferred.make<void>()
+        gate = Deferred.await(latch)
+        history.go(-1)
+        yield* tick
+        assert.strictEqual(shown(), "collected 1")
+        if (hidden) {
+          app.querySelector("button")!.click()
+          yield* tick
+          assert.strictEqual(shown(), "collected 1")
+        }
+        yield* Deferred.succeed(latch, undefined)
+        yield* tick
+        yield* tick
+        // A reader that's gone is reconciled once, when nothing waits.
+        assert.strictEqual(
+          app.querySelector("span")?.textContent,
+          hidden ? undefined : "client"
+        )
+        assert.strictEqual(shown(), hidden ? "collected 2" : "collected 1")
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Router.make({ routes: Routes, history }))
+      )
+    }
+  )
 
   it.effect("Back restores what the user typed, over the server's Model, while another component waits", () => {
     const history = Router.memoryHistory("/")

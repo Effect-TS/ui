@@ -13,6 +13,7 @@ import { segmentOf } from "./paths.ts"
 import type * as componentQueries from "./queries.ts"
 import * as queryCore from "./queryCore.ts"
 import type * as services from "./services.ts"
+import { restored as release } from "./sharedRun.ts"
 import {
   type Decoded,
   decodePage,
@@ -259,6 +260,13 @@ export const make = (options: Options): StateRestore => {
     return undefined
   }
   const waitingFor = new Map<Kernel.Rec, Held>()
+  // Restored owners keep their saved reports until no reader's state is still decoding.
+  const owners: Array<Kernel.Instance> = []
+  const releaseOwners = () => {
+    if (waitingFor.size === 0) {
+      for (const owner of owners.splice(0)) release(owner)
+    }
+  }
   const keepHeld = (held: Held, out: Saved, top: Saved) => {
     const { path, saved } = held
     const view = held.rec.v as View.Child<any, any>
@@ -308,7 +316,10 @@ export const make = (options: Options): StateRestore => {
       saved: { [path]: found.state, "~reported": { [path]: found.reported } },
       notes: undefined
     })
-    return () => waitingFor.delete(rec)
+    return () => {
+      waitingFor.delete(rec)
+      releaseOwners()
+    }
   }
   const taken = new Map<
     string,
@@ -365,6 +376,7 @@ export const make = (options: Options): StateRestore => {
         Kernel.settle(owner, rec, at)
         taken.delete(path)
         Kernel.flush(tree)
+        releaseOwners()
       })
     })
     return true
@@ -396,9 +408,12 @@ export const make = (options: Options): StateRestore => {
       }
       restored.add(inst)
       inst.results = restoreQueries(inst, exit.value.results)
-      inst.owning = exit.value.collected === undefined
-        ? undefined
-        : { collected: exit.value.collected, held: false }
+      if (exit.value.collected !== undefined) {
+        inst.owning = { collected: exit.value.collected, held: true }
+        owners.push(inst)
+        // Its readers render in this pass, so whether one waits is known once it ends.
+        inst.tree.schedule(releaseOwners)
+      }
       return {
         model: exit.value.model,
         commands: first.commands,
