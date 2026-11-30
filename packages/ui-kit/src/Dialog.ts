@@ -102,11 +102,12 @@
  * an ancestor of its portal. These ancestors can't be `inert` without
  * disabling the dialog too. A modal also
  * takes back focus that a script moves into an iframe behind it, from the
- * page or from an iframe in the popup. That focus goes to the element of the
- * dialog's own document that had it last, or else to the popup. A field
- * inside an iframe in the popup doesn't get it back. From a popup iframe of
- * another origin, the modal takes focus back on the next animation frame, so
- * a key pressed before then reaches the iframe behind.
+ * page or from an iframe in the popup, and gives it to the element of the
+ * dialog's own document that had it last, or else to the popup, not to a
+ * field inside a popup iframe. From a popup iframe of another origin, this
+ * happens on the next animation frame, so a key pressed before then reaches
+ * the iframe behind. An iframe inside a closed shadow root of a component in
+ * the popup is hidden from the modal, so focus moved from it isn't taken back.
  *
  * **Modes**
  *
@@ -896,14 +897,16 @@ const TrackDialog = Mount.makeStream(
       // and from there into another iframe's nothing. So while focus is in an
       // iframe, a modal hears `blur` in each document it can reach, which
       // comes before the next key, and checks each animation frame for the
-      // documents it can't.
+      // documents it can't and for frames that navigated, which drops the
+      // listener.
       let polling = false
       const follow = () => {
+        if (signal.aborted) return
         reclaim(focusedNow())
         // The document can't see into a closed root the dialog is in.
         let focused = activeOf(rootOf(node)) ?? activeOf(document)
         if (
-          signal.aborted || !current.open || current.modal !== true ||
+          !current.open || current.modal !== true ||
           focused?.localName !== "iframe"
         ) return
         if (!polling) {
