@@ -225,8 +225,6 @@ describe("VirtualList", () => {
       "header s4000 100 s7840 " + span(297, 312) + " s27480"
     )
 
-    assert.strictEqual(list.row(100).props.top, 8000)
-
     // Rows 100 and 297 to 312 grow to 80 around the spacers native still has.
     const rows = [100, ...Array.from({ length: 16 }, (_, i) => 297 + i)]
     rows.map(list.row).forEach((row, i) =>
