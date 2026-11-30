@@ -1,16 +1,11 @@
 /**
- * Follows a drag on an element and decides whether the swipe dismissed it,
- * for a banner, a notification or a list row that swipes away.
+ * Adds swipe-to-dismiss behavior to banners, notifications and list rows.
+ * `TrackSwipe` writes movement to CSS variables and reports `Started`, then
+ * either `Cancelled` or `Dismissed` with the direction.
  *
- * `ToastProvider` swipes its toasts with the same tracker. Use this module
- * for an element of your own.
- *
- * `TrackSwipe` is a stream mount for the element. It writes the drag on the
- * element as inline style, and reports a `Started`, then either a
- * `Cancelled` or a `Dismissed` with the direction. The mount decides at the
- * release, from `distance` and `velocity` in its args, because the element
- * has to keep its movement or lose it before the browser paints again, and
- * `update` runs later than that.
+ * The mount decides whether to dismiss on release using distance and speed
+ * thresholds. Your styles move the element, and your component removes it
+ * after dismissal.
  *
  * **Swiping**
  *
@@ -18,7 +13,7 @@
  * unless it starts on a button, a link, a form control or anything with
  * `data-swipe-ignore`, the element included.
  *
- * - After 6px the drag locks to the axis it moved furthest along. When no
+ * - At 6px the drag locks to the axis it moved furthest along. When no
  *   direction uses that axis, the press is dropped and nothing is reported.
  * - At the lock the mount reports `Started`.
  * - A release in one of the `directions` dismisses once the drag has moved
@@ -27,12 +22,9 @@
  * - Any other end reports `Cancelled`: a release that is too short and too
  *   slow or against the directions, a cancelled pointer, a lost pointer
  *   capture or the window losing focus.
- * - New args start the tracking over. A swipe in progress is put back and
- *   reported as `Cancelled`.
+ * - Changed args restart tracking and cancel any swipe in progress.
  *
  * **What the mount writes**
- *
- * On its element:
  *
  * - `touch-action`, inline, while it runs: `none` when the directions use
  *   both axes, `pan-y` when they are all horizontal and `pan-x` when they
@@ -48,10 +40,8 @@
  *   `data-swipe-direction` holds the direction, so the exit can continue
  *   from where the finger left the element.
  *
- * What a dismissal leaves stays until the next swipe on the element starts.
- * The mount ending doesn't remove it, so a view that drops the mount while
- * the element exits doesn't disturb the exit. A swipe in progress when the
- * mount ends is put back.
+ * Dismissal styles remain until the next swipe starts, even if the mount
+ * ends during the exit. Ending the mount resets any swipe still in progress.
  *
  * The mount doesn't write `data-swiping`. Render it from `Started` and the
  * two ends when a style needs it.
@@ -64,7 +54,7 @@
  * `translate: calc(var(--swipe-movement-x) + 100%)`, and the other
  * directions alike.
  *
- * **Gotchas**
+ * **Limits**
  *
  * - It is for elements whose content doesn't scroll along the swipe axis. A
  *   sheet with scrolling content is a `Drawer`.
@@ -77,7 +67,7 @@
  * - An exiting element can be grabbed again. Pass `directions: []` while it
  *   exits to prevent that.
  *
- * **Example** (A banner that swipes away to either side)
+ * **Example: dismiss a banner to either side**
  *
  * ```ts import.meta.vitest
  * import { Mount, UiSchema } from "@effect/ui"
@@ -98,7 +88,7 @@
  *   init: () => ({ status: "shown" }),
  *   update: {
  *     Swiped: ($, { event }) => event._tag === "Dismissed" ? { status: "leaving" } : $.model,
- *     // A cancelled swipe going back ends a transition too.
+ *     // A cancelled swipe also fires transitionend when it returns.
  *     FinishedTransition: ($) => $.model.status === "leaving" ? { status: "gone" } : $.model
  *   },
  *   view: (h, model) =>
@@ -107,7 +97,6 @@
  *       : h.div.class("banner")
  *         .on("transitionend", () => BannerMessage.FinishedTransition())
  *         .onMount(
- *           // No directions while it leaves, so it can't be grabbed again.
  *           Swipe.TrackSwipe({ directions: model.status === "shown" ? ["left", "right"] : [] }).pipe(
  *             Mount.map((event) => BannerMessage.Swiped({ event }))
  *           )
@@ -153,15 +142,9 @@ export const Direction = SwipeDirection
 export type Direction = typeof Direction.Type
 
 /**
- * What `TrackSwipe` reports: `Started` when a drag locks to an axis, then
- * exactly one of `Cancelled` and `Dismissed`.
- *
- * **Details**
- *
- * - `Started`: the element follows the pointer from here.
- * - `Cancelled`: the swipe didn't dismiss, and the element goes back.
- * - `Dismissed`: the swipe dismissed the element in `direction`, so one
- *   mount can archive on a left swipe and delete on a right one.
+ * Reports `Started` when a drag locks to an allowed axis, followed by
+ * `Cancelled` when the swipe ends without dismissal or `Dismissed` with
+ * the exit direction.
  *
  * @stability experimental
  * @category schemas
@@ -185,14 +168,10 @@ export type Event = typeof Event.Type
 /**
  * Options for `TrackSwipe`.
  *
- * **Details**
- *
- * - `directions`: the directions a swipe dismisses in. The element follows
- *   a drag along their axes only. Empty, nothing is followed.
- * - `distance`: the px a drag has moved for its release to dismiss. 40 when
- *   left out.
- * - `velocity`: the speed, in px/ms, at which a release dismisses short of
- *   `distance`, once the drag has moved 10px. 0.5 when left out.
+ * - `directions`: allowed dismissal directions. An empty array disables swiping.
+ * - `distance`: dismissal distance in px. Defaults to 40.
+ * - `velocity`: dismissal speed in px/ms for drags of at least 10px that
+ *   fall short of `distance`. Defaults to 0.5.
  *
  * @stability experimental
  * @category schemas
@@ -219,15 +198,12 @@ const movementX = "--swipe-movement-x"
 const movementY = "--swipe-movement-y"
 
 /**
- * The body of `TrackSwipe`: the Stream of a node's swipe `Event`s, which
- * follows the swipes on the node as it runs.
+ * Returns a stream that tracks swipes on `node` while running. Without
+ * `changes`, it uses fixed args; otherwise, changed args restart tracking
+ * and cancel any swipe in progress.
  *
- * **Details**
- *
- * An element takes one mount. To do more on the element than swipe it, pass
- * `Mount.makeStream` a body that merges this Stream with its own. The
- * arguments are the ones a body gets: the node, the args and the Stream of
- * later args. Without the Stream, the args stay as given.
+ * An element takes one mount. To combine swipe tracking with other behavior,
+ * merge this stream with your own inside a `Mount.makeStream` body.
  *
  * @stability experimental
  * @category mounts
@@ -240,7 +216,6 @@ export const trackSwipe = (
 ): Stream.Stream<Event> =>
   Stream.callback<Event>((queue) => {
     const style = node.style
-    // The inline value to put back, as the view rendered it.
     const touchAction = style.touchAction
     let current = args
     let swiping = false
@@ -253,7 +228,6 @@ export const trackSwipe = (
     const onSwipe: SwipeReport = (event) => {
       swiping = event._tag === "StartedSwipe"
       if (swiping) {
-        // What the last dismissal left, before this swipe's movement.
         clear()
         node.removeAttribute("data-swipe-direction")
       }
@@ -265,8 +239,6 @@ export const trackSwipe = (
           : { _tag: "Cancelled" }
       )
     }
-    // Stops following presses. A swipe this cuts off goes back and is
-    // cancelled. When the mount ends, nothing reads the report.
     const stop = () => {
       unswipe()
       if (swiping) {
@@ -311,21 +283,14 @@ export const trackSwipe = (
   })
 
 /**
- * A stream mount that follows the swipes on its element while it runs. Issue
- * it on the element that swipes away, and map each `Event` it reports to a
- * message.
+ * Tracks swipes on an element and reports `Event`s. Attach it with
+ * `onMount` and map each event to a component message.
  *
- * **Details**
+ * Pointer movement updates inline styles without rendering the component.
+ * Changed args restart tracking and cancel any swipe in progress. See the
+ * module documentation for styling, dismissal thresholds and limits.
  *
- * The drag itself goes straight to the element's inline style, so following
- * the pointer renders nothing. The module's JSDoc lists what the mount
- * writes, when a swipe dismisses and what it leaves on the element.
- *
- * New args start the tracking over, and a swipe in progress is reported as
- * `Cancelled`.
- *
- * A `Scene` has no pointer, so send an `Event` there with
- * `mounted(Swipe.TrackSwipe, event)`.
+ * In a `Scene`, simulate a swipe event with `mounted(Swipe.TrackSwipe, event)`.
  *
  * @stability experimental
  * @category mounts

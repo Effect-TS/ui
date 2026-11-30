@@ -136,13 +136,8 @@ export type SwipeReport = (
     }
 ) => void
 
-// Follows presses on `node` into swipes, until the returned function is
-// called. Movement is written straight to the node, in the two variables
-// named. A drag on an axis no direction allows gives up, and with no
-// directions no press is followed. A release dismisses at `distance` px,
-// or past `minSwipeThreshold` when faster than `fast` px/ms. A dismissing
-// swipe leaves its movement and `data-swipe-direction` on the node for the
-// exit.
+// Tracks swipes until the returned cleanup runs. Dismissal leaves movement
+// and data-swipe-direction on the node so an exit can continue from release.
 export const swipe = (
   node: HTMLElement,
   directions: ReadonlyArray<SwipeDirection>,
