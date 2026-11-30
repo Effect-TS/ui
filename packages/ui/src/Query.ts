@@ -391,11 +391,10 @@ export declare namespace Service {
  *
  * `toLayer` takes a fetcher function or an Effect that builds one once per
  * Layer build. Retries go inside the fetcher (`Effect.retry`); the cache never
- * retries. The fetcher may require services: the Layer captures them when it's
- * built, except `Query.Cache`, which each fetch gets from the cache running
- * it. So a fetcher can `get` another query's server value. A service the
- * fetch's own context also holds, such as one the app provides to a mount, is
- * the fetch's.
+ * retries. The Layer captures the fetcher's requirements when it's built,
+ * except `Query.Cache`, which each fetch gets from its own cache, so a
+ * fetcher can `get` another query's server value. When the fetch's context
+ * also holds a service, such as one provided to a mount, the fetch's wins.
  *
  * **Gotchas**
  *
@@ -551,7 +550,7 @@ const queryClass = (def: QueryDef) => {
           const scope = yield* Effect.scope
           const captured = yield* Effect.context<never>()
           const fetcher = Effect.isEffect(build) ? yield* build : build
-          // The fetch's context wins: the cache, span and host's runtime are the fetch's.
+          // The fetch's context wins, keeping its cache, span and host runtime.
           const provide = (context: Context.Context<never>) =>
             Context.merge(captured, context)
           const built = makeBuild((args, cursor) => {
@@ -1338,8 +1337,7 @@ export interface StreamService<
  * - A server render stores the first element and closes the stream. The
  *   client opens it once the fetch-free window closes.
  * - A stream that reads `Other.changes(args)` follows that entry's server
- *   value, so one entry can derive from another, in a mount as under
- *   `Query.layer()`. A `get` in a `Service` fetcher reads once instead.
+ *   value. A `get` in a `Service` fetcher reads it once.
  *
  * **Gotchas**
  *
@@ -7130,7 +7128,7 @@ const buildCache = (
     }
   }
 
-  // Every fiber the cache forks reads the cache, so a fetch can follow another entry.
+  // Forked fibers see the cache, so a fetch can read other entries.
   const runFork = Effect.runForkWith(Context.add(context, Cache, self))
 
   const dispose = Effect.suspend(() => {
