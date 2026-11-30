@@ -1,4 +1,3 @@
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 
 /**
@@ -8,4 +7,4 @@ import * as Effect from "effect/Effect"
  * @internal
  */
 export const sleep = (millis: number): Effect.Effect<void> =>
-  millis > 0 ? Effect.sleep(Duration.millis(millis)) : Effect.yieldNow
+  millis > 0 ? Effect.sleep(millis) : Effect.yieldNow

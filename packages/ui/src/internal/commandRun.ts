@@ -3,7 +3,7 @@ import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
-import type * as Fiber from "effect/Fiber"
+import * as Fiber from "effect/Fiber"
 import * as Option from "effect/Option"
 import * as Scheduler from "effect/Scheduler"
 import * as Scope from "effect/Scope"
@@ -218,6 +218,8 @@ class Runs implements Kernel.Runs {
       },
       (span): Effect.Effect<unknown, unknown, any> => {
         if (run.done || inst.closed) return Effect.interrupt
+        // Before the body runs inline, so a message it sends can interrupt it.
+        run.fiber = Fiber.getCurrent()
         const spanContext = queryCore.spanContextOf(span)
         run.span = spanContext
         const log = tree.log
@@ -291,8 +293,10 @@ class Runs implements Kernel.Runs {
       }
     )
     let begun = now
-    const go = (inline: boolean, prevent?: boolean) => {
+    // A late start, in the flush or its commit, is caused by what issued it there.
+    const go = (inline: boolean, late?: boolean) => {
       if (run.done || inst.closed) return
+      if (late) begun = follow(tree, true)
       const context = Context.add(
         Context.add(ctx, Scope.Scope, scope),
         Refs,
@@ -300,14 +304,10 @@ class Runs implements Kernel.Runs {
       )
       const fiber = fork(
         tree,
-        prevent
+        late
           ? Context.add(context, Scheduler.PreventSchedulerYield, true)
           : context,
-        // Set as the body starts too, so a message it sends inline can interrupt it.
-        Effect.withFiber((fiber) => {
-          run.fiber = fiber
-          return Effect.onExit(program, (exit) => Scope.close(scope, exit))
-        }),
+        Effect.onExit(program, (exit) => Scope.close(scope, exit)),
         inline
       )
       run.fiber = fiber
@@ -317,19 +317,14 @@ class Runs implements Kernel.Runs {
         )
       })
     }
-    const late = () => {
-      begun = follow(tree, true)
-      go(true, true)
-    }
-    if (routed.has(tree) && isNavigation(command)) defer(tree, late)
-    else if (isOnCommit(command)) {
-      ;(tree.committed ??= []).push(late)
+    if (routed.has(tree) && isNavigation(command)) {
+      defer(tree, () => go(true, true))
+    } else if (isOnCommit(command)) {
+      ;(tree.committed ??= []).push(() => go(true, true))
       Kernel.wake(tree)
     } else {
       begun = follow(tree, true)
-      // Its sends are facts of their own, as from a task.
-      const apart = tree.apart ?? now
-      Kernel.later(tree, (inline) => apart(() => go(inline)))
+      Kernel.later(tree, go)
     }
   }
   exited(

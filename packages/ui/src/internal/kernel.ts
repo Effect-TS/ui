@@ -237,9 +237,9 @@ export interface Tree {
   /** Runs `f` as if from a task of its own, so what it logs follows from no current fact. */
   readonly apart?: (<A>(f: () => A) => A) | undefined
   owned?: Set<Fiber.Fiber<unknown, unknown>> | undefined
-  /** How many entries into the tree are running. Its Commands start when the outermost returns. */
+  /** How many entries into the tree are running. Its `starts` run when the outermost returns. */
   entered: number
-  starts?: Array<(inline: boolean) => void> | undefined
+  readonly starts: Array<(inline: boolean) => void>
   closing?: Set<Fiber.Fiber<any, any>> | undefined
   building?: Set<{ readonly flush: number }> | undefined
   flush?: (() => number) | undefined
@@ -636,22 +636,27 @@ export const later = (
   tree: Tree,
   start: (inline: boolean) => void
 ): void => {
-  tree.entered++
-  ;(tree.starts ??= []).push(start)
-  leave(tree)
+  tree.starts.push(start)
+  if (tree.entered === 0) {
+    tree.entered = 1
+    leave(tree)
+  }
 }
 
 /**
- * Ends an entry into `tree`. The outermost starts the queued Commands.
+ * Ends an entry into `tree`. The outermost starts the queued Commands, as
+ * from a task of their own.
  *
  * @internal
  */
 export const leave = (tree: Tree): void => {
+  if (tree.entered > 1 || tree.starts.length === 0) tree.entered--
+  else if (tree.apart === undefined) drain(tree)
+  else tree.apart(() => drain(tree))
+}
+
+const drain = (tree: Tree): void => {
   const starts = tree.starts
-  if (tree.entered > 1 || starts === undefined) {
-    tree.entered--
-    return
-  }
   let index = 0
   try {
     while (index < starts.length) {
@@ -659,10 +664,10 @@ export const leave = (tree: Tree): void => {
       start(index++ < inlineStarts)
     }
   } finally {
-    tree.entered--
-    tree.starts = undefined
     // After a throw, the rest still start, after a yield.
     for (; index < starts.length; index++) starts[index]!(false)
+    starts.length = 0
+    tree.entered--
   }
 }
 
@@ -671,7 +676,15 @@ export const send = (
   inst: Instance,
   message: unknown,
   source?: unknown
-): void => enter(inst.tree, () => receive(inst, message, source))
+): void => {
+  const tree = inst.tree
+  tree.entered++
+  try {
+    receive(inst, message, source)
+  } finally {
+    leave(tree)
+  }
+}
 
 const receive = (
   inst: Instance,
@@ -839,7 +852,14 @@ const renderDirty = (inst: Instance): void => {
 export const flush = (
   tree: Tree,
   from = tree.slow?.flush && tree.slow.now()
-): void => enter(tree, () => flushNow(tree, from))
+): void => {
+  tree.entered++
+  try {
+    flushNow(tree, from)
+  } finally {
+    leave(tree)
+  }
+}
 
 const flushNow = (tree: Tree, from: bigint | undefined): void => {
   tree.scheduled = true
@@ -1893,7 +1913,8 @@ export const mount = (
     scheduled: true,
     flushing: true,
     closed: false,
-    entered: 1
+    entered: 1,
+    starts: []
   }
   tree.transitions = host.transitions?.(tree)
   const ctx: Context.Context<any> = options.context ??

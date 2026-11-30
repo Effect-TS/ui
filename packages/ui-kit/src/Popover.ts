@@ -265,7 +265,6 @@ import * as Renderer from "@effect/ui/Renderer"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as UiStruct from "@effect/ui/UiStruct"
 import * as View from "@effect/ui/View"
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
@@ -613,7 +612,7 @@ const WaitBeforeClosingOnPress = Command.make(
   { args: {}, mode: "switch" },
   () =>
     Effect.as(
-      Effect.sleep(Duration.millis(patience)),
+      sleep(patience),
       PopoverMessage.CompletedWaitBeforeClosingOnPress()
     )
 )
