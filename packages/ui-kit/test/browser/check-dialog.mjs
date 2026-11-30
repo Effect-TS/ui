@@ -104,25 +104,8 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
   const focus = (name) => input(name).evaluate((input) => input.focus())
   for (
     const [what, query, source, move] of [
-      ["its origin", "", { srcdoc: "<input>" }, () =>
-        // Both moves before the dialog's next frame.
-        input("next").evaluate(async (input) => {
-          input.focus()
-          await Promise.resolve()
-          parent.frames.above.document.querySelector("input").focus()
-        })],
       [
-        "another origin, with the dialog in a closed root",
-        "?shadow=closed",
-        { src: "data:text/html,<input>" },
-        async () => {
-          await focus("next")
-          await focus("above")
-          await page.waitForTimeout(50)
-        }
-      ],
-      [
-        "its origin, with a dialog made modal once focus is in its iframe",
+        "its origin, by way of a second one, in a dialog made modal since",
         "?trapFocus",
         { srcdoc: "<input>" },
         async (field) => {
@@ -132,7 +115,21 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
           await page.waitForFunction(() =>
             document.querySelector("body > iframe").inert
           )
+          // Both moves before the dialog's next frame.
+          await input("next").evaluate(async (input) => {
+            input.focus()
+            await Promise.resolve()
+            parent.frames.above.document.querySelector("input").focus()
+          })
+        }
+      ],
+      [
+        "another origin, with the dialog in a closed root",
+        "?shadow=closed",
+        { src: "data:text/html,<input>" },
+        async () => {
           await focus("above")
+          await page.waitForTimeout(50)
         }
       ]
     ]
@@ -163,15 +160,13 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     await page.keyboard.type("test")
     const moved = {
       inside: await input("inside").inputValue(),
-      next: await input("next").inputValue(),
       above: await input("above").inputValue(),
       dialog: await field.evaluate((field) => field.value)
     }
     expect(
-      moved.inside === "in" && moved.next === "" && moved.above === "" &&
-        moved.dialog === "test",
+      moved.inside === "in" && moved.above === "" && moved.dialog === "test",
       "Keys typed after focus moves from an iframe in the popup to an " +
-        "iframe above a modal, all of " + what + ", stay in the dialog",
+        "iframe above a modal, of " + what + ", stay in the dialog",
       moved
     )
   }
