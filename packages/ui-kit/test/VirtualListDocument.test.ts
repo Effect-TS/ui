@@ -806,10 +806,15 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       assert.strictEqual(scrollTop(), end(990) - 0.5)
     }))
 
-  it.effect("jumps to the end with a smooth followEnd when placed, after a dataset change, and with reduced motion", () =>
+  it.effect("jumps to the end when placed, after a dataset change, with reduced motion and on a plain request, and glides on a smooth one", () =>
     Effect.gen(function*() {
       const followEnd = { behavior: "smooth" } as const
-      const scrollTo = { target: VirtualListScrollTarget.End() }
+      const smooth: VirtualListScrollTo = {
+        target: VirtualListScrollTarget.End(),
+        behavior: "smooth"
+      }
+      const dataset = "other"
+      const end = (count: number) => count * itemSize - 100
       const reduced = { matches: false }
       const { matchMedia } = window
       yield* Effect.acquireRelease(
@@ -818,18 +823,40 @@ describe("VirtualList in a document", { concurrent: false }, () => {
         }),
         () => Effect.sync(() => (window.matchMedia = matchMedia))
       )
-      yield* frames
-      const { next, scrollTop } = yield* Steps([
-        { followEnd, scrollTo },
-        { followEnd, scrollTo, count: 1004, dataset: "other" },
-        { followEnd, scrollTo, count: 1008, dataset: "other" }
+      const { settle } = yield* frames
+      const { next, scrollTo, scrollTop } = yield* Steps([
+        // Render rows above the end so an unintended glide is observable.
+        { followEnd, scrollTo: smooth, overscan: 10 },
+        { followEnd, scrollTo: smooth, count: 1004, dataset },
+        { followEnd, scrollTo: smooth, count: 1008, dataset },
+        {
+          followEnd,
+          scrollTo: { target: VirtualListScrollTarget.End(), id: "plain" },
+          count: 1008,
+          dataset
+        },
+        { scrollTo: { ...smooth, id: "send" }, count: 1008, dataset }
       ])
-      assert.strictEqual(scrollTop(), 1000 * itemSize - 100)
+      assert.strictEqual(scrollTop(), end(1000))
       yield* next
-      assert.strictEqual(scrollTop(), 1004 * itemSize - 100)
+      assert.strictEqual(scrollTop(), end(1004))
 
       reduced.matches = true
       yield* next
-      assert.strictEqual(scrollTop(), 1008 * itemSize - 100)
+      assert.strictEqual(scrollTop(), end(1008))
+
+      reduced.matches = false
+      scrollTo(0)
+      yield* tick
+      yield* next
+      assert.strictEqual(scrollTop(), end(1008))
+
+      scrollTo(0)
+      yield* tick
+      yield* next
+      assert.isAbove(scrollTop(), 0)
+      assert.isBelow(scrollTop(), end(1008))
+      yield* settle
+      assert.strictEqual(scrollTop(), end(1008))
     }))
 })
