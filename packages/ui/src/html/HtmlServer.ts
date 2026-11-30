@@ -85,9 +85,8 @@ import * as server from "./internal/server.ts"
  * pass it to `HtmlHydrate.hydrate`. `model` is the root's Model
  * after the server run, for app code that sets the status (a 404 for a
  * missing record), or `undefined` if the root failed. `failures` lists
- * each instance that failed, root included, with its cause: a failed child
- * is in `~deferred` like one deferred on purpose, and only this list tells
- * them apart. Answer a 500 for a non-empty list, or log it. `head` holds the
+ * each instance that failed, root included, as `Renderer.ServerFailure`
+ * describes. `head` holds the
  * `<title>`, meta, link and JSON-LD tags, and `htmlAttributes` and
  * `bodyAttributes` the attributes for `<html ${htmlAttributes}>` and
  * `<body ${bodyAttributes}>`. All of them are escaped.

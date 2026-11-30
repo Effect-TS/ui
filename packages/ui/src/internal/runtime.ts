@@ -205,7 +205,7 @@ const reportTo = (
   failures?: Array<Renderer.ServerFailure>
 ): Kernel.Tree["report"] =>
 (path, where, cause) => {
-  failures?.push({ path, in: where as Renderer.ServerFailure["in"], cause })
+  failures?.push({ path, in: where, cause })
   Effect.runForkWith(ctx)(
     Effect.logError(`${path} failed in ${where}`, cause)
   )

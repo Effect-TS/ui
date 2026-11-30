@@ -72,10 +72,8 @@ const Pages = layerHttp(App, {
   </body>
 </html>`
   // `status: (route, rendered) => number` replaces the default status, for
-  // what the route can't know, such as a note id that doesn't exist. A view
-  // that threw renders its `fallback` and the client builds it fresh, so the
-  // page still works. `rendered.failures` lists them, for an app that would
-  // rather answer a 500.
+  // what the route can't know, such as a note id that doesn't exist, or a 500
+  // when `rendered.failures` lists a view that threw.
 }).pipe(
   // The Layer captures the render's services when the server starts, so
   // they are shared by every request. For a service that belongs to the
