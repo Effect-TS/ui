@@ -66,6 +66,7 @@ import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
 import * as Schema from "effect/Schema"
+import type * as SchemaAST from "effect/SchemaAST"
 import type * as Types from "effect/Types"
 import * as Command from "./Command.ts"
 import * as child from "./internal/child.ts"
@@ -2965,6 +2966,61 @@ export interface Definition<
     ...args: Args
   ) => Out
   /**
+   * The component's logic with no view, for a definition made without
+   * `elements`: see `Logic`.
+   */
+  logic<
+    UI extends Model | InitStep<Model, Msg, Events, any> = Model,
+    U extends Model | Step<Model, Msg, Events, any, L> = Model,
+    UR extends {
+      readonly [T in TagOf<Msg>]: Model | Step<Model, Msg, Events, any, L>
+    } = {
+      readonly [T in TagOf<Msg>]: Model
+    },
+    Sub extends Subscription.Subscription<Msg, any> = never
+  >(
+    options:
+      & {
+        readonly init: ($: Init<Model, Msg, Events, Props>) => UI
+        readonly update:
+          | ((
+            $: Update<Model, Msg, Events, Props, L, Msg, SR, Rp>,
+            msg: Msg
+          ) => U)
+          | (
+            & UpdateRecord<Model, Msg, Events, Props, L, SR, UR, Rp>
+            & DispatchedByTag<Msg>
+          )
+        readonly subscriptions?:
+          | ((
+            $: Current<Model, Props, QueryResults<L>>
+          ) => ReadonlyArray<Sub | false | null | undefined>)
+          | undefined
+        readonly head?:
+          | ((
+            $: Current<Model, Props, QueryResults<L>>
+          ) => ReadonlyArray<View.HeadEntry<never>>)
+          | undefined
+      }
+      & OwnersAreHeadless<SV>
+  ): Logic<
+    Name,
+    Props,
+    Model,
+    Msg,
+    Events,
+    Exclude<
+      | OwnStepRequirements<UI | U | UR[keyof UR], SR>
+      | Subscription.Requirements<Sub>
+      | QueryServices<L>
+      | SharedRequirements<SR>,
+      Command.FrameworkService
+    >,
+    L,
+    Sl,
+    SR
+  >
+  /**
    * Finishes a headless component: `parts` in place of `view`. Whoever
    * declares it, by calling it with `view`, writes the view from what
    * `parts` returns.
@@ -3147,6 +3203,139 @@ export interface Definition<
     Sl
   >
 }
+
+/**
+ * A component with an empty view, returned by `Definition.logic` and testable
+ * with `Story`. Add a host view with `Html.component(logic)`,
+ * `Native.component(logic)` or `OpenTui.component(logic)`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface Logic<
+  out Name extends string,
+  in out Props,
+  in out Model,
+  in out Msg,
+  out Events,
+  out R = never,
+  out L = {},
+  in Sl extends string = never,
+  out SR = {}
+> extends Component<Name, Props, Model, Msg, Events, R, never, L, Sl> {
+  readonly "~logic": unknown
+  readonly "~SR"?: SR
+}
+
+/**
+ * What a host's constructor returns for a `Logic`: `make` takes the host's
+ * `view`, and what the host adds to the logic. `Model` and `Msg` are the
+ * hosted component's, the logic's with the host's own fields and messages.
+ *
+ * `update` handles every host message and may handle shared messages after
+ * the logic's handler, on the Model it returned. `init` returns only host Model
+ * fields, and its Commands run after the logic's. `subscriptions` and `head`
+ * are appended to the logic's. A message both Schemas accept goes to the
+ * logic first. `update` is a function when a message has no `_tag`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 0.1.0
+ */
+export interface Hosted<
+  Name extends string,
+  Props,
+  Model,
+  Msg,
+  Events,
+  R,
+  V extends View.Elements,
+  L,
+  Sl extends string,
+  SR,
+  HModel,
+  HMsg
+> {
+  make<
+    UI extends HModel | InitStep<HModel, Msg, Events, any> = HModel,
+    U extends Model | Step<Model, Msg, Events, any, L> = Model,
+    UR extends
+      & {
+        readonly [T in TagOf<HMsg>]: Model | Step<Model, Msg, Events, any, L>
+      }
+      & {
+        readonly [T in TagOf<Msg>]?: Model | Step<Model, Msg, Events, any, L>
+      } =
+        & { readonly [T in TagOf<HMsg>]: Model }
+        & { readonly [T in TagOf<Msg>]?: Model },
+    // Any content when it can't be inferred, so a mistake in `update` isn't reported on `view` too.
+    UV extends View.Content<Msg, any> = View.Content<Msg, any>,
+    Sub extends Subscription.Subscription<Msg, any> = never
+  >(
+    options:
+      & {
+        readonly view: (
+          h: ViewHelper<Model, Props, Msg, V, L, Sl, SR>,
+          model: Model
+        ) => UV
+        readonly subscriptions?:
+          | ((
+            $: Current<Model, Props, QueryResults<L>>
+          ) => ReadonlyArray<Sub | false | null | undefined>)
+          | undefined
+        readonly head?:
+          | ((
+            $: Current<Model, Props, QueryResults<L>>
+          ) => ReadonlyArray<View.HeadEntry<V>>)
+          | undefined
+      }
+      & HostedOption<
+        "init",
+        [keyof HModel] extends [never] ? false : true,
+        ($: Init<HModel, Msg, Events, Props>) => UI
+      >
+      & HostedOption<
+        "update",
+        [HMsg] extends [never] ? false : true,
+        | ((
+          $: Update<Model, Msg, Events, Props, L, Msg, SR>,
+          msg: Msg
+        ) => U)
+        | (
+          & UpdateRecord<Model, Msg, Events, Props, L, SR, UR>
+          & DispatchedByTag<Msg>
+        )
+      >
+  ): Component<
+    Name,
+    Props,
+    Model,
+    Msg,
+    Events,
+    | R
+    | Exclude<
+      | OwnStepRequirements<UI | U | UR[keyof UR], SR>
+      | View.Requirements<UV>
+      | Subscription.Requirements<Sub>,
+      Command.FrameworkService
+    >,
+    V,
+    L,
+    Sl
+  >
+}
+
+type HostedOption<K extends string, Required extends boolean, T> =
+  Required extends true ? { readonly [_ in K]: T }
+    : { readonly [_ in K]?: T | undefined }
+
+type NewFields<HModel, Model> = [keyof HModel & keyof Model] extends [never] ?
+  unknown
+  : `'${
+    & keyof HModel
+    & keyof Model
+    & string}' repeats a field of the logic's Model`
 
 /**
  * Types for definitions: what a component keeps of the one it was made from.
@@ -3587,6 +3776,53 @@ type Defined<
  * @since 0.1.0
  */
 export interface Define<V extends View.Elements> {
+  /**
+   * Finishes a `Logic` for this host. `message` adds messages only this host
+   * has, and `model` Model fields only it has, as a `Schema.Struct`.
+   */
+  <
+    Name extends string,
+    Props,
+    Model,
+    Msg,
+    Events,
+    R,
+    L,
+    Sl extends string,
+    SR,
+    HMsg = never,
+    HModel = {}
+  >(
+    logic: Logic<Name, Props, Model, Msg, Events, R, L, Sl, SR>,
+    extra?: {
+      readonly message?: Schema.Codec<HMsg, any> | undefined
+      // A Struct, not a Class: the hosted Model is one plain Struct of the logic's fields and these.
+      readonly model?:
+        | (
+          & Schema.Codec<HModel, any>
+          & {
+            readonly ast: SchemaAST.Objects
+            readonly fields: Schema.Struct.Fields
+          }
+          & NewFields<HModel, Model>
+        )
+        | undefined
+    }
+  ): Hosted<
+    Name,
+    Props,
+    // Just `Model` without host fields: `Model & {}` would drop `null` from a nullable Model.
+    [keyof HModel] extends [never] ? Model : Model & HModel,
+    Msg | HMsg,
+    Events,
+    R,
+    V,
+    L,
+    Sl,
+    SR,
+    HModel,
+    HMsg
+  >
   <
     const Name extends string,
     Model,
@@ -4016,6 +4252,11 @@ export const define = <
     subscriptions: (subscriptions) => subscriptions,
     view: (view) => view,
     fragment: (fragment) => fragment,
+    logic: (logic: any) => {
+      const component = finish(definition as any, { ...logic, view: empty })
+      Object.defineProperty(component, "~logic", { value: logic })
+      return component as any
+    },
     // The type of `reads` names the component in each `"self"` entry. The value keeps `"self"`, which `finish`
     // resolves once the component exists.
     make: (rest: any) => finish(definition as any, rest) as any
@@ -4045,9 +4286,130 @@ export const define = <
 export const withElements = <V extends View.Elements>(
   elements: View.Vocabulary<V>
 ): Define<V> =>
-(options) =>
-  // Forwarded `options` infer `SR` and `SK` as the whole intersections they're checked by, hence the casts.
-  define({ ...options, elements } as any) as any
+(options: any, extra?: any): any =>
+  options["~logic"] === undefined
+    // Forwarded `options` infer `SR` and `SK` as the whole intersections they're checked by, hence the casts.
+    ? define({ ...options, elements })
+    : { make: (rest: any) => host(options, extra ?? {}, elements, rest) }
+
+const empty = () => View.text("")
+
+// A Class has `fields` but no `Objects` AST, and a Record the reverse: only a Struct has both.
+const isStruct = (schema: any) =>
+  schema.ast._tag === "Objects" && "fields" in schema
+
+const both = <A extends ($: any) => ReadonlyArray<unknown>>(
+  a: A | undefined,
+  b: A | undefined
+) => a && b ? (($: any) => a($).concat(b($))) as any as A : a ?? b
+
+type LogicOptions = Parameters<typeof finish>[1]
+
+const merge = (
+  logic: Schema.Struct<Schema.Struct.Fields>,
+  host: Schema.Struct<Schema.Struct.Fields>
+) => {
+  const both = logic.mapFields((fields) => ({ ...fields, ...host.fields }), {
+    unsafePreserveChecks: true
+  })
+  return host.ast.checks ? both.check(...host.ast.checks) : both
+}
+
+// A logic finished by a host: the logic's pieces run first, and the host's add to them.
+const host = (
+  logic: Any,
+  { message, model }: {
+    readonly message?: Schema.Codec<any, any> | undefined
+    readonly model?: Schema.Struct<Schema.Struct.Fields> | undefined
+  },
+  elements: View.Vocabulary<any>,
+  rest: LogicOptions
+): Any => {
+  const definition = logic.definition
+  const shared: LogicOptions = (logic as any)["~logic"]
+  const own = rest.update as AnyUpdate | Record<string, AnyUpdate> | undefined
+  // Reflect.ownKeys, so a symbol field counts too.
+  const keys = model ? Reflect.ownKeys(model.fields) : []
+  const fields = keys.length > 0
+  if (fields && !(isStruct(definition.model) && isStruct(model))) {
+    throw new Error(
+      `${definition.name}: a host's Model fields need a Schema.Struct Model`
+    )
+  }
+  // Restore only host fields from `source`, leaving dropped shared fields absent.
+  // Preserve `next` by reference when no host field changed.
+  const keep = (source: any, next: any) => {
+    let out = next
+    for (const key of keys) {
+      const has = Object.hasOwn(source, key)
+      if (
+        !Object.is(out[key], source[key]) || Object.hasOwn(out, key) !== has
+      ) {
+        if (out === next) out = { ...next }
+        if (has) out[key] = source[key]
+        else delete out[key]
+      }
+    }
+    return out
+  }
+  const sharedUpdate = toUpdateFn(shared.update)
+  const kept: AnyUpdate = fields
+    ? ($, msg) => {
+      const next = sharedUpdate($, msg)
+      if (!isStep(next)) return keep($.model, next)
+      const model = keep($.model, next.model)
+      return model === next.model ? next : next.set(model)
+    }
+    : sharedUpdate
+  // The logic sees every message its Schema accepts first, even one the host's Schema accepts too.
+  const isShared = message && Schema.is(definition.message)
+  const init = rest.init
+  const restore = definition.restore
+  return finish({
+    ...definition,
+    elements,
+    message: message
+      ? Schema.Union([definition.message, message])
+      : definition.message,
+    model: fields
+      ? merge(definition.model as any, model!) as any
+      : definition.model,
+    restore: fields && restore
+      ? (model, props) => keep(model, restore(model, props))
+      : restore
+  }, {
+    init: init
+      ? ($) => {
+        const a = toNext(shared.init($))
+        const b = toNext(init($))
+        return makeStep(
+          keep(b.model, a.model),
+          [...a.commands, ...b.commands],
+          [...a.events, ...b.events],
+          noEffects,
+          noEffects,
+          undefined
+        )
+      }
+      : shared.init,
+    update: ($, msg: any) => {
+      // An own entry, so a tag such as "toString" doesn't find an inherited method.
+      const after = typeof own === "function"
+        ? own
+        : own && Object.hasOwn(own, msg?._tag)
+        ? own[msg._tag]
+        : undefined
+      return !after
+        ? kept($, msg)
+        : isShared && !isShared(msg)
+        ? after($, msg)
+        : $.combine(kept, after)
+    },
+    view: rest.view,
+    subscriptions: both(shared.subscriptions, rest.subscriptions),
+    head: both(shared.head, rest.head)
+  })
+}
 
 // The cases of `message` with one of `tags`, or `Schema.Never` without any.
 const receivesOf = (

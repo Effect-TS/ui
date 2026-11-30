@@ -7,6 +7,7 @@ import {
   UiSchema,
   type View
 } from "@effect/ui"
+import { Html } from "@effect/ui/html"
 import { Context, Effect, Layer, Schema, Scope, Stream } from "effect"
 import type { KeyValueStore } from "effect/persistence"
 import type { AsyncResult } from "effect/reactivity"
@@ -626,6 +627,99 @@ describe("Component", () => {
 
     it("leaves the helper without child", () => {
       expect<View.Helper<ParentMessage, {}>>().type.not.toHaveProperty("child")
+    })
+  })
+
+  describe("Definition.logic", () => {
+    const LogicMessage = UiSchema.TaggedEnum({ Saved: {} })
+    const HostMessage = UiSchema.TaggedEnum({ Closed: {} })
+    const view = (h: View.Helper<any, any>) => h.el("p")
+    const CounterLogic = Component.define({
+      name: "Counter",
+      model: Schema.Struct({ n: Schema.Number }),
+      message: LogicMessage
+    }).logic({
+      init: () => ({ n: 0 }),
+      update: {
+        Saved: ($) =>
+          $.evolve({ n: (n) => n + 1 }).run(CA.make().pipe(Command.asNoop))
+      }
+    })
+
+    it("types the hosted component by the logic and the host", () => {
+      const C = Html.component(CounterLogic, {
+        message: HostMessage,
+        model: Schema.Struct({ open: Schema.Boolean })
+      }).make({
+        init: ($) => $.set({ open: false }),
+        update: {
+          Closed: ($) =>
+            $.evolve({ open: false }).run(CB.make().pipe(Command.asNoop))
+        },
+        view: (h, model) => h.p(String(model.n))
+      })
+      expect<Component.Requirements<typeof C>>().type.toBe<CA | CB>()
+      expect<Component.Model<typeof C>>().type.toBe<
+        { readonly n: number } & { readonly open: boolean }
+      >()
+      expect<Component.Message<typeof C>>().type.toBe<
+        { readonly _tag: "Saved" } | { readonly _tag: "Closed" }
+      >()
+    })
+
+    it("rejects a missing host handler and an unknown tag on update", () => {
+      Html.component(CounterLogic, { message: HostMessage }).make({
+        // @ts-expect-error Property 'Closed' is missing
+        update: { Saved: ($) => $.model },
+        view: (h) => h.p("")
+      })
+      const same = ($: { readonly model: { readonly n: number } }) => $.model
+      Html.component(CounterLogic, { message: HostMessage }).make({
+        update: {
+          Closed: same,
+          // @ts-expect-error 'Opened' is not a tag of this component's message
+          Opened: same
+        },
+        view: (h) => h.p("")
+      })
+    })
+
+    it("rejects a repeated Model field, and host fields without init", () => {
+      const repeated = Schema.Struct({ n: Schema.Number })
+      // @ts-expect-error 'n' repeats a field of the logic's Model
+      Html.component(CounterLogic, { model: repeated })
+      const Open = Html.component(CounterLogic, {
+        model: Schema.Struct({ open: Schema.Boolean })
+      })
+      // @ts-expect-error Property 'init' is missing
+      Open.make({ view })
+    })
+
+    it("needs an update function for messages without a tag", () => {
+      const Strings = Html.component(CounterLogic, { message: Schema.String })
+      // @ts-expect-error Type '{}' is not assignable to type '($
+      Strings.make({ update: {}, view })
+      expect(Strings.make({ update: ($) => $.model, view })).type.not
+        .toRaiseError()
+    })
+
+    it("keeps a nullable Model with no host fields, and takes only a Struct of them", () => {
+      const NullLogic = Component.define({
+        name: "Null",
+        model: Schema.Null,
+        message: LogicMessage
+      }).logic({ init: () => null, update: { Saved: () => null } })
+      const Null = Html.component(NullLogic).make({ view })
+      expect<Component.Model<typeof Null>>().type.toBe<null>()
+      const Either = Schema.Union([
+        Schema.Struct({ open: Schema.Boolean, a: Schema.String }),
+        Schema.Struct({ open: Schema.Boolean })
+      ])
+      // @ts-expect-error Property 'fields' is missing
+      Html.component(CounterLogic, { model: Either })
+      class Open extends Schema.Class<Open>("Open")({ open: Schema.Boolean }) {}
+      // @ts-expect-error Type 'typeof Open' is not assignable
+      Html.component(CounterLogic, { model: Open })
     })
   })
 })

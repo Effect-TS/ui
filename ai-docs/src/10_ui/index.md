@@ -1131,6 +1131,43 @@ platform Layers such as the Router, the HTTP client and logging. Domain Layers
 are never provided there. The server and a test of the whole app swap the HTTP
 client, not the services.
 
+### Sharing a component across hosts
+
+Keep shared state and business rules in a component's logic; each host
+adds its view and host-specific behavior. Define the component with
+`Component.define(...)`, then call `CartDef.logic({ init, update,
+subscriptions, head })` in a module with no host imports. The resulting
+`CartLogic` has an empty view and can be tested with
+`Story.make(CartLogic, props)`.
+
+Each host supplies a view and can add messages and Model fields:
+
+```ts
+export const Cart = Html.component(CartLogic, {
+  message: WebMessage,
+  model: Schema.Struct({ helpOpen: Schema.Boolean })
+}).make({ init, update: { FailedPlace, ToggledHelp }, subscriptions, view })
+
+export const TuiCart = OpenTui.component(CartLogic).make({ view })
+```
+
+- **Updates:** the host must handle every tag it adds. Handlers for shared
+  tags are optional and run after the shared handler, on its returned Model.
+- **Initialization:** a host with Model fields must supply `init`, returning
+  only those fields. Shared init Commands run before host init Commands.
+- **Subscriptions and head:** host entries are appended to shared entries.
+- **Model fields:** adding fields requires a shared `Schema.Struct` Model.
+  Field names cannot overlap. Shared updates and `restore` preserve host fields.
+
+Name shared messages after user intent, such as `RequestedPlace` or
+`RequestedTurn`; each host maps its gestures to them. Keep host-specific
+behavior in host messages, or use a `Command.Service` with a Layer supplied
+by each app.
+
+Logic cannot have `shares` or `parts`; hosts cannot add props, queries,
+`reads`, slots or events. The runnable `examples/snake` and
+`examples/snake-tui` share `SnakeGameLogic`.
+
 ### Code splitting
 
 Load a page that most visits never show from a chunk of its own with
