@@ -2147,30 +2147,33 @@ export type Props<C> = C extends
 /**
  * The `props` a mount takes: the props, or an Effect that produces them.
  * Plain props can't be an Effect, so a failing Effect can't pass as a
- * component's `{}`, `any` or `unknown` props.
+ * component's `{}`, `object`, `any` or `unknown` props.
  *
  * @stability experimental
  * @category utility types
  * @since 0.1.0
  */
 export type PropsInput<Props, E = never, R = never> =
-  | (unknown extends Props ? NotEffect
-    : Props & (NotEffectObject | null | undefined))
+  | PlainProps<Props>
   | Effect.Effect<Props, E, R>
+
+type Primitive = string | number | boolean | bigint | symbol | null | undefined
 
 type NotEffectObject = { readonly [Effect.TypeId]?: never }
 
-/** Any value but an Effect, for props typed `any` or `unknown`. */
-type NotEffect =
-  | string
-  | number
-  | boolean
-  | bigint
-  | symbol
-  | null
-  | undefined
-  | (object & NotEffectObject)
+/** Any object but an Effect: a record, an array or a class instance. */
+type AnyObject =
+  | NotEffectObject
   | (NotEffectObject & { readonly [key: string]: unknown })
+
+/**
+ * Props that can't be an Effect. Props with no keys, such as `{}` or
+ * `object`, take any object but an Effect, and `any` or `unknown` any value.
+ */
+type PlainProps<Props> = unknown extends Props ?
+  Primitive | (object & AnyObject)
+  : Props extends Primitive ? Props
+  : Props & ([keyof Props] extends [never] ? AnyObject : NotEffectObject)
 
 /**
  * The events of a component.

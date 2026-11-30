@@ -110,6 +110,20 @@ describe("props of other shapes", () => {
     expect(Play.make(Optional, undefined)).type.not.toRaiseError()
   })
 
+  it("object props take any object but a failing Effect", () => {
+    const ObjectProps = withProps(Schema.ObjectKeyword)
+    expect(Play.make(ObjectProps, { a: 1 })).type.not.toRaiseError()
+    expect(TestHost.mount(ObjectProps, [1])).type.not.toRaiseError()
+    expect(Play.make).type.not.toBeCallableWith(ObjectProps, failing)
+    expect(Play.make).type.not.toBeCallableWith(ObjectProps, 1)
+    const NullableStruct = withProps(
+      Schema.NullOr(Schema.Struct({ a: Schema.Number }))
+    )
+    expect(Play.make(NullableStruct, null)).type.not.toRaiseError()
+    expect(Play.make).type.not.toBeCallableWith(NullableStruct, { a: 1, b: 2 })
+    expect(Play.make).type.not.toBeCallableWith(NullableStruct, failing)
+  })
+
   it("any or unknown props take any value but a failing Effect", () => {
     const AnyProps = withProps(Schema.Any)
     expect(Play.make(AnyProps, { a: 1 })).type.not.toRaiseError()
