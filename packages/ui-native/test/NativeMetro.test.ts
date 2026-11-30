@@ -194,22 +194,33 @@ NativeApp.register(NativeApp.mount(App, {}))
   )
 
   it(
-    "pre-bundles for `react-native bundle --dev false`, which sets NODE_ENV later, and leaves other files to the app's transformer",
+    "pre-bundles the `--entry-file` of `react-native bundle --dev false`, which sets NODE_ENV later, and keys the cache on the app's transformer",
     async () => {
       vi.stubEnv("NODE_ENV", undefined)
       const argv = process.argv
-      process.argv = [...argv, "bundle", "--dev", "false"]
+      write(
+        "src/cli.ts",
+        `import { title } from "./title"
+export default ["cli entry", title]
+`
+      )
+      process.argv = [
+        ...argv,
+        "bundle",
+        `--entry-file=${Path.join(root, "src/cli.ts")}`,
+        "--dev",
+        "false"
+      ]
       try {
         const config = await NativeMetro.withEffectUi({
           projectRoot: root,
           transformer,
           resolver: { sourceExts: ["ts", "js"] }
         }, { platforms: ["ios"] })
-        assert.include(
-          await readBundle(config, "src/main.ts", "ios"),
-          "native title"
-        )
-        const { transform } = await import(
+        const bundle = await readBundle(config, "src/cli.ts", "ios")
+        assert.include(bundle, "cli entry")
+        assert.include(bundle, "native title")
+        const { transform, getCacheKey } = await import(
           config.transformer!.babelTransformerPath!
         )
         const args = (filename: string, dev: boolean) => ({
@@ -219,12 +230,15 @@ NativeApp.register(NativeApp.mount(App, {}))
         })
         for (
           const [filename, dev] of [["src/title.ts", false], [
-            "src/main.ts",
+            "src/cli.ts",
             true
           ]] as const
         ) {
           assert.strictEqual(transform(args(filename, dev)).src, "source")
         }
+        const key = getCacheKey()
+        write("transformer.cjs", `module.exports = { transform: (a) => a }\n`)
+        assert.notStrictEqual(getCacheKey(), key)
       } finally {
         process.argv = argv
         vi.stubEnv("NODE_ENV", "production")
@@ -233,7 +247,7 @@ NativeApp.register(NativeApp.mount(App, {}))
     30_000
   )
 
-  it("supports React Native 0.83's asset registry and its Hermes without TextDecoder", async () => {
+  it("falls back to the asset registry file before React Native 0.87, and adds a TextDecoder before 0.88", async () => {
     vi.stubEnv("NODE_ENV", "development")
     // Node caches the lookup of a package, so this app has its own root.
     const app = Path.join(root, "app")
@@ -246,22 +260,27 @@ NativeApp.register(NativeApp.mount(App, {}))
       const config = await NativeMetro.withEffectUi<NativeMetro.MetroConfig>({
         projectRoot: app
       })
-      const found = config.resolver!.resolveRequest!(
-        {
-          resolveRequest: (_: unknown, moduleName: string) => {
-            if (moduleName === "react-native/asset-registry") {
-              throw new Error("not found")
+      // 0.87 exports the entry point; 0.86 has only the file.
+      for (
+        const [exported, expected] of [
+          [true, "react-native/asset-registry"],
+          [false, "react-native/Libraries/Image/AssetRegistry"]
+        ] as const
+      ) {
+        const found = config.resolver!.resolveRequest!(
+          {
+            resolveRequest: (_: unknown, moduleName: string) => {
+              if (!exported && moduleName.endsWith("/asset-registry")) {
+                throw new Error("not found")
+              }
+              return { type: "sourceFile", filePath: moduleName }
             }
-            return { type: "sourceFile", filePath: moduleName }
-          }
-        },
-        "react-native/asset-registry",
-        "ios"
-      )
-      assert.strictEqual(
-        found.filePath,
-        "react-native/Libraries/Image/AssetRegistry"
-      )
+          },
+          "react-native/asset-registry",
+          "ios"
+        )
+        assert.strictEqual(found.filePath, expected)
+      }
       const [polyfill] = config.serializer!.getPolyfills!({ platform: "ios" })
       const g: { TextDecoder?: typeof TextDecoder } = {}
       new Function("globalThis", Fs.readFileSync(polyfill!, "utf8"))(g)

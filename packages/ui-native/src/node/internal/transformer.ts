@@ -10,6 +10,7 @@
  *
  * @internal
  */
+import * as Crypto from "node:crypto"
 import * as Fs from "node:fs"
 import * as Module from "node:module"
 import * as Path from "node:path"
@@ -82,5 +83,9 @@ export const transform = (args: Args): unknown => {
 // oxlint-disable-next-line effect/no-unused-internal -- Metro calls it.
 export const getCacheKey = (...args: ReadonlyArray<unknown>): string => {
   load()
-  return `${upstream.getCacheKey?.(...args) ?? ""}$${raw}`
+  // Metro would otherwise key its cache on the upstream file itself.
+  const hash = Crypto.createHash("sha1")
+    .update(Fs.readFileSync(settings.upstream))
+    .digest("hex")
+  return `${upstream.getCacheKey?.(...args) ?? ""}$${hash}$${raw}`
 }

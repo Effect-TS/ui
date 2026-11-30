@@ -2,4 +2,4 @@
 "@effect/ui-native": patch
 ---
 
-Run on React Native 0.83 and later, including react-native-macos 0.83. On React Native before 0.88, `withEffectUi` resolves `react-native/asset-registry` to the file those versions have and adds a UTF-8 `TextDecoder`. It also pre-bundles the release builds that `react-native bundle --dev false` makes.
+Run on React Native 0.83 and later, including react-native-macos 0.83. `withEffectUi` falls back to the asset registry file of React Native before 0.87, adds a UTF-8 `TextDecoder` before 0.88, and pre-bundles the `--entry-file` of `react-native bundle --dev false`. `NativeVitest.plugin({ platform: "macos" })` loads react-native-macos in place of `react-native`.

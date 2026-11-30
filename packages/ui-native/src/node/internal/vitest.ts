@@ -13,11 +13,12 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 // A file of `react-native` or an `@react-native/*` package, not of a
 // package nested inside one.
 const native =
-  /[\\/]node_modules[\\/](?:react-native|@react-native[\\/][^\\/]+)[\\/](?!node_modules[\\/])/
+  /[\\/]node_modules[\\/](?:react-native(?:-macos)?|@react-native[\\/][^\\/]+)[\\/](?!node_modules[\\/])/
 
 const options = new URL(import.meta.url).searchParams
 const platform = options.get("platform") ?? "ios"
 const cache = options.get("cache") ?? undefined
+const root = options.get("root") ?? process.cwd()
 // Bump when the compiled output changes.
 const version = "1"
 
@@ -83,6 +84,10 @@ const pick = (base: string, suffixes: ReadonlyArray<string>) => {
   }
 }
 
+// react-native-macos stands in for react-native, as its CLI has Metro do.
+const fork = platform === "macos" ? "react-native-macos" : undefined
+const app = pathToFileURL(Path.join(root, "package.json")).href
+
 const isNative = (url: string) =>
   url.startsWith("file:") && native.test(url) && url.endsWith(".js")
 
@@ -108,7 +113,10 @@ const install = () => {
         )
         if (url !== undefined) return { url, shortCircuit: true }
       }
-      const found = next(specifier, context)
+      const found =
+        fork !== undefined && /^react-native(?:\/|$)/.test(specifier)
+          ? next(fork + specifier.slice(12), { ...context, parentURL: app })
+          : next(specifier, context)
       const url = isNative(found.url)
         ? pick(fileURLToPath(found.url).slice(0, -3), variants)
         : undefined

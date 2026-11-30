@@ -17,6 +17,7 @@ import * as Native from "@effect/ui-native/Native"
 import * as Command from "@effect/ui/Command"
 import * as Component from "@effect/ui/Component"
 import * as Renderer from "@effect/ui/Renderer"
+import * as Router from "@effect/ui/Router"
 import * as RouterStack from "@effect/ui/RouterStack"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as Effect from "effect/Effect"
@@ -361,13 +362,18 @@ export const Home = Native.component({
   }
 })
 
+const AboutMessage = UiSchema.TaggedEnum({ PressedBack: {} })
+
 export const About = Native.component({
   name: "About",
   model: Schema.Null,
-  message: Schema.Never
+  message: AboutMessage
 }).make({
   init: () => null,
-  update: ($) => $.model,
+  // Android Back and the iOS edge swipe go back too; macOS has only this.
+  update: {
+    PressedBack: ($) => $.run(Router.Back.make().pipe(Command.asNoop))
+  },
   view: (h) =>
     h.view.style({
       flex: 1,
@@ -380,6 +386,12 @@ export const About = Native.component({
         .children("About"),
       h.text.style({ fontSize: 18, color: "#374151" }).children(
         "A second screen, over the first. Back returns to it, and keeps its count."
+      ),
+      Pressable(h, {
+        onPress: AboutMessage.PressedBack(),
+        props: { pressedStyle: { backgroundColor: "#374151" } }
+      }).style({ ...button, alignSelf: "flex-start" }).children(
+        h.text.style(label).children("Back")
       )
     )
 })
@@ -410,7 +422,8 @@ export const App = Native.component({
   view: (h, stack) =>
     Stack(h, {
       entries: stack,
-      screen: (s, { route }) =>
+      // Each screen needs only what the Router provides.
+      screen: (s, { route }): Native.NoTextInput<never, Router.Services> =>
         AppRoute.match(route, {
           Home: () => Home(s, { key: "home" }),
           About: () => About(s, { key: "about" })

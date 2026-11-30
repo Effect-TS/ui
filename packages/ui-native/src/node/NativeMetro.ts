@@ -71,7 +71,7 @@ export interface MetroConfig {
  * @since 0.1.0
  */
 export interface Options {
-  /** The module the bundle starts at. The `main` of the app's `package.json` by default. */
+  /** The module the bundle starts at. By default, the CLI's `--entry-file`, or else the `main` of the app's `package.json`. */
   readonly entry?: string | undefined
   /**
    * Whether a release build is pre-bundled with Vite. `true` by default; with
@@ -115,13 +115,19 @@ const own = (file: string) => {
   )
 }
 
+// The value of the CLI flag `name`, as `--name value` or `--name=value`.
+const flag = (name: string): string | undefined => {
+  const argv = process.argv
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === name) return argv[i + 1]
+    if (argv[i]!.startsWith(name + "=")) return argv[i]!.slice(name.length + 1)
+  }
+}
+
 // `react-native bundle` sets NODE_ENV only once it has loaded this config,
 // so a bundle it makes with `--dev false` is a release too.
-const isRelease = (argv: ReadonlyArray<string>) =>
-  process.env.NODE_ENV === "production" ||
-  argv.some((arg, i) =>
-    arg === "--dev=false" || arg === "--dev" && argv[i + 1] === "false"
-  )
+const isRelease = () =>
+  process.env.NODE_ENV === "production" || flag("--dev") === "false"
 
 const reactNativeMinor = (root: string): number | undefined => {
   try {
@@ -136,10 +142,39 @@ const reactNativeMinor = (root: string): number | undefined => {
 
 const assetRegistry = /^(react-native(?:-[^/]+)?)\/asset-registry$/
 
-// React Native before 0.88 lacks the `asset-registry` entry point, which the
-// kit imports, and Hermes's TextDecoder, which `effect`'s encoding modules
-// construct as they load.
-const withOlderReactNative = <Config extends MetroConfig>(
+// The kit imports `react-native/asset-registry`, which React Native before
+// 0.87 lacks; those have the file it exports.
+const withAssetRegistry = <Config extends MetroConfig>(
+  config: Config
+): Config => {
+  const upstream = config.resolver?.resolveRequest
+  return {
+    ...config,
+    resolver: {
+      ...config.resolver,
+      resolveRequest: (context, moduleName, platform) => {
+        const resolve = upstream ?? context.resolveRequest
+        try {
+          return resolve(context, moduleName, platform)
+        } catch (error) {
+          if (!assetRegistry.test(moduleName)) throw error
+          return resolve(
+            context,
+            moduleName.replace(
+              assetRegistry,
+              "$1/Libraries/Image/AssetRegistry"
+            ),
+            platform
+          )
+        }
+      }
+    } satisfies MetroConfig["resolver"]
+  }
+}
+
+// The Hermes of React Native before 0.88 has no TextDecoder, which
+// `effect`'s encoding modules construct as they load.
+const withTextDecoder = <Config extends MetroConfig>(
   config: Config
 ): Config => {
   const minor = reactNativeMinor(config.projectRoot)
@@ -155,19 +190,9 @@ const withOlderReactNative = <Config extends MetroConfig>(
   if (!Fs.existsSync(file) || Fs.readFileSync(file, "utf8") !== code) {
     Fs.writeFileSync(file, code)
   }
-  const upstream = config.resolver?.resolveRequest
   const before = config.serializer?.getPolyfills
   return {
     ...config,
-    resolver: {
-      ...config.resolver,
-      resolveRequest: (context, moduleName, platform) =>
-        (upstream ?? context.resolveRequest)(
-          context,
-          moduleName.replace(assetRegistry, "$1/Libraries/Image/AssetRegistry"),
-          platform
-        )
-    } satisfies MetroConfig["resolver"],
     serializer: {
       ...config.serializer,
       getPolyfills: (options) => [...(before?.(options) ?? []), file]
@@ -217,8 +242,8 @@ const mainOf = (root: string): string => {
  * refresh runtime is run before them, so that an edit to a module whose
  * exports are all components swaps them in place without losing state.
  *
- * React Native 0.83 to 0.87 work too: `react-native/asset-registry` resolves
- * to the file those versions have, and a UTF-8 `TextDecoder` runs
+ * React Native 0.83 to 0.87 work too: `react-native/asset-registry` falls
+ * back to the file versions before 0.87 have, and a UTF-8 `TextDecoder` runs
  * before the bundle where Hermes lacks one. With React Native's own Babel
  * preset rather than Expo's, add
  * `@babel/plugin-transform-export-namespace-from` to the app's Babel
@@ -233,11 +258,9 @@ export const withEffectUi = async <Config extends MetroConfig>(
   options?: Options | undefined
 ): Promise<Config> => {
   const resolved = await config
-  return withOlderReactNative(
-    isRelease(process.argv)
-      ? await release(resolved, options)
-      : development(resolved)
-  )
+  return withTextDecoder(withAssetRegistry(
+    isRelease() ? await release(resolved, options) : development(resolved)
+  ))
 }
 
 const release = async <Config extends MetroConfig>(
@@ -253,7 +276,12 @@ const release = async <Config extends MetroConfig>(
       : [...conditions, "production"]
   }
   if (options?.prebundle === false) return { ...resolved, resolver }
-  const entry = Path.resolve(root, options?.entry ?? mainOf(root))
+  const cli = flag("--entry-file")
+  const entry = options?.entry !== undefined
+    ? Path.resolve(root, options.entry)
+    : cli !== undefined
+    ? Path.resolve(cli)
+    : Path.resolve(root, mainOf(root))
   // Metro reads its files when it starts, so every platform is built now.
   const bundles = Object.fromEntries(
     await Promise.all(

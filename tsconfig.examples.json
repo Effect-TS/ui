@@ -12,6 +12,7 @@
     { "path": "examples/interrupting-commands" },
     { "path": "examples/launch" },
     { "path": "examples/native" },
+    { "path": "examples/native-macos" },
     { "path": "examples/routing" },
     { "path": "examples/routing-tui" },
     { "path": "examples/snake" },

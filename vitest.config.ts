@@ -103,6 +103,9 @@ export default defineConfig({
           sequence: { setupFiles: "list" }
         }
       }),
+      ...project("native-macos", "examples/native-macos", true, {
+        plugins: [NativeVitest.plugin({ platform: "macos" })]
+      }),
       ...example("auth"),
       ...example("canvas-art"),
       ...example("counter"),

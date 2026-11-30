@@ -34,8 +34,9 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 export interface Options {
   /**
    * Selects React Native's platform files, affecting values such as
-   * `Css.color("red")`. Defaults to `"ios"`. Does not change the OS
-   * that kit components read from `Native.Device`.
+   * `Css.color("red")`. Defaults to `"ios"`. `"macos"` loads react-native-macos,
+   * from the project's root, in place of `react-native`. Does not change the
+   * OS that kit components read from `Native.Device`.
    */
   readonly platform?: "android" | "ios" | "macos" | undefined
 }
@@ -49,6 +50,7 @@ export interface Options {
  */
 export interface Plugin {
   readonly name: string
+  readonly enforce: "pre"
   readonly resolveId: (
     this: {
       readonly resolve: (
@@ -91,41 +93,59 @@ export interface Plugin {
  * @category constructors
  * @since 0.1.0
  */
-export const plugin = (options?: Options | undefined): Plugin => ({
-  name: "@effect/ui-native/vitest",
-  // React Native 0.83 has no `asset-registry` entry point, only the file.
-  async resolveId(source, importer, options) {
-    if (source !== "react-native/asset-registry") return null
-    const resolve = (name: string) =>
-      this.resolve(name, importer, { ...options, skipSelf: true }).catch(() =>
-        null
-      )
-    return await resolve(source) ??
-      await resolve("react-native/Libraries/Image/AssetRegistry")
-  },
-  config: (config) => ({
-    test: {
-      execArgv: [
-        "--import",
-        `${loader}?${new URLSearchParams({
-          platform: options?.platform ?? "ios",
-          cache: Path.resolve(
-            config.root ?? "",
-            "node_modules/.cache/@effect/ui-native/vitest"
-          )
-        })}`
-      ],
-      server: {
-        deps: {
-          external: [
-            /[\\/]node_modules[\\/](?:react-native|@react-native[\\/][^\\/]+)[\\/]/
+export const plugin = (options?: Options | undefined): Plugin => {
+  const platform = options?.platform ?? "ios"
+  let root = Path.resolve()
+  return {
+    name: "@effect/ui-native/vitest",
+    // Ahead of Vite's resolver, which would find react-native itself.
+    enforce: "pre",
+    // react-native-macos stands in for react-native, as its CLI has Metro
+    // do. React Native before 0.87 has no `asset-registry` entry point, only
+    // the file.
+    async resolveId(source, importer, resolveOptions) {
+      const fork = platform === "macos" && /^react-native(?:\/|$)/.test(source)
+      if (!fork && source !== "react-native/asset-registry") return null
+      const name = fork ? "react-native-macos" + source.slice(12) : source
+      const from = fork ? Path.join(root, "package.json") : importer
+      const resolve = (id: string) =>
+        this.resolve(id, from, { ...resolveOptions, skipSelf: true }).catch(
+          () => null
+        )
+      return await resolve(name) ?? (name.endsWith("/asset-registry")
+        ? await resolve(
+          name.replace(/asset-registry$/, "Libraries/Image/AssetRegistry")
+        )
+        : null)
+    },
+    config: (config) => {
+      root = Path.resolve(config.root ?? "")
+      return {
+        test: {
+          execArgv: [
+            "--import",
+            `${loader}?${new URLSearchParams({
+              platform,
+              root,
+              cache: Path.join(
+                root,
+                "node_modules/.cache/@effect/ui-native/vitest"
+              )
+            })}`
           ],
-          inline: [/[\\/]@effect[\\/]ui-native[\\/]/]
+          server: {
+            deps: {
+              external: [
+                /[\\/]node_modules[\\/](?:react-native(?:-macos)?|@react-native[\\/][^\\/]+)[\\/]/
+              ],
+              inline: [/[\\/]@effect[\\/]ui-native[\\/]/]
+            }
+          }
         }
       }
     }
-  })
-})
+  }
+}
 
 const self = fileURLToPath(import.meta.url)
 const loader = pathToFileURL(

@@ -33,7 +33,7 @@ pnpm bundle    # dist/main.jsbundle
 - The app launches with no red screen and shows the first screen.
 - Clicking the counter increments it. Typing in the input updates the name, and Reset clears it.
 - The list scrolls with a trackpad or wheel, the sticky header follows, and new rows fade in.
-- The About link pushes the second screen with a slide.
+- The About link pushes the second screen with a slide. Its Back button returns to the first screen with the count kept.
 - Resizing the window lays the screen out again.
 - Editing `../native/src/App.ts` swaps the component in place and keeps its state.
 - A Release build launches from the pre-bundled JavaScript.
@@ -42,4 +42,3 @@ pnpm bundle    # dist/main.jsbundle
 
 - The `effect-ui://about` deep link: the template's `AppDelegate` doesn't register a URL scheme.
 - Hover, key events, right click, focus rings and W3C pointer events. The line under the list that shows the last pointer event stays empty.
-- Returning from the About screen. It has no control of its own: Android Back and the iOS edge swipe return from it, and macOS has neither.
