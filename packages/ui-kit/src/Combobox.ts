@@ -788,8 +788,8 @@ export const makeCombobox = <V extends string>(
  *   left out when the builder has a name or text children, and is a
  *   `title` when a child is a component, so text the component renders
  *   still wins
- * - `chips`: `role="toolbar"`, and a visually
- *   hidden `role="status"` that says which chip `value` lost last
+ * - `chips`: `role="toolbar"`, and a visually hidden `role="status"` that
+ *   says which chip `value` lost last
  * - `chip`: `tabindex="-1"`, and `aria-keyshortcuts="Backspace Delete"`
  *   unless `disabled` or `readOnly`
  * - `label`: `id`

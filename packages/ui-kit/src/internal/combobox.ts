@@ -936,7 +936,6 @@ const TrackComboboxArgs = {
   holdExit: Schema.Boolean,
   inputInPopup: Schema.Boolean,
   modal: Schema.Boolean,
-  hide: Schema.Boolean,
   touch: Schema.Boolean,
   pressing: Schema.Boolean,
   finalFocus: Schema.Boolean,
@@ -1003,7 +1002,7 @@ const watch = (
         ? holdLayer(node, order, {
           scroll: current.modal,
           touch: current.touch,
-          hide: current.hide ? owned() : undefined
+          hide: current.modal ? owned() : undefined
         })
         : undefined
     }
@@ -1095,7 +1094,6 @@ const watch = (
       current = next
       if (
         next.open !== previous.open || next.modal !== previous.modal ||
-        next.hide !== previous.hide ||
         next.touch !== previous.touch
       ) {
         hold()
@@ -1509,7 +1507,7 @@ export const make = <P, E, V extends string = string>(
     const multiple = props.multiple === true
     const grid = props.grid === true
     const topLayer = props.topLayer !== false
-    const modal = topLayer && props.modal === true
+    const modal = topLayer && !inline && props.modal === true
     const values = valuesOf(props)
     const chosen = new Set<string>(values)
     const selectable = selectableOf(props)
@@ -1965,7 +1963,6 @@ export const make = <P, E, V extends string = string>(
           holdExit: props.holdExit === true,
           inputInPopup: inPopup,
           modal,
-          hide: dismissable && modal,
           touch: model.openMethod === "touch",
           pressing: model.pressing,
           finalFocus: props.finalFocus !== false,
