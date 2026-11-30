@@ -411,15 +411,23 @@ export type StartRequirements<S> = S extends Case.Case<any, infer R> ? R
       | (P extends Effect.Effect<any, any, infer RP> ? RP : never)
   : never
 
-/** Checks a plain start's props against its component, and rejects what only a `Case` carries. */
+/**
+ * Checks a plain start's props against its component, an Effect first so
+ * one can't pass as `{}` props, and rejects what only a `Case` carries.
+ */
 type CheckStart<S> = S extends Case.Case<any, any> ? unknown
-  : S extends { readonly component: infer C extends Case.AnyComponent } ?
-      & PlainStart<C, any>
-      & {
-        readonly model?: never
-        readonly messages?: never
-        readonly layer?: never
-      }
+  : S extends {
+    readonly component: infer C extends Case.AnyComponent
+    readonly props: infer P
+  } ? {
+      readonly component: C
+      readonly props: P extends Effect.Effect<any, any, any>
+        ? Effect.Effect<Component.Props<C>, never, any>
+        : Component.Props<C>
+      readonly model?: never
+      readonly messages?: never
+      readonly layer?: never
+    }
   : never
 
 /**

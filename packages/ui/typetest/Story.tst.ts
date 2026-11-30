@@ -480,6 +480,15 @@ describe("Case", () => {
       ...pad,
       start: { component: TodoItem, props: Effect.fail("bad props") }
     })
+    // An Effect is an object, so it must not pass as a component's `{}` props.
+    expect(Play.custom).type.not.toBeCallableWith({
+      ...pad,
+      start: { component: SearchBox, props: Effect.fail("bad props") }
+    })
+    expect(Play.custom).type.toBeCallableWith({
+      ...pad,
+      start: { component: SearchBox, props: Effect.succeed({}) }
+    })
     expect(Play.custom).type.not.toBeCallableWith({
       ...pad,
       start: { component: TodoItem, props: { todo: 1 } }
