@@ -825,7 +825,7 @@ describe("VirtualList in a document", { concurrent: false }, () => {
       )
       const { settle } = yield* frames
       const { next, scrollTo, scrollTop } = yield* Steps([
-        // Rows above the end, which a glide would start from.
+        // Render rows above the end so an unintended glide is observable.
         { followEnd, scrollTo: smooth, overscan: 10 },
         { followEnd, scrollTo: smooth, count: 1004, dataset },
         { followEnd, scrollTo: smooth, count: 1008, dataset },
@@ -835,7 +835,6 @@ describe("VirtualList in a document", { concurrent: false }, () => {
           count: 1008,
           dataset
         },
-        // Without `followEnd`.
         { scrollTo: { ...smooth, id: "send" }, count: 1008, dataset }
       ])
       assert.strictEqual(scrollTop(), end(1000))

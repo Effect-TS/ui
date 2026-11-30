@@ -3,4 +3,4 @@
 "@effect/ui-kit": minor
 ---
 
-Add `behavior` to `VirtualList`'s `scrollTo`, so on the web a request for the end with `behavior: "smooth"` glides there as a smooth `followEnd` does.
+Add `scrollTo.behavior: "smooth"` to glide to the end of a web `VirtualList`, even without `followEnd`.

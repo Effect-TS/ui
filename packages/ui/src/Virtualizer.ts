@@ -93,9 +93,10 @@ export const ScrollTo = Schema.Struct({
   /** Tells apart two requests for the same target. */
   id: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
   /**
-   * On the web, `"smooth"` glides to the end as a smooth `followEnd` does,
-   * and keeps gliding as it grows until anything else scrolls the list. Item
-   * and offset requests and native lists always jump.
+   * On the web, `"smooth"` glides to the end and follows content growth until
+   * another scroll or request interrupts it. Initial placement, dataset changes
+   * and reduced motion still jump. New requests jump unless `behavior` is `"smooth"`.
+   * Item and offset requests and native lists ignore this option.
    */
   behavior: Schema.optional(Schema.Literals(["instant", "smooth"]))
 })

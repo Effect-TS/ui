@@ -32,12 +32,11 @@
  *
  * The list renders the first `initialCount` items, 10 when omitted, until
  * the scroll has laid out, or the items around a `scrollTo` target.
- * `scrollTo` scrolls without animation, ignoring `behavior`, once the
- * scroll has laid out, and again as measured sizes move its target, until
- * the user drags. While items are measured or `keys` are passed, the scroll
- * keeps the first visible item in place as the items before it change, with
- * `maintainVisibleContentPosition`. `followEnd` jumps to the end when the
- * content grows while the user is there, and ignores `behavior`.
+ * `scrollTo` jumps to its target after layout and as measured sizes move
+ * the target, until the user drags. While items are measured or `keys` are
+ * passed, `maintainVisibleContentPosition` keeps the first visible item in
+ * place as preceding items change. `followEnd` jumps to the end when content
+ * grows while the user is there. Both ignore `behavior`.
  *
  * `scrolling` turns `true` when a drag begins and `false` when the
  * momentum after it ends, or 100ms after a drag that has none.

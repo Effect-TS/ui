@@ -103,11 +103,11 @@
  * `followEnd` keeps the end in
  * view while the user is there. With `behavior: "smooth"` it glides after
  * the end, such as a streamed reply, and a wheel, a touch, a new `scrollTo`
- * or any other scroll stops it where it is. Placing the list, a `dataset`
- * change and reduced motion still jump. A `scrollTo` of the end with
+ * or any other scroll stops it. A `scrollTo` targeting the end with
  * `behavior: "smooth"` glides the same way, even without `followEnd`.
+ * Both jump on initial placement, a `dataset` change or reduced motion.
  * `contentAlignment: "end"` places a list shorter than its viewport at the
- * bottom, as a chat does. Neither reverses the order of the elements.
+ * bottom, as a chat does. These options preserve element order.
  *
  * A browser that scrolls off the main thread, as Safari and Firefox do, can
  * show the rows past the rendered ones before the list renders again. So
@@ -401,7 +401,7 @@ const TrackVirtualListArgs = {
   track: Schema.Boolean,
   absolute: Schema.Boolean,
   horizontal: Schema.Boolean,
-  // The first rendered index, where a glide starts at the furthest.
+  // The first rendered index.
   head: Schema.Number,
   // Whether `followEnd` glides.
   smooth: Schema.Boolean
@@ -454,7 +454,7 @@ const TrackVirtualList = Mount.makeStream(
         // The glide's frame request, and the time of its last step.
         let glide = 0
         let glided = 0
-        // The list and each new dataset are placed with a jump, not glided to.
+        // Initial placement and dataset changes jump instead of gliding.
         let epoch: number | undefined
         let reduced: MediaQueryList | undefined
         const observed = new Set<Element>()
@@ -986,8 +986,6 @@ const TrackVirtualList = Mount.makeStream(
           measure()
         }
 
-        // Smooth and re-applied requests pass `follow` as `end`, so they glide
-        // as `follow` decides. Other new requests jump.
         const go = (
           { index, offset, scrollTo }: Virtualizer.ScrollRequest,
           end = () => scrollBy(toEnd())
