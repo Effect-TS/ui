@@ -26,7 +26,7 @@ The plugin applies to `vite dev` only, so builds, previews and Vitest runs carry
 - `dispatch`: lets agents send messages with the [MCP server](#the-mcp-server)'s `dispatch` tool, off by default
 - `port`, `size`, `keep` and `fields`: the `DevToolsServer` options. The overlay uses the same `size` and `fields`
 
-Without Vite, or with `overlay: false`, provide `DevTools.layer`. It provides the app's `MessageLog` and mounts the overlay for as long as the Layer is built:
+Without Vite, or with `overlay: false`, provide `DevTools.layer`. It provides the app's `MessageLog` and mounts the overlay for as long as the Layer is built. Put it in an entry module that only development loads, such as `main.dev.ts`:
 
 ```ts
 import { DevTools } from "@effect/ui-devtools"
@@ -35,15 +35,13 @@ import { Effect, Layer } from "effect"
 import { App } from "./App.ts"
 
 const Main = BrowserHost.mount(App, {}, document.getElementById("app")!).pipe(
-  Layer.provide(
-    import.meta.env.DEV
-      ? DevTools.layer({ position: "BottomRight" })
-      : Layer.empty
-  )
+  Layer.provide(DevTools.layer({ position: "BottomRight" }))
 )
 
 Effect.runFork(Layer.launch(Main))
 ```
+
+An entry shared with production can choose between `DevTools.layer(...)` and `Layer.empty` with its build tool's development flag, such as `import.meta.env.DEV` in Vite.
 
 When the app provides `DevTools.layer()` while the plugin runs, the Layer's overlay, with its options, takes over from the plugin's, so only one mounts.
 
