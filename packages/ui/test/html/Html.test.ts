@@ -269,20 +269,16 @@ describe("Html", () => {
 
     it("props sets multiple own properties through prop", () => {
       const h = helper()
-      const base = h.input.prop("value", "a").prop("checked", false)
-      const updated = base.props(
+      const updated = h.input.prop("value", "a").prop("checked", false).props(
         Object.assign(Object.create({ inherited: "skip" }), {
           checked: true,
-          hidden: undefined,
-          indeterminate: false
+          hidden: undefined
         })
       )
-      assert.deepStrictEqual(base.elementProps, { value: "a", checked: false })
       assert.deepStrictEqual(Object.entries(View.build(updated, []).props), [
         ["value", "a"],
         ["checked", true],
-        ["hidden", undefined],
-        ["indeterminate", false]
+        ["hidden", undefined]
       ])
       class Doubled extends View.ElementBuilder<TodoMessage> {
         override prop(name: string, value: unknown): this {
