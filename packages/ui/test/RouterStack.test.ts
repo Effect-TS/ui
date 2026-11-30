@@ -39,15 +39,16 @@ describe("RouterStack.follow", () => {
 })
 
 describe("RouterStack.layer", () => {
-  it("gives each build its own history", async () => {
-    const layer = RouterStack.layer({ routes: AppRoute })
+  it("starts each build at `url`, on a history of its own", async () => {
+    const layer = RouterStack.layer({ routes: AppRoute, url: "/people/2" })
     const visit = Effect.gen(function*() {
       const router = yield* Router.Router
       const start = router.location().route
       yield* router.push(AppRoute.Person({ params: { id: 1 } }))
       return start
     }).pipe(Effect.provide(layer), Effect.scoped)
-    assert.deepStrictEqual(await Effect.runPromise(visit), AppRoute.Home())
-    assert.deepStrictEqual(await Effect.runPromise(visit), AppRoute.Home())
+    const start = AppRoute.Person({ params: { id: 2 } })
+    assert.deepStrictEqual(await Effect.runPromise(visit), start)
+    assert.deepStrictEqual(await Effect.runPromise(visit), start)
   })
 })
