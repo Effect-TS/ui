@@ -1772,7 +1772,6 @@ export const makeSelect = <V extends string>(
               "style",
               withStyle(node.elementAttrs.style, positionerStyle)
             )
-            // Both after the popup, so a change of `modal` keeps its place.
             return modal
               ? styled.children(
                 open ? blocking.open : blocking.closed,

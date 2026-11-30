@@ -4,8 +4,8 @@ import { flag, noSelect, visuallyHidden } from "./attributes.ts"
 import { isElement } from "./dom.ts"
 
 export const blockers = (attribute: string) => {
-  // It comes after the popup, so one level lower keeps it beneath a popup at
-  // `z-index:-1`, as it was when it came first.
+  // Append after consumer children to preserve their positions when modal changes.
+  // Use -2 so the appended blocker stays beneath children at z-index: -1.
   const blocker = new Html.Element<never>("div")
     .attrs({
       role: "presentation",

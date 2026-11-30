@@ -3335,9 +3335,7 @@ export const Menu = Html.component({
                 : positionerStyle + ";pointer-events:none"
             )
           )
-            // After the popup, so a change of `modal` keeps its place. The
-            // layer stays inert until the mount has cut the trigger out of it,
-            // as a frame can be painted in between.
+            // Start inert so the blocker cannot cover the trigger before mount cuts it out.
             .children(modal && blocker.closed)
         )
       if (!shown) return decorated

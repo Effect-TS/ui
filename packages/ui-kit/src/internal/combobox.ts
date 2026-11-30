@@ -1950,7 +1950,6 @@ export const make = <P, E, V extends string = string>(
             "style",
             withStyle(node.elementAttrs.style, positionerStyle)
           )
-          // Both after the popup, so a change of `modal` keeps its place.
           return styled.children(
             modal && (open ? blocking.open : blocking.closed),
             dismissable && dismissPart(dismissSpan())

@@ -45,10 +45,9 @@
  * viewport and popup as fixed-position layers:
  * `.viewport { position: fixed; inset: 0; display: grid; place-items: center }`.
  * With `modal: true`, the kit draws a transparent layer over the whole
- * viewport as the portal's last child, after the consumer's children and
- * beneath them. It takes the presses meant for the page behind. The
- * children keep their elements when the layer comes or goes, as it does when
- * `modal` changes on an open dialog.
+ * viewport as the portal's last child, with `z-index: -2`.
+ * It intercepts presses on the page behind. Adding or removing the layer
+ * when `modal` changes preserves the popup's elements.
  *
  * **Data attributes**
  *
@@ -1427,7 +1426,6 @@ export const Dialog = Html.component({
             "style",
             portalStyle(node.elementAttrs.style, topLayer, dialogBox)
           )
-            // After the popup, so a change of `modal` keeps its place.
             .children(modal === true && (open ? blocker.open : blocker.closed))
         )
       if (!shown) return dialog

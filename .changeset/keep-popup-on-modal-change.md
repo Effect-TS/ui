@@ -2,4 +2,4 @@
 "@effect/ui-kit": patch
 ---
 
-`Dialog`, `AlertDialog`, `Drawer`, `Menu`, `Select` and `Combobox` keep their popup when `modal` changes while open. The popup was rebuilt before, which lost its focus and what was typed into it.
+Preserve popup elements in `Dialog`, `AlertDialog`, `Drawer`, `Menu`, `Select` and `Combobox` when `modal` changes while open, so typed input is retained.
