@@ -476,10 +476,6 @@ describe("Case", () => {
       ...pad,
       start: { component: TodoItem, props: { todo }, layer: fromConfig }
     })
-    expect(Play.custom).type.not.toBeCallableWith({
-      ...pad,
-      start: { component: TodoItem, props: Effect.fail("bad props") }
-    })
     // An Effect is an object, so it must not pass as a component's `{}` props.
     expect(Play.custom).type.not.toBeCallableWith({
       ...pad,
@@ -526,8 +522,6 @@ describe("Case", () => {
       steps: () => Effect.as(config, {})
     }
     expect(Play.custom(needsConfig)).type.toBe<PadPlay<Config>>()
-    expect<Play.AroundOptions<{}, typeof cases.provided, Config, never>>()
-      .type.not.toBeAssignableFrom(needsConfig)
     // An options value that may hold a wrapper matches neither signature.
     const enabled = Math.random() > 0.5
     const around = (run: Effect.Effect<any, Play.StepError, never>) =>

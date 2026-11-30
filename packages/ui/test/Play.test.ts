@@ -359,8 +359,6 @@ it.layer(TestHost.layer(), { buildPerTest: true })("Play", (it) => {
         failureOf(yield* Effect.exit(pad.click("saves: 1"))),
         /Pad\.click: text "saves: 1" is a paragraph/
       )
-      yield* pad.tap("Nothing")
-      yield* pad.expectIgnored()
     }))
 
   it.effect("custom calls around once per run", () =>

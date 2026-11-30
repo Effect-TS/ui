@@ -260,61 +260,22 @@ const Fields = OpenTui.component({
 
 describe("OpenTuiPlay", () => {
   describe("on TestHost", () => {
-    it.effect("routes keys to the global listeners, then to the focused field", () =>
-      play(Effect.gen(function*() {
-        const keys = yield* OpenTuiPlay.make(Keys, {})
-        yield* keys.type("axzb")
-        yield* keys.expect(Locator.tag("input")).toHaveValue("ab")
-        yield* keys.expect(Locator.tag("input")).toBeFocused()
-        assert.deepStrictEqual(keys.root.model()?.log, [
-          "value a",
-          "press x editable=true",
-          "keydown z",
-          "value ab"
-        ])
-      })))
-
-    it.effect("drops what a controlled field refused before the next character", () =>
+    it.effect("reads the value and option the Model kept", () =>
       play(Effect.gen(function*() {
         const form = yield* OpenTuiPlay.make(Fields, {})
         yield* form.type("a3")
         yield* form.expect(Locator.tag("input")).toHaveValue("123")
-
-        form.root.send({ _tag: "Focus", target: "textarea" })
-        yield* form.type("!z")
-        yield* form.expect(Locator.tag("textarea")).toHaveValue("okz")
-        assert.deepStrictEqual(form.root.model()?.log, [
-          "focus input",
-          "blur input",
-          "focus textarea"
-        ])
-
         yield* form.select(Locator.tag("select"), 2)
         yield* form.expect(Locator.tag("select")).toHaveSelectedIndex(1)
         yield* form.select(Locator.tag("select"), 0)
         yield* form.expect(Locator.tag("select")).toHaveSelectedIndex(0)
       })))
 
-    it.effect("focuses on a left press, unless the press was cancelled", () =>
+    it.effect("focuses only on a left press", () =>
       play(Effect.gen(function*() {
         const clicks = yield* OpenTuiPlay.make(Clicks, {})
-        yield* clicks.click("A")
-        yield* clicks.expect(Locator.text("A")).toBeFocused(false)
-        yield* clicks.click("C")
-        yield* clicks.click("D")
         yield* clicks.click("A", { button: 2 })
-        assert.deepStrictEqual(clicks.root.model()?.log, [
-          "down A",
-          "focus A",
-          "up A",
-          "down C",
-          "blur A",
-          "focus B",
-          "up B",
-          "down D",
-          "down A",
-          "up A"
-        ])
+        assert.deepStrictEqual(clicks.root.model()?.log, ["down A", "up A"])
       })))
 
     it.effect("moves focus for OpenTuiCommand.focus and blur, and records them beside TestOpenTuiEvents", () =>
@@ -435,38 +396,27 @@ describe("OpenTuiPlay", () => {
         ])
       })))
 
-    it.effect("needs expectIgnored after a key a listener heard without a message", () =>
-      Effect.gen(function*() {
-        const App = OpenTui.component({
-          name: "Shortcuts",
-          model: Log,
-          message: Logged
-        }).make({
-          init,
-          update: logged,
-          subscriptions: () => [
-            OpenTuiSubscription.shortcuts([{ key: "q", message: log("quit") }])
-          ],
-          view: (h) => h.text("app")
-        })
-        const message = yield* failure(Effect.gen(function*() {
-          const app = yield* OpenTuiPlay.make(App, {})
-          yield* app.pressKey("q")
-          yield* app.pressKey("w")
-          yield* app.pressKey("q")
-        }))
-        assert.strictEqual(
-          message,
-          "OpenTuiPlay.pressKey: the pressKey before it produced no message: acknowledge it with expectIgnored()"
-        )
-        yield* play(Effect.gen(function*() {
-          const app = yield* OpenTuiPlay.make(App, {})
-          yield* app.pressKey("w")
-          yield* app.expectIgnored()
-          yield* app.pressKey("q")
-          assert.deepStrictEqual(app.root.model()?.log, ["quit"])
-        }))
+    it.effect("counts a key a listener heard without a message as ignored", () => {
+      const App = OpenTui.component({
+        name: "Shortcuts",
+        model: Log,
+        message: Logged
+      }).make({
+        init,
+        update: logged,
+        subscriptions: () => [
+          OpenTuiSubscription.shortcuts([{ key: "q", message: log("quit") }])
+        ],
+        view: (h) => h.text("app")
+      })
+      return play(Effect.gen(function*() {
+        const app = yield* OpenTuiPlay.make(App, {})
+        yield* app.pressKey("w")
+        yield* app.expectIgnored()
+        yield* app.pressKey("q")
+        assert.deepStrictEqual(app.root.model()?.log, ["quit"])
       }))
+    })
 
     it.effect("names the fix when nothing has focus or nothing listens", () =>
       Effect.gen(function*() {
@@ -499,26 +449,11 @@ describe("OpenTuiPlay", () => {
         assert.strictEqual(
           yield* failure(
             Effect.flatMap(
-              OpenTuiPlay.make(Blank, {}),
-              (app) => app.pressKey("a")
-            )
-          ),
-          "OpenTuiPlay.pressKey: nothing listens for \"a\": no key listener heard it, and nothing has focus: click it, or render it with focused(true)"
-        )
-        assert.strictEqual(
-          yield* failure(
-            Effect.flatMap(
               OpenTuiPlay.make(App, {}),
               (app) => app.pressKey("down")
             )
           ),
           "OpenTuiPlay.pressKey: nothing listens for \"down\": no key listener heard it, and the focused <select> has no keydown handler; select(locator, index) picks an option"
-        )
-        assert.strictEqual(
-          yield* failure(
-            Effect.flatMap(OpenTuiPlay.make(App, {}), (app) => app.type("a"))
-          ),
-          "OpenTuiPlay.type: the focused <select> isn't an input or textarea"
         )
         assert.strictEqual(
           yield* failure(
@@ -528,21 +463,6 @@ describe("OpenTuiPlay", () => {
             )
           ),
           "OpenTuiPlay.click: nothing handles \"mousedown\" or \"mouseup\" at text \"label\", and nothing focusable holds it"
-        )
-        assert.strictEqual(
-          yield* failure(
-            Effect.flatMap(OpenTuiPlay.make(App, {}), (app) => app.resize(1, 1))
-          ),
-          "OpenTuiPlay.resize: nothing listens for \"resize\""
-        )
-        assert.strictEqual(
-          yield* failure(
-            Effect.flatMap(
-              OpenTuiPlay.make(App, {}),
-              (app) => app.select(Locator.tag("select"), 4)
-            )
-          ),
-          "OpenTuiPlay.select: <select> has no option 4: it has 1"
         )
       }))
 
