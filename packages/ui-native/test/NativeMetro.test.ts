@@ -178,7 +178,6 @@ NativeApp.register(NativeApp.mount(App, {}))
       assert.notInclude(css, "activityIndicator")
       const networking = await bundle("src/networking.ts")
       assert.include(networking, "react-native/Libraries/Core/setUpXHR")
-      // An HttpClient needs only React Native's URL, not its XHR stack.
       const http = await bundle("src/http.ts")
       assert.include(http, "react-native/Libraries/Blob/URL")
       assert.notInclude(http, "react-native/Libraries/Core/setUpXHR")

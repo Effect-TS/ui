@@ -3,11 +3,10 @@ import * as Base64 from "effect/encoding/Base64"
 import * as Result from "effect/Result"
 
 /**
- * A fake `Networking` native module that sends requests with `fetch` and
- * reports them as native does on `platform`: Android takes the request id
- * and needs a `content-type` for a body, iOS returns the id, and only a
- * `"text"` response with incremental updates streams. Undecodable text is
- * dropped on iOS and replaced on Android.
+ * A `fetch`-backed fake of native `Networking`. Android takes a request ID
+ * and requires a body content type; iOS returns the ID. Only text responses
+ * stream incrementally. Invalid UTF-8 is dropped on iOS and replaced on
+ * Android.
  *
  * @internal
  */
@@ -18,8 +17,7 @@ export const make = (
 ) => {
   const controllers = new Map<number, AbortController>()
   let nextId = 1
-  // The controller is registered first, so a request can be aborted before
-  // it starts, as iOS allows from its callback.
+  // Register the controller before iOS's callback can abort the request.
   const send = async (id: number, query: Query) => {
     const { method, url, headers, data, responseType } = query
     const controller = controllers.get(id)!
@@ -34,8 +32,7 @@ export const make = (
         body: bodyOf(method, headers, data, ios),
         signal
       })
-      // Read through a reader that an abort cancels, as a body from
-      // `setFetch` may not follow the signal.
+      // A `setFetch` body may ignore the signal; cancel its reader explicitly.
       const reader = response.body?.getReader()
       const cancel = () => void reader?.cancel().catch(() => {})
       signal.addEventListener("abort", cancel)
@@ -88,7 +85,6 @@ export const make = (
           ])
         }
       } finally {
-        // Unlocks the body for a test that keeps the response.
         signal.removeEventListener("abort", cancel)
         reader?.releaseLock()
       }
@@ -143,12 +139,12 @@ export const make = (
     }
 }
 
-// Node's, kept for the body the fake hands `fetch`.
+// Keep Node's FormData for fetch uploads.
 const NodeFormData = globalThis.FormData
 
 /**
- * React Native's `FormData`. Unlike Node's, it keeps a file part's
- * `{ uri, name, type }` and lists its parts for native with `getParts`.
+ * Mimics React Native's `FormData`, preserving file parts' `{ uri, name,
+ * type }` for `getParts` instead of coercing them to strings.
  */
 class FormData {
   readonly _parts: Array<[string, any]> = []
@@ -181,8 +177,7 @@ let installs = 0
 let saved: unknown
 
 /**
- * Makes `FormData` React Native's while the effect's scope is open, so a
- * test builds a multipart body as an app does.
+ * Installs the fake `FormData` until the last overlapping scope closes.
  *
  * @internal
  */

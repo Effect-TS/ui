@@ -1,20 +1,17 @@
 /**
- * An `HttpClient` on React Native's `Networking` native module, whose
- * responses stream.
+ * An `HttpClient` on React Native's `Networking` module with incremental
+ * text responses and buffered binary responses.
  *
  * **Details**
  *
- * React Native's `fetch` has no response body stream, so on a device
- * `FetchHttpClient` fails to read `response.stream`, as NDJSON RPC does,
- * with `EmptyBody`. `layer` sends requests to native directly, without
- * `fetch` or `XMLHttpRequest`, so an app that makes requests only through
- * `HttpClient` needs no `@effect/ui-native/networking`.
+ * React Native's `fetch` has no response body stream, so reading
+ * `FetchHttpClient`'s `response.stream` fails with `EmptyBody`.
+ * {@link layer} supports NDJSON RPC without `@effect/ui-native/networking`.
  *
- * Native streams a body only as text, so {@link ResponseType} picks how it
- * delivers one: `"text"`, the default, decodes it and streams it as it
- * arrives; `"binary"` delivers the exact bytes in one chunk once it
- * completes. In `"text"`, reading a body whose `content-type` is binary,
- * such as msgpack or an image, fails with a `DecodeError`.
+ * {@link ResponseType} defaults to `"text"`, which streams decoded text
+ * as UTF-8 bytes. Set it to `"binary"` to preserve exact bytes, emitted in
+ * one chunk after completion. Text mode rejects known binary content
+ * types, such as msgpack or images, with a `DecodeError`.
  *
  * **Gotchas**
  *
@@ -24,9 +21,6 @@
  *   other body, such as a `Blob`, fails with an `EncodeError`.
  * - A response body streams once: after `stream`, the other readers fail.
  * - `cookies` is always empty: native keeps them.
- * - `layer` installs `URL`, `URLSearchParams`, `AbortController` and
- *   React Native's `FormData` when they are missing, as `HttpClient` needs
- *   them.
  *
  * **Example** (NDJSON RPC over HTTP)
  *
@@ -84,7 +78,6 @@ export const ResponseType: Context.Reference<"text" | "binary"> = Context
     { defaultValue: () => "text" }
   )
 
-/** What native has sent for a request, and who is waiting on it. */
 class Exchange {
   readonly chunks: Array<string> = []
   /** Native's `didReceiveNetworkResponse` payload: id, status, headers, url. */
@@ -154,14 +147,9 @@ const exchangesOf = perDevice((device) => {
   return exchanges
 })
 
-// Android takes the id from JS. React Native's own XMLHttpRequest counts up
-// from 1, so these start where it won't reach.
+// Start Android request IDs high to avoid collisions with React Native's XHR.
 let nextId = 0x40000000
 
-/**
- * A request body as native reads it, as React Native's `convertRequestBody`,
- * or `undefined` when native can't send it.
- */
 const convert = (body: any): object | undefined =>
   body == null
     ? {}
@@ -226,7 +214,7 @@ const client = HttpClient.make((request, url, signal, fiber) => {
       exchange.listeners.add(ready)
       const started = (id: number) => {
         exchange.start(id)
-        // iOS gives the id after the request is sent; it may be aborted since.
+        // iOS assigns the ID asynchronously; cancellation may arrive first.
         if (signal.aborted) exchange.abort()
       }
       signal.addEventListener("abort", exchange.abort, { once: true })
@@ -263,7 +251,6 @@ const client = HttpClient.make((request, url, signal, fiber) => {
         }, started)
       }
     })
-  // A request whose scope has closed isn't read or sent.
   if (signal.aborted) return Effect.fail(transportError(signal.reason))
   const body = request.body
   if (body._tag !== "Stream") {
@@ -281,8 +268,7 @@ const client = HttpClient.make((request, url, signal, fiber) => {
           "React Native's Networking module can't send this body: send a string, bytes, or React Native's FormData"
       }))
   }
-  // Native can't stream an upload, so the body is read first, unless the
-  // request's scope closes during the read.
+  // Native requires a buffered upload; scope closure cancels the read.
   const aborted = Effect.callback<never, HttpClientError.HttpClientError>(
     (resume) => {
       const onAbort = () => resume(Effect.fail(transportError(signal.reason)))
@@ -359,7 +345,6 @@ class Response extends Inspectable.Class
     return this.decodeError(`The response failed: ${error}`, error)
   }
 
-  /** Why the body can't be read, if it can't. */
   private unreadable(): HttpClientError.HttpClientError | undefined {
     const type = this.headers["content-type"]
     if (!this.binary && type !== undefined && binaryType.test(type)) {
@@ -390,7 +375,7 @@ class Response extends Inspectable.Class
         const error = this.unreadable()
         if (error) return resume(Effect.fail(error))
         if (exchange.error === undefined) return
-        // Kept joined, for the next read.
+        // Cache the joined body for repeat reads.
         const body = exchange.chunks.splice(0).join("")
         exchange.chunks.push(body)
         resume(Effect.succeed(body))
@@ -421,7 +406,7 @@ class Response extends Inspectable.Class
                 if (!(bytes instanceof Uint8Array)) return fail(bytes)
                 Queue.offerUnsafe(queue, bytes)
               }
-              // Taken rather than kept, so a long-lived stream doesn't grow.
+              // Release consumed chunks from long-lived streams.
               chunks.length = 0
               if (exchange.error === null) Queue.endUnsafe(queue)
               else if (exchange.error !== undefined) {
@@ -509,8 +494,7 @@ class Response extends Inspectable.Class
   }
 }
 
-// A minimal AbortController: React Native's is reachable only through
-// `setUpXHR`, which bundles its whole networking stack.
+// Supply AbortController without bundling React Native's XHR stack.
 class Signal {
   aborted = false
   reason: unknown = undefined
@@ -545,10 +529,9 @@ class Controller {
 }
 
 /**
- * Provides `HttpClient` on React Native's `Networking` native module. It
- * installs `URL`, `URLSearchParams`, `AbortController` and `FormData` when
- * they are missing, such as when the app doesn't import
- * `@effect/ui-native/networking`.
+ * Provides `HttpClient` through React Native's `Networking` module and
+ * installs missing `URL`, `URLSearchParams`, `AbortController` and `FormData`
+ * globals.
  *
  * @stability experimental
  * @category layers

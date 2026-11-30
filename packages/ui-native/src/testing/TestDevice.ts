@@ -12,11 +12,11 @@
  * observed. The layer also provides `Native.Host`. Use `setMeasure` to
  * stub measurements and `log()` to inspect view commands and accessibility
  * events. Focus and blur commands do not fire events or show the keyboard;
- * fire those events explicitly and use `showKeyboard` when needed. Its
- * `Networking` module sends `NativeHttpClient`'s requests with `fetch`,
- * which `setFetch` replaces, and reports them as the platform does. While
- * the layer is up, `FormData` is React Native's; a file part's `uri` can't
- * be read, so a request with one fails.
+ * fire those events explicitly and use `showKeyboard` when needed.
+ *
+ * `NativeHttpClient` requests use global `fetch`; override it with
+ * `setFetch`. The layer installs a fake React Native `FormData`.
+ * Requests with file URI parts fail because the fake cannot read them.
  *
  * A control sends its event at once. Run `TestHost.settle`, or a Play step,
  * to see the app's update. An alert, prompt or iOS share sheet the app
@@ -259,9 +259,7 @@ export interface TestDevice {
   /** Sets which URLs `Linking.openURL` and `Linking.canOpenURL` can open. */
   readonly setOpenable: (canOpen: (url: string) => boolean) => void
   /**
-   * Sets the `fetch` that the `Networking` module, which
-   * `NativeHttpClient` uses, sends requests with. Without one it uses the
-   * global `fetch`.
+   * Overrides global `fetch` for this device's `NativeHttpClient` requests.
    */
   readonly setFetch: (fetch: typeof globalThis.fetch) => void
   /**
