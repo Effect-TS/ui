@@ -95,7 +95,12 @@ export const snapshot = (
     const encoded = inst.failure === undefined && !deferred.has(inst)
       ? runCodec(
         Effect.provideService(
-          encodePage(component, inst.model, inst.results, inst.owning),
+          encodePage(
+            component,
+            inst.model,
+            inst.results,
+            inst.owning?.collected
+          ),
           queryCore.Shipped,
           shippedQuery
         )

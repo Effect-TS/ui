@@ -134,15 +134,12 @@ export const encodePage = (
   component: Component.Any,
   model: unknown,
   results: unknown,
-  owning: unknown
+  collected: ReadonlyArray<unknown> | undefined
 ): Effect.Effect<
   { readonly state: unknown; readonly reported: unknown },
   SchemaIssue.Issue
 > => {
   const state = stateCodecOf(component).encode(model, results as never)
-  const collected = (owning as {
-    readonly collected?: ReadonlyArray<unknown>
-  } | undefined)?.collected
   // No reports is where an owner starts on the client anyway.
   if (
     collected === undefined || collected.length === 0 ||
@@ -163,21 +160,15 @@ export const decodePage = (
 ): Effect.Effect<Decoded, SchemaIssue.Issue> => {
   const decoded = stateCodecOf(component).decode(state)
   if (component.definition.collects === undefined) return decoded
-  if (reported === undefined) {
-    return Effect.mapEager(
-      decoded,
-      (decoded) => ({ ...decoded, collected: noReports })
-    )
-  }
-  const collected = jsonCodecOf(reportsSchemaOf(component.definition)).decode(
-    reported
-  )
-  return Effect.flatMapEager(decoded, (decoded) =>
-    Effect.mapEager(
-      collected,
-      (collected) => ({
+  const collected = reported === undefined
+    ? Effect.succeed(noReports)
+    : jsonCodecOf(reportsSchemaOf(component.definition)).decode(reported)
+  return Effect.flatMapEager(
+    decoded,
+    (decoded) =>
+      Effect.mapEager(collected, (collected) => ({
         ...decoded,
         collected: collected as ReadonlyArray<unknown>
-      })
-    ))
+      }))
+  )
 }

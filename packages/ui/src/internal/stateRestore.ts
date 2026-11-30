@@ -196,7 +196,7 @@ export const make = (options: Options): StateRestore => {
           component,
           model,
           savedResults(component, inst.results as never),
-          inst.owning
+          inst.owning?.collected
         )
       )
     )

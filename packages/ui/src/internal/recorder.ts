@@ -146,9 +146,7 @@ export const make = (
           (inst.component as unknown as Component.Any).definition.collects !==
             undefined
         ) {
-          entry.collected = (inst.owning as {
-            readonly collected: ReadonlyArray<unknown>
-          }).collected
+          entry.collected = inst.owning!.collected
         }
         if (draft.model !== inst.model && origin !== undefined) {
           causes.set(inst, origin)

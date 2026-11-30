@@ -8,14 +8,11 @@ import { keyOf, noReports, ownerValue, readsOf } from "./shared.ts"
 type Inst = Kernel.Instance
 
 /** @internal */
-export interface Owning {
+export interface Owning extends Kernel.Owned {
   value: unknown
   readonly readers: Set<Inst>
   seq: number | undefined | void
   round: boolean
-  /** The reports of the mounted readers as the last render pass settled them. */
-  collected: ReadonlyArray<unknown>
-  held: boolean
 }
 
 interface Reading {
@@ -187,15 +184,16 @@ export const first = (inst: Inst): void => {
       (reading.owners.get(keyOf(owner))?.owning as Owning | undefined)?.value
   }
   if (definition.shares !== undefined) {
-    const saved = inst.owning as Partial<Owning> | undefined
-    inst.owning = {
+    const saved = inst.owning
+    const owning: Owning = {
       value: undefined,
       readers: new Set(),
       seq: undefined,
       round: false,
       collected: saved?.collected ?? noReports,
-      held: saved?.held === true
-    } satisfies Owning
+      held: saved?.held ?? false
+    }
+    inst.owning = owning
     sharedOf(inst.tree).owners.add(inst)
     refresh(inst, undefined)
     if (saved?.collected !== undefined && !saved.held) due(inst)
@@ -203,14 +201,6 @@ export const first = (inst: Inst): void => {
   report(inst)
   ;(inst.closers ??= []).push(() => leave(inst))
 }
-
-/**
- * What an owner's `p.collected` holds, or `undefined` for an instance that owns nothing.
- *
- * @internal
- */
-export const collectedOf = (inst: object): ReadonlyArray<unknown> | undefined =>
-  ((inst as Partial<Inst>).owning as Owning | undefined)?.collected
 
 /** @internal */
 export const restored = (owner: Inst): void => {

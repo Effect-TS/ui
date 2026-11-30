@@ -2570,7 +2570,7 @@ const HeadlessProto = Object.assign(Object.create(Function.prototype), {
           running,
           queries,
           shared,
-          collected: sharedRun.collectedOf(inst)
+          collected: (inst as unknown as Kernel.Instance).owning?.collected
         }),
         inst.at.v.view!,
         failed

@@ -302,6 +302,14 @@ export class Rec {
 }
 
 /** @internal */
+export interface Owned {
+  /** The reports of the mounted readers as the last render pass settled them. */
+  collected: ReadonlyArray<unknown>
+  /** Not collected until hydration ends. */
+  held: boolean
+}
+
+/** @internal */
 export class Instance {
   declare readonly tree: Tree
   declare readonly component: Runnable
@@ -329,7 +337,7 @@ export class Instance {
   declare look: ((owner: any, optional?: boolean) => unknown) | undefined
   // Rebinds a reader whose `select` picks another member, before it renders.
   declare reselect: (() => void) | undefined
-  declare owning: unknown
+  declare owning: Owned | undefined
   declare reading: unknown
   declare kept:
     | {
@@ -608,11 +616,6 @@ const orphans = (from: number): void => {
   born.length = from
 }
 
-// An owner's reports, as `sharedRun` keeps them: read here, as `sharedRun` imports the kernel.
-const collectedOf = (inst: Instance): ReadonlyArray<unknown> | undefined =>
-  (inst.owning as { readonly collected?: ReadonlyArray<unknown> } | undefined)
-    ?.collected
-
 /** @internal */
 export const send = (
   inst: Instance,
@@ -635,7 +638,7 @@ export const send = (
       inst.props,
       inst.results,
       inst.look,
-      collectedOf(inst)
+      inst.owning?.collected
     )
   } catch (error) {
     return fail(inst, "update", Cause.die(error), { message, source })

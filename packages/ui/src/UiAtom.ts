@@ -47,6 +47,7 @@ import type * as Component from "./Component.ts"
 import { follow } from "./internal/fork.ts"
 import * as Kernel from "./internal/kernel.ts"
 import { noop } from "./internal/noop.ts"
+import { noReports } from "./internal/shared.ts"
 import * as sharedRun from "./internal/sharedRun.ts"
 
 /**
@@ -470,7 +471,7 @@ const ownerIn = (
     }),
     seq: undefined,
     round: false,
-    collected: [],
+    collected: noReports,
     held: false
   }
   const owner = {
