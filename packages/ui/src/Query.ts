@@ -4958,6 +4958,13 @@ const emptyStream = (def: QueryDef, logKey: string): Error =>
       " ended before its first element"
   )
 
+/** Confirms the patches held after their runs succeeded: they go. */
+const confirmHeld = (entry: Entry): void => {
+  if (entry.patches.length > 0) {
+    entry.patches = entry.patches.filter((patch) => patch.live)
+  }
+}
+
 const liveOps: LiveOps = {
   body: (env, entry, fetch, build) => {
     const stream: Stream.Stream<any, any> = build.fetcher(entry.args) as any
@@ -4967,11 +4974,9 @@ const liveOps: LiveOps = {
           const value = chunk[env.settleOnce ? 0 : chunk.length - 1]
           const result = AsyncResult.success(value, { timestamp: env.now() })
           if (entry.live === fetch) {
-            // Confirms held patches. An invalidation stays owed.
+            // An invalidation stays owed.
             entry.result = result
-            if (entry.patches.length > 0) {
-              entry.patches = entry.patches.filter((patch) => patch.live)
-            }
+            confirmHeld(entry)
             env.emit(entry)
             return Effect.void
           }
@@ -5755,9 +5760,7 @@ const buildCache = (
     entry.heldRestart = false
     entry.interval = undefined
     entry.hydrated = false
-    if (entry.patches.length > 0) {
-      entry.patches = entry.patches.filter((patch) => patch.live)
-    }
+    confirmHeld(entry)
     scheduleInterval(entry)
   }
   /**
@@ -6530,14 +6533,23 @@ const buildCache = (
   const beginRun: CacheInternals["beginRun"] = (runOptions) => {
     const optimistic = runOptions.optimistic ?? []
     registerTargets(runOptions.invalidates)
-    const targets = compileTargets(runOptions.invalidates, optimistic)
-    const declared = optimistic.length === 0
-      ? targets
-      : compileTargets(runOptions.invalidates)
-    // An open stream reports the run's write itself: a patch alone doesn't reopen it.
-    const onlyPatched = (entry: Entry): boolean =>
-      entry.live !== undefined &&
-      !targetsHit(declared, entry.def.name, entry.def.tags, entry.argsKey)
+    const declared = compileTargets(runOptions.invalidates)
+    const targets = optimistic.length === 0
+      ? declared
+      : compileTargets(runOptions.invalidates, optimistic)
+    // The entries the run's end invalidates. An open stream reports the run's write itself: a patch alone doesn't
+    // reopen it.
+    const reopened = (): Set<Entry> => {
+      const hit = resolve(targets)
+      if (declared === targets) return hit
+      for (const entry of hit) {
+        if (
+          entry.live !== undefined &&
+          !targetsHit(declared, entry.def.name, entry.def.tags, entry.argsKey)
+        ) hit.delete(entry)
+      }
+      return hit
+    }
     // A patch over an entry with no Success isn't registered, silently.
     const planned: Array<{ readonly entry: Entry; readonly patch: Patch }> = []
     for (const patch of optimistic) {
@@ -6705,13 +6717,11 @@ const buildCache = (
           const fresh = applyWrites(run, exit.writes, skipped)
           const invalidated: Array<Entry> = []
           if (!settleOnce) {
-            const hit = resolve(targets)
+            const hit = reopened()
             for (const entry of skipped) hit.add(entry)
             for (const entry of hit) {
-              // Only a write stored fresh, or an open stream only patched, is left out of its run's own invalidation.
-              if (
-                fresh.has(entry) || (!skipped.has(entry) && onlyPatched(entry))
-              ) continue
+              // Only a write stored fresh is left out of its run's own invalidation.
+              if (fresh.has(entry)) continue
               if (run.issue > entry.reached) entry.reached = run.issue
               invalidateEntry(entry, "invalidation", run.span)
               invalidated.push(entry)
@@ -6738,8 +6748,7 @@ const buildCache = (
           }
           if (exit._tag === "Failure" && !settleOnce) {
             // A failed run may still have landed its server write, so an older answer is no longer the latest.
-            for (const entry of resolve(targets)) {
-              if (onlyPatched(entry)) continue
+            for (const entry of reopened()) {
               if (run.issue > entry.reached) entry.reached = run.issue
               invalidateEntry(entry, "invalidation", run.span)
             }
