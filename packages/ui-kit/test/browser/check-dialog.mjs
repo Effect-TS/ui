@@ -15,6 +15,20 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     visible
   )
 
+  // A press outside the popup would focus a focusable element the dialog is
+  // in, which inert can't cover.
+  await page.locator("[data-dialog-portal] input").focus()
+  await page.evaluate(() => (document.getElementById("root").tabIndex = -1))
+  await page.mouse.move(400, 300)
+  await page.mouse.down()
+  const focused = await page.evaluate(() => document.activeElement.localName)
+  await page.mouse.up()
+  expect(
+    focused === "input",
+    "A press outside a modal dialog's popup leaves focus in it",
+    focused
+  )
+
   // An exiting dialog is inert, so its portal leaves the page pressable.
   await page.goto(url + "dialog.html?holdExit")
   await page.locator("[data-dialog-portal] input").waitFor()

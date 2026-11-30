@@ -908,10 +908,15 @@ describe("Dialog in a document", { concurrent: false }, () => {
             )
           )
       )
-      yield* mountPage({})
+      const { app } = yield* mountPage({})
       // inert doesn't apply to SVG, so it is hidden and its focus taken back.
       assert.strictEqual(svg.getAttribute("aria-hidden"), "true")
       svg.focus()
+      assert.strictEqual(document.activeElement?.id, "first")
+      // Nor can it apply to what the dialog is in, which a press outside the
+      // popup focuses.
+      app.tabIndex = -1
+      app.focus()
       assert.strictEqual(document.activeElement?.id, "first")
       // A popover is inert like the rest of the page, but the DevTools
       // inspector, raised above the modal, stays usable.
