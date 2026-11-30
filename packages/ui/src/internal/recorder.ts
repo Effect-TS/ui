@@ -33,7 +33,9 @@ export const make = (
 ): Recording => {
   const numbers = new WeakMap<Kernel.Instance, number>()
   const seqs = new WeakMap<Kernel.Instance, number>()
-  const causes = new WeakMap<Kernel.Instance, number>()
+  const causes = new WeakMap<Kernel.Instance, number | undefined>()
+  // Render causes supplied only by query changes.
+  const queried = new WeakSet<Kernel.Instance>()
   const outer: Array<number | Starting | undefined> = []
   let born = 0
   let seq = 0
@@ -105,6 +107,7 @@ export const make = (
         outer.push(origin, starting)
         origin = causes.get(inst)
         causes.delete(inst)
+        queried.delete(inst)
         starting = undefined
         depth++
         return
@@ -151,12 +154,29 @@ export const make = (
         }
         if (draft.model !== inst.model && origin !== undefined) {
           causes.set(inst, origin)
+          queried.delete(inst)
         }
         seqs.set(inst, next)
         break
       }
+      // Model and prop changes take precedence; distinct query origins clear the
+      // cause until the render. Skip mounting instances: their first render
+      // emits no `Render` entry to consume the cause.
+      case "QueryChanged": {
+        if (origin === undefined || inst.rendered === undefined) break
+        if (!causes.has(inst)) {
+          causes.set(inst, origin)
+          queried.add(inst)
+        } else if (queried.has(inst) && causes.get(inst) !== origin) {
+          causes.set(inst, undefined)
+        }
+        break
+      }
       case "PropsChanged": {
-        if (origin !== undefined) causes.set(inst, origin)
+        if (origin !== undefined && inst.rendered !== undefined) {
+          causes.set(inst, origin)
+          queried.delete(inst)
+        }
         break
       }
       case "Mounted": {
