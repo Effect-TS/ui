@@ -355,17 +355,19 @@ const popupOf = (positioner: string) =>
   byId(positioner).querySelector<HTMLElement>("[data-menu-popup]")!
 
 describe("Menu in a document", { concurrent: false }, () => {
-  it.effect("opens from the keyboard onto the first enabled item, moves focus across disabled items, and returns focus on Enter", () =>
+  it.effect("opens from the keyboard onto the first enabled item, moves focus across disabled items right away, and returns focus on Enter", () =>
     Effect.gen(function*() {
       const { log } = yield* mountPage()
       const trigger = byId("trigger")
       trigger.focus()
+      // Send input before the next task to expose delayed focus updates.
+      const microtask = Effect.promise(() => Promise.resolve())
       keydown(trigger, "ArrowDown")
-      yield* tick
+      yield* microtask
       assert.isTrue(shown("positioner"))
       assert.strictEqual(document.activeElement, item("copy"))
       keydown(item("copy"), "ArrowDown")
-      yield* tick
+      yield* microtask
       assert.strictEqual(document.activeElement, item("cut"))
       assert.strictEqual(item("cut").getAttribute("aria-disabled"), "true")
       keydown(item("cut"), "Enter")
