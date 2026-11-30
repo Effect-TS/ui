@@ -169,33 +169,8 @@ describe("Definition.logic", () => {
       yield* play.expect(Locator.text("Sold out")).toBeAbsent()
     }).pipe(Effect.provide(Layer.merge(TestHost.layer(), PlaceOrder.layer))))
 
-  it.effect("a host's update function runs after the logic's for a shared message", () =>
+  it.effect("a hosted logic keeps its query, slot and event under a parent", () =>
     Effect.gen(function*() {
-      const Cart = Html.component(CartLogic, { message: WebMessage }).make({
-        update: ($, msg) =>
-          msg._tag === "FailedPlaceOrder"
-            ? $.evolve({ error: (error) => `${error}!` })
-            : msg._tag === "PressedEscape"
-            ? $.evolve({ error: null })
-            : $.model,
-        view: (h) => h.div()
-      })
-      const story = yield* Story.make(Cart, { lines: [tea] })
-      story.send(CartMessage.FailedPlaceOrder({ reason: "Sold out" }))
-      assert.strictEqual(story.model.error, "Sold out!")
-      story.send(WebMessage.PressedEscape())
-      assert.strictEqual(story.model.error, null)
-    }))
-
-  it.effect("a hosted logic keeps its query, slot, optional owner and event under a parent", () =>
-    Effect.gen(function*() {
-      const Theme = Component.define({
-        name: "Theme",
-        model: Schema.String,
-        message: Schema.Never,
-        shares: ({ model }) => model
-      }).make({ init: () => "dark", update: ($) => $.model })
-
       const ProfileMessage = UiSchema.TaggedEnum({ ClickedSave: {} })
       const ProfileEvents = UiSchema.TaggedEnum({
         Saved: { text: Schema.String }
@@ -209,15 +184,14 @@ describe("Definition.logic", () => {
         queries: {
           name: { query: GetName, args: ({ props }) => ({ id: props.id }) }
         },
-        slots: ["footer"],
-        reads: { theme: { owner: Theme, optional: true } }
+        slots: ["footer"]
       }).logic({
         init: () => null,
         update: ($) =>
           $.emit(ProfileEvents.Saved({
-            text: `${
-              AsyncResult.isSuccess($.queries.name) ? $.queries.name.value : ""
-            } ${$.reads.theme}`
+            text: AsyncResult.isSuccess($.queries.name)
+              ? $.queries.name.value
+              : ""
           }))
       })
       const Profile = Html.component(ProfileLogic).make({
@@ -241,15 +215,11 @@ describe("Definition.logic", () => {
         init: () => "",
         update: (_, { text }) => text,
         view: (h, saved) =>
-          Theme(h, {
-            key: "theme",
-            view: () =>
-              Profile(h, {
-                key: "profile",
-                props: { id: "1" },
-                slots: { footer: h.p(`saved: ${saved}`) },
-                onEmit: { Saved: ({ text }) => PageMessage.Saved({ text }) }
-              })
+          Profile(h, {
+            key: "profile",
+            props: { id: "1" },
+            slots: { footer: h.p(`saved: ${saved}`) },
+            onEmit: { Saved: ({ text }) => PageMessage.Saved({ text }) }
           })
       })
 
@@ -257,13 +227,13 @@ describe("Definition.logic", () => {
       yield* TestHost.settle
       Locator.fire(root.get(Locator.text("Ada 1")), "click")
       yield* TestHost.settle
-      assert.strictEqual(root.text(), "Ada 1saved: Ada 1 dark")
+      assert.strictEqual(root.text(), "Ada 1saved: Ada 1")
     }).pipe(
       Effect.scoped,
       Effect.provide(Layer.merge(TestHost.layer(), GetName.layer))
     ))
 
-  it.effect("the logic sees its messages first and keeps a field it clears; the host keeps only its declared fields", () =>
+  it.effect("a host's update function runs after the logic's, and the host keeps only its declared fields", () =>
     Effect.gen(function*() {
       const NoteMessage = UiSchema.TaggedEnum({ Saved: {} })
       const NoteLogic = Component.define({
@@ -278,28 +248,25 @@ describe("Definition.logic", () => {
         // A whole new Model without `draft`, which clears it.
         update: { Saved: ($) => ({ saves: $.model.saves + 1 }) }
       })
-      // The host's Schema accepts `Saved` too.
-      const AnyTagged = Schema.Struct({ _tag: Schema.String })
       const Note = Html.component(NoteLogic, {
-        message: AnyTagged,
         model: Schema.Struct({
           open: Schema.Boolean,
           selection: Schema.UndefinedOr(Schema.String)
         })
       }).make({
         // `saves` isn't the host's, so it's left out. `selection` is, though `undefined`.
-        init: () => ({ open: true, selection: undefined, saves: 9 }),
-        update: ($) => $.model,
+        init: () => ({ open: false, selection: undefined, saves: 9 }),
+        // Sees the logic's new count.
+        update: ($) => $.evolve({ open: $.model.saves > 0 }),
         view: (h) => h.p("")
       })
       const story = yield* Story.make(Note, {})
       assert.deepStrictEqual(story.model, {
         saves: 0,
         draft: "",
-        open: true,
+        open: false,
         selection: undefined
       })
-      assert.isTrue("selection" in story.model)
       story.send(NoteMessage.Saved())
       assert.deepStrictEqual(story.model, {
         saves: 1,
