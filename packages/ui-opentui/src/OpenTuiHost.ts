@@ -479,7 +479,7 @@ export const makeHost = (
   const pendingFocus = new Map<OT.Renderable, boolean>()
   // OpenTUI keeps a removed renderable's focus, and its key and paste
   // handlers, so a parked node blurs what it holds and focuses it again
-  // when it's back.
+  // when it's back, unless a commit while parked declared otherwise.
   const parkedFocus = new WeakMap<HostNode, OT.Renderable>()
   const pendingRevert = new Set<Controlled>()
   let revertScheduled = false
@@ -910,19 +910,23 @@ export const makeHost = (
         if (realParent(child) === undefined) destroyHostNode(node)
       }
       detached.clear()
+      const live: Array<OT.Renderable> = []
       for (const [node, focused] of pendingFocus) {
-        if (!focused && !node.isDestroyed && node.focused) node.blur()
-      }
-      for (const [node, focused] of pendingFocus) {
-        if (
-          focused &&
-          !node.isDestroyed &&
-          !node.focused &&
-          isWithin(node, renderer.root)
-        ) {
-          node.focus()
+        if (node.isDestroyed) continue
+        let top: OT.BaseRenderable = node
+        for (let up = realParent(top); up !== undefined; up = realParent(top)) {
+          top = up
+        }
+        const parked = wrap(top)
+        if (top === renderer.root) {
+          if (!focused && node.focused) node.blur()
+          else if (focused) live.push(node)
+        } else if (containerParent.has(parked)) {
+          if (focused) parkedFocus.set(parked, node)
+          else if (parkedFocus.get(parked) === node) parkedFocus.delete(parked)
         }
       }
+      for (const node of live) if (!node.focused) node.focus()
       pendingFocus.clear()
       if (!renderer.isDestroyed) renderer.requestRender()
     },

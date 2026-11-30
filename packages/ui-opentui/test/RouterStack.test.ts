@@ -24,15 +24,15 @@ const ListMessage = UiSchema.TaggedEnum({
   ScrolledDown: {},
   Pressed: { key: Schema.String },
   Pasted: { text: Schema.String },
-  Resized: {}
+  Resized: { width: Schema.Number }
 })
 
 const IssueList = OpenTui.component({
   name: "IssueList",
-  model: Schema.Null,
+  model: Schema.Struct({ focused: Schema.Boolean }),
   message: ListMessage
 }).make({
-  init: () => null,
+  init: () => ({ focused: true }),
   update: {
     Selected: ($, { index }) =>
       $.run(
@@ -54,12 +54,14 @@ const IssueList = OpenTui.component({
       return $.model
     },
     // A covered screen can still run Commands, and focusing doesn't take
-    // input from the top screen.
-    Resized: ($) => {
+    // input from the top screen. A narrow terminal unfocuses the select.
+    Resized: ($, { width }) => {
       log.push("list resize")
-      return $.run(
-        OpenTuiCommand.focus(Issues, (found) => found).pipe(Command.asNoop)
-      )
+      return width < 30
+        ? $.evolve({ focused: false })
+        : $.run(
+          OpenTuiCommand.focus(Issues, (found) => found).pipe(Command.asNoop)
+        )
     }
   },
   subscriptions: () => [
@@ -68,14 +70,16 @@ const IssueList = OpenTui.component({
       { key: "j", message: ListMessage.ScrolledDown() }
     ]),
     OpenTuiSubscription.onPaste(({ text }) => ListMessage.Pasted({ text })),
-    OpenTuiSubscription.onResize(() => ListMessage.Resized())
+    OpenTuiSubscription.onResize(({ width }) => ListMessage.Resized({ width }))
   ],
-  view: (h) =>
+  view: (h, model) =>
     h.box.style({ flexDirection: "column" }).children(
       h.scrollbox.ref(Scroll).style({ height: 3 }).children(
         ...Array.from({ length: 8 }, (_, index) => h.text(`line ${index + 1}`))
       ),
-      h.select.ref(Issues).style({ height: 6, width: 20 }).focused(true)
+      h.select.ref(Issues).style({ height: 6, width: 20 }).focused(
+        model.focused
+      )
         .options(
           Array.from({ length: 3 }, (_, index) => ({
             name: `Issue ${index + 1}`,
@@ -177,6 +181,12 @@ describe("RouterStack on OpenTUI", () => {
       // The select kept its focus and its row.
       yield* app.pressEnter
       expect(app.captureFrame()).toContain("issue 2")
+
+      // Back doesn't refocus a select the covered list unfocused.
+      yield* app.resize(20, 10)
+      yield* app.pressKey("b")
+      yield* app.pressEnter
+      expect(app.root.model()).toHaveLength(1)
     }).pipe(
       // A URL the routes don't parse starts at the root.
       Effect.provide(RouterStack.layer({ routes: AppRoute, url: "/nope" }))
