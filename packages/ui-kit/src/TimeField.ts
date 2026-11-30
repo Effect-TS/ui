@@ -1,9 +1,8 @@
 /**
- * A controlled text input for a time of day. Pass the current time as
- * `value`, a `TimeOfDay` or `null` for an empty field, and store the
- * `TimeOfDay | null` that `Committed` carries. Your view supplies the
- * `<input>` builder; the component formats and parses its text for a locale.
- * The component keeps draft text while the user types.
+ * A controlled time input that formats and parses text for a locale.
+ * Supply an `<input>` builder and a `TimeOfDay | null` value, then update
+ * that value from `Committed` events. The field keeps draft text while
+ * the user types.
  *
  * **Anatomy**
  *
@@ -29,12 +28,11 @@
  *
  * **Parsing**
  *
- * The field shows 12-hour or 24-hour text from the locale, or from
- * `hourCycle`. It reads the locale's own form, with the separators, the
- * AM/PM names in any case and their position taken from
- * `Intl.DateTimeFormat#formatToParts`, and 24-hour `H:mm`, which wins when
- * both match. Times that don't exist, such as `25:00` or `13:00 PM`, are
- * rejected. Without `seconds`, text with seconds is rejected too.
+ * The locale determines 12-hour or 24-hour display unless `hourCycle` is
+ * set. Parsing accepts the locale's separators and AM/PM labels
+ * (case-insensitive), or 24-hour `H:mm`, which takes precedence.
+ * Invalid times such as `25:00` or `13:00 PM` are rejected.
+ * Text with seconds is rejected unless `seconds` is enabled.
  *
  * **Naming and validation**
  *
@@ -113,7 +111,6 @@
  *     })
  * })
  *
- * // The input shows the 12-hour time; the hidden input carries "14:30".
  * const { html } = await Effect.runPromise(HtmlServer.renderToHtml(Meeting, {}))
  * if (!/<input class="time"[^>]*value="2:30.PM"/.test(html)) throw new Error("the input doesn't show the time")
  * if (!/<input[^>]*type="hidden"[^>]*name="start"[^>]*value="14:30"/.test(html)) throw new Error("no form value")
@@ -194,11 +191,15 @@
  *
  * **Example** (A day, a time and a time zone as one moment, with daylight saving time)
  *
- * `DateTime.makeZoned` places a wall-clock time in a zone. Calling it with
- * `disambiguation` `"earlier"` and `"later"` tells the three cases apart: the
- * same instant twice is an ordinary time, a repeated time (the clocks went
- * back) keeps the typed wall-clock time in both, and a skipped time (the
- * clocks went forward) changes it. The app decides which reading to keep.
+ * Call `DateTime.makeZonedUnsafe` with `disambiguation: "earlier"` and
+ * `"later"` to distinguish three cases:
+ *
+ * - Both readings are the same instant: the time is exact.
+ * - Different instants preserve the requested local date and time: the time
+ *   is repeated.
+ * - The readings change the requested local date or time: the time is skipped.
+ *
+ * The app decides which reading to keep. An invalid time zone throws.
  *
  * ```ts import.meta.vitest
  * import { TimeOfDay, timeOfDayParts } from "@effect/ui-kit"
@@ -221,7 +222,7 @@
  *   const earlier = at("earlier")
  *   const later = at("later")
  *   if (DateTime.Equivalence(earlier, later)) return { _tag: "Exact", at: earlier }
- *   // A skipped time, or a skipped day, gives a reading with another wall-clock date or time.
+ *   // Compare the date too: a zone change can skip an entire day.
  *   const wall = DateTime.toParts(earlier)
  *   return wall.year === year && wall.month === month && wall.day === date &&
  *       wall.hour === hour && wall.minute === minute && wall.second === second
@@ -290,7 +291,7 @@ export const TimeOfDay = Schema.String.check(
 export type TimeOfDay = typeof TimeOfDay.Type
 
 /**
- * The hour (0 to 23), minute and second of a `TimeOfDay`.
+ * Returns the hour (0–23), minute and second, using zero for omitted seconds.
  *
  * @stability experimental
  * @category utils
@@ -307,8 +308,7 @@ export const timeOfDayParts = (time: TimeOfDay): {
 })
 
 /**
- * Formats a `TimeOfDay` as a `TimeField` with the same options shows it, for
- * labels such as time slots.
+ * Formats a slot label to match a `TimeField` using the same options.
  *
  * **Details**
  *
@@ -372,12 +372,8 @@ export const TimeFieldProps = Schema.Struct({
 export type TimeFieldProps = typeof TimeFieldProps.Type
 
 /**
- * What a `TimeField` emits.
- *
- * **Details**
- *
- * - `Committed`: asks for `value` to be `time`, or `null` when the field
- *   was cleared.
+ * `Committed` requests a new `value` through its `time` payload,
+ * or `null` when the field is cleared.
  *
  * @stability experimental
  * @category schemas
@@ -512,8 +508,7 @@ const parseTime = (text: string, props: TimeFieldProps): TimeOfDay | null => {
  * The input handles `input`, `blur` and `keydown` on a layer of its
  * own, so the consumer's handlers for them, and a `Field`'s, still run.
  *
- * History restore saves nothing of it: after Back, forward or a reload it
- * starts from `init`.
+ * Draft text is not restored after history navigation or a reload.
  *
  * @stability experimental
  * @category components

@@ -11,9 +11,6 @@ import { CalendarLocale } from "./calendar.ts"
 import { input as hiddenInput } from "./formInputs.ts"
 import { formatControls, type Locale, toAsciiDigits } from "./number.ts"
 
-// The shell shared by `DateField` and `TimeField`: a text input holding a
-// draft while the user types, parsed and committed on blur or Enter.
-
 export const PropsFields = {
   locale: Schema.optional(CalendarLocale),
   name: Schema.optional(Schema.String),
@@ -54,7 +51,7 @@ const isLocked = (props: Props): boolean =>
   props.disabled === true || props.readOnly === true
 
 // `parse` gets trimmed, non-empty text with ASCII digits and returns `null`
-// when it doesn't parse. A commit compares with `valueOf`, not the text shown.
+// for invalid input.
 export const update = <P extends Props, V, E>(
   parse: (text: string, props: P) => V | null,
   valueOf: (props: P) => V | null,
@@ -103,7 +100,7 @@ export const subscriptions = (
 export const parts = (
   p: Component.PartsHelper<Message, Props, Html.Elements>,
   model: Model,
-  // Called only when no draft is shown, so typing doesn't format the value.
+  // Lazy to avoid formatting on each keystroke.
   formatted: () => string,
   formValue: string
 ) => {

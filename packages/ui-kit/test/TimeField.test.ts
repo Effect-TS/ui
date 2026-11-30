@@ -77,7 +77,6 @@ describe("TimeField", () => {
       quiet(scene)
       scene.blur(input).emitted(committed("14:05"))
 
-      // Slot labels from formatTimeOfDay read like the field.
       const shown = formatTimeOfDay(t("14:05"), { locale: "en-US" })
       assert.match(shown, /^2:05[ \u202f]PM$/)
       scene.props({ value: t("14:05"), locale: "en-US" })
@@ -121,13 +120,13 @@ describe("TimeField", () => {
       scene.type(input, "9.30")
       scene.blur(input).emitted(committed("09:30"))
 
-      // ko-KR puts the period first
+      // Korean puts the AM/PM label before the time.
       scene.props({ value: t("14:05"), locale: "ko-KR" })
       assert.strictEqual(text(scene), "오후 2:05")
       scene.type(input, "오전 9:30")
       scene.blur(input).emitted(committed("09:30"))
 
-      // ar-EG shows Arabic-Indic digits
+      // Egyptian Arabic uses Arabic-Indic digits.
       scene.props({ value: t("14:05"), locale: "ar-EG" })
       scene.type(input, "٣:١٠ م")
       scene.blur(input).emitted(committed("15:10"))
