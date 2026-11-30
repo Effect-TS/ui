@@ -157,3 +157,44 @@ export const checkDeclarer = (inst: Instance, view: View.Outlet): void => {
     )
   }
 }
+
+const doomed = new WeakMap<Instance, Doom>()
+
+interface Doom {
+  readonly flush: number
+  readonly above: string
+  readonly message: string | undefined
+}
+
+/** The outermost dirty instance above `inst`. */
+export const dirtyAbove = (inst: Instance): Instance | undefined => {
+  let top: Instance | undefined
+  for (let at = inst.parent; at !== undefined; at = at.parent) {
+    if (at.dirty) top = at
+  }
+  return top
+}
+
+/** Notes an update of `inst` that issued Commands and made an instance above it dirty, which `before` wasn't. */
+export const doom = (
+  inst: Instance,
+  before: Instance | undefined,
+  message: string | undefined
+): void => {
+  const above = dirtyAbove(inst)
+  if (above === undefined || above === before) return
+  doomed.set(inst, {
+    flush: inst.tree.flush?.() ?? 0,
+    above: above.path,
+    message
+  })
+}
+
+/** The update that doomed `inst`, when the flush that renders it is closing `inst`. */
+export const doomOf = (inst: Instance): Doom | undefined => {
+  const doom = doomed.get(inst)
+  return doom !== undefined && !inst.tree.closed &&
+      doom.flush === (inst.tree.flush?.() ?? 0)
+    ? doom
+    : undefined
+}

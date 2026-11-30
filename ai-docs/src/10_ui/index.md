@@ -321,6 +321,17 @@ message: `s.resolve(SaveNote, NoteEditorMessage.SucceededSaveNote({ note }))`.
 A mapped Command takes its own value in `s.resolve`, or its typed error in
 `s.fail`, and the mapping runs in the test.
 
+#### A run ends with its instance
+
+Every Command run belongs to the instance that issued it and ends when that
+instance unmounts, whatever its kind or mode. A run that hasn't started then
+never does, and its optimistic patches are dropped. So a row that deletes
+itself issues the delete from the list: from the row, the patch removes the
+row before the run starts, and the row comes back. In the same way, a save
+that must outlive a page is issued by the layout. In development, the
+runtime warns when an update's own render unmounts its instance before a
+run starts.
+
 #### Tracing a workflow
 
 Each Command run has its own span, and its work and RPCs are children of it.

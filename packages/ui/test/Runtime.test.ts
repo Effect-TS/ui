@@ -3691,6 +3691,73 @@ describe("Runtime", () => {
         ])
       })))
 
+    it.effect("a query result that reaches a mounting instance doesn't become the cause of its next render", () => {
+      class GetN extends Query.Service<GetN>()("test/GetN", {
+        success: Schema.Number,
+        staleTime: "Infinity"
+      }) {
+        static readonly layer = this.toLayer(() => Effect.succeed(1))
+      }
+      const Work = Command.make(
+        "test/Work",
+        { args: {} },
+        () => Effect.never
+      )
+      const Spinner = Component.define({
+        name: "Spinner",
+        model: Schema.Null,
+        message: Schema.Never
+      }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => h.text("")
+      })
+      // A cached result reaches the row as it mounts, in the render caused by Add.
+      const Row = Component.define({
+        name: "Row",
+        model: Schema.Null,
+        message: Schema.Null,
+        queries: { n: { query: GetN, args: () => ({}) } }
+      }).make({
+        init: () => null,
+        update: ($) => $.run(Work.make()),
+        view: (h) =>
+          h.el("button").on("click", null).children(
+            "work",
+            h.isRunning(Work) ? Spinner(h, { props: {} }) : null
+          )
+      })
+      const List = Component.define({
+        name: "List",
+        model: Schema.Boolean,
+        message: Schema.Literal("Add"),
+        queries: { n: { query: GetN, args: () => ({}) } }
+      }).make({
+        init: () => false,
+        update: () => true,
+        view: (h, shown) =>
+          h.el("div", [
+            h.el("button").on("click", "Add").children("add"),
+            shown ? Row(h, { props: {} }) : null
+          ])
+      })
+      return provideHost(
+        Effect.gen(function*() {
+          const root = yield* TestHost.mount(List, {})
+          yield* TestHost.settle
+          click(root, "add")
+          yield* TestHost.settle
+          click(root, "work")
+          yield* TestHost.settle
+          const add = root.log().find((entry) => entry._tag === "Update")!
+          const spinner = root.log().find((entry) =>
+            entry._tag === "Mounted" && entry.path === "/List/Row[]/Spinner[]"
+          )!
+          assert.notStrictEqual(spinner.causedBy, add.seq)
+        }).pipe(Effect.provide(GetN.layer))
+      )
+    })
+
     it.effect("a run logs CommandStarted with its span, and its CommandInterrupted names what stopped it", () =>
       provideHost(Effect.gen(function*() {
         const Message = UiSchema.TaggedEnum({ Save: {}, Stop: {}, Saved: {} })

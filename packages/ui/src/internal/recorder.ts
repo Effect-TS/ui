@@ -147,8 +147,12 @@ export const make = (
         seqs.set(inst, next)
         break
       }
+      // A mounting instance's first render isn't a `Render`, so it would keep the cause.
+      case "QueryChanged":
       case "PropsChanged": {
-        if (origin !== undefined) causes.set(inst, origin)
+        if (origin !== undefined && inst.rendered !== undefined) {
+          causes.set(inst, origin)
+        }
         break
       }
       case "Mounted": {

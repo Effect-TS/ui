@@ -17,3 +17,9 @@ export const checkLayers: typeof On.checkLayers = () => {}
 export const checkFallback: typeof On.checkFallback = () => {}
 
 export const checkDeclarer: typeof On.checkDeclarer = () => {}
+
+export const dirtyAbove: typeof On.dirtyAbove = () => undefined
+
+export const doom: typeof On.doom = () => {}
+
+export const doomOf: typeof On.doomOf = () => undefined

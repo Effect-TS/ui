@@ -6,7 +6,9 @@ import {
   checkPaths,
   checkPlaced,
   checkShown,
-  dev
+  dev,
+  dirtyAbove,
+  doom
 } from "#dev"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
@@ -654,8 +656,11 @@ export const send = (
   if (next.viewTransition !== undefined) {
     transitions?.request(next.viewTransition)
   }
-  if (next.commands.length > 0) issueAll(inst, next, seq, messageTag(message))
+  const issues = next.commands.length > 0
+  const before = dev && issues ? dirtyAbove(inst) : undefined
+  if (issues) issueAll(inst, next, seq, messageTag(message))
   applied(inst, next, seq)
+  if (dev && issues) doom(inst, before, messageTag(message))
 }
 
 const messageTag = (message: unknown): string | undefined => {

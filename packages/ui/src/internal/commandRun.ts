@@ -1,3 +1,4 @@
+import { dev, doomOf } from "#dev"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -71,6 +72,7 @@ class Runs implements Kernel.Runs {
   }
   close(): void {
     const inst = this.inst
+    if (dev) this.warnDoomed()
     queryCore.loaded?.run.closing(inst)
     this.left = follow(inst.tree)
     const waits = heldBy(inst)
@@ -88,6 +90,26 @@ class Runs implements Kernel.Runs {
       if (run.fiber !== undefined && going(run.fiber)) waits.push(run.fiber)
     }
     hold(inst, waits)
+  }
+  // Its own update made the render that removes it, so a run that hasn't started never will.
+  warnDoomed(): void {
+    const inst = this.inst
+    const doom = doomOf(inst)
+    if (doom === undefined) return
+    const path = inst.path
+    const update = doom.message === undefined
+      ? "update"
+      : `update ${doom.message}`
+    for (const run of this.list) {
+      if (run.span !== undefined) continue
+      fork(
+        inst.tree,
+        inst.env.ctx ?? (Context.empty() as Context.Context<any>),
+        Effect.logWarning(
+          `${path}: Command ${run.command.name} never started. ${path}'s ${update} re-rendered ${doom.above}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${doom.above}.`
+        )
+      )
+    }
   }
   swap(waits: Array<Fiber.Fiber<unknown, unknown>>): void {
     const stopped = this.list.filter((run) => !run.gated)
