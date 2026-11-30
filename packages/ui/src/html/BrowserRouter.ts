@@ -492,15 +492,15 @@ const make = (
     }
     const parsed = (href: string | undefined) =>
       href !== undefined && Option.isSome(routes.parse(href)) ? href : undefined
-    /** The href a link or GET form to `url` follows, or undefined when the browser keeps it. */
-    const destination = (url: URL | undefined): string | undefined =>
-      url === undefined ? undefined : parsed(local(url)) ??
+    /** Navigates to a link or GET form's `url` in place of the browser, unless the browser keeps it. */
+    const follow = (event: Event, url: URL | undefined) => {
+      if (url === undefined) return
+      const href = parsed(local(url)) ??
         // A block that reports attempts hears links that leave the routes too.
         (router.reporting() &&
             (url.protocol === "http:" || url.protocol === "https:")
           ? url.href
           : undefined)
-    const follow = (event: Event, href: string | undefined) => {
       if (href === undefined) return
       event.preventDefault()
       Effect.runSync(router.navigate(href))
@@ -540,7 +540,7 @@ const make = (
       if (anchor === undefined) return
       flushHistory()
       const seq = router.location().seq
-      follow(event, destination(urlOf(anchor)))
+      follow(event, urlOf(anchor))
       const next = router.location().seq
       // A click that starts no navigation must not replace a pending navigation's link.
       if (next !== seq) followed = { link: anchor, seq: next }
@@ -613,7 +613,7 @@ const make = (
         search.append(name, typeof value === "string" ? value : value.name)
       }
       url.search = search.toString()
-      follow(event, destination(url))
+      follow(event, url)
     }
     const handled = new WeakSet<Event>()
     const begin = (event: Event) => {

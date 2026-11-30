@@ -783,20 +783,16 @@ export const blocked = <Msg = never>(
     "@effect/ui/Router/blocked",
     key,
     (key) =>
-      f === undefined
-        ? Stream.unwrap(
-          Router.use((router) => Effect.as(router.block(key), Stream.never))
+      Stream.callback<Msg, never, Router>((queue) =>
+        Router.use((router) =>
+          router.block(
+            key,
+            f && ((attempt) => {
+              Queue.offerUnsafe(queue, f(attempt))
+            })
+          )
         )
-        : Stream.map(
-          Stream.callback<Attempt, never, Router>((queue) =>
-            Router.use((router) =>
-              router.block(key, (attempt) => {
-                Queue.offerUnsafe(queue, attempt)
-              })
-            )
-          ),
-          f
-        )
+      )
   )
 
 /**
@@ -2117,11 +2113,7 @@ const build = (
       const [url, hash] = split(href)
       // An absolute URL, such as another site's, leaves the app.
       const found = scheme.test(href) ? Option.none() : routes.resolve(url)
-      if (Option.isNone(found)) {
-        flush()
-        history.load(href)
-        return "navigated"
-      }
+      if (Option.isNone(found)) return load(href)
       syncHash()
       const route = found.value.route
       const printed = canonical(routes, found.value, url)
@@ -2202,8 +2194,6 @@ const build = (
 
     /** Moves through history to the entry at `target`. */
     const move = (target: number): Outcome => {
-      // A direct service call skips the Schema, and a fractional delta reloads in the browser.
-      if (!Number.isInteger(target)) return "navigated"
       if (holds.length > 0) return stopped({ _tag: "Go", index: target })
       flush()
       if (target !== index) history.go(target - index)
@@ -2399,7 +2389,10 @@ const build = (
             ? navigate(attempt.href, attempt.replace, "href")
             : attempt._tag === "Load"
             ? load(attempt.href)
-            : move(attempt.index)
+            // A direct call skips the Schema, and a fractional delta reloads in the browser.
+            : Number.isInteger(attempt.index)
+            ? move(attempt.index)
+            : "navigated"
         ),
       block: (key, onAttempt) => {
         const release = (hold: (typeof holds)[number]) => {
@@ -2409,14 +2402,14 @@ const build = (
           Effect.sync(() => {
             // One per acquisition, so each release removes its own.
             const hold = { key, onAttempt }
-            const first = holds.length === 0
             holds.push(hold)
-            if (!first) return hold
-            try {
-              options.onBlocked?.(true)
-            } catch (error) {
-              release(hold)
-              throw error
+            if (holds.length === 1) {
+              try {
+                options.onBlocked?.(true)
+              } catch (error) {
+                release(hold)
+                throw error
+              }
             }
             return hold
           }),
@@ -2503,10 +2496,7 @@ export const memoryHistory = (url: string = "/"): History & {
     },
     go: (delta) => {
       const target = index + delta
-      if (
-        delta === 0 || !Number.isInteger(delta) || target < 0 ||
-        target >= entries.length
-      ) return
+      if (delta === 0 || target < 0 || target >= entries.length) return
       index = target
       const entry = entries[index]!
       for (const listener of listeners) listener(entry.url, entry.state)
