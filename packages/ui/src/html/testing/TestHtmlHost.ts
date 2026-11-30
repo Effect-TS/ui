@@ -8,8 +8,9 @@
  * new one `focus` and `focusin`, with the payloads `BrowserHost` sends.
  * `HtmlCommand.blur` on the element with focus takes it away. An element
  * that leaves the tree, or can no longer take focus, loses it without an
- * event when its tree next commits, and doesn't get it back. The other operations do nothing: `measure` returns an empty box,
- * and `requestSubmit` and `showPicker` return `false`.
+ * event when its tree next commits, and doesn't get it back. The other
+ * operations do nothing: `measure` returns an empty box, and
+ * `requestSubmit` and `showPicker` return `false`.
  *
  * `HtmlPlay` uses the one provided, or makes its own when no `Html.Host`
  * is. Provide `layer` next to `TestHost.layer()` when mounting with
@@ -65,6 +66,8 @@ import { onCommit } from "../../internal/testCommits.ts"
 import type * as TestHost from "../../testing/TestHost.ts"
 import * as Html from "../Html.ts"
 import * as defaults from "../internal/defaults.ts"
+import { noopHost } from "../internal/noopHost.ts"
+import { ownEvents } from "../internal/ownEvents.ts"
 import { controls } from "../internal/testFocus.ts"
 
 type Operations = Context.Service.Shape<typeof Html.Host>
@@ -113,12 +116,11 @@ const canFocus = (node: TestHost.TestElement): boolean => {
 const send = (
   node: TestHost.TestElement,
   event: string,
-  payload: (at: TestHost.TestElement) => object,
-  bubbles: boolean
+  payload: (at: TestHost.TestElement) => object
 ): boolean => {
-  const target = (bubbles ? play.ancestors(node) : [node]).find((at) =>
-    Object.hasOwn(at.handlers, event)
-  )
+  const target = (ownEvents.has(event) ? [node] : play.ancestors(node)).find((
+    at
+  ) => Object.hasOwn(at.handlers, event))
   return target?.dispatch?.(event, target.handlers[event]!, payload(target)) ===
     true
 }
@@ -127,17 +129,6 @@ const contains = (
   at: TestHost.TestElement,
   node: TestHost.TestElement | undefined
 ): boolean => node !== undefined && play.ancestors(node).includes(at)
-
-const empty: Html.Rect = {
-  x: 0,
-  y: 0,
-  width: 0,
-  height: 0,
-  top: 0,
-  right: 0,
-  bottom: 0,
-  left: 0
-}
 
 /**
  * Makes a fake host and its control. `overrides` replaces the operations
@@ -166,39 +157,39 @@ export const make = (overrides?: Overrides): Operations & TestHtmlHost => {
   }
   const move = (to: TestHost.TestElement | undefined): boolean => {
     const from = activeElement()
-    if (from === to) return false
+    if (from === to || (to !== undefined && !canFocus(to))) return false
     set(to)
     let handled = false
+    const fire = (
+      node: TestHost.TestElement,
+      event: string,
+      payload: (at: TestHost.TestElement) => object
+    ) => {
+      handled = send(node, event, payload) || handled
+    }
     if (from !== undefined) {
-      handled = send(from, "blur", () => ({ disabled: false }), false)
-      handled = send(from, "focusout", (at) => ({
+      fire(from, "blur", () => ({ disabled: false }))
+      fire(from, "focusout", (at) => ({
         within: contains(at, to),
         disabled: false
-      }), true) || handled
+      }))
     }
     if (to !== undefined) {
       // Chromium shows a focus ring on a field a click focused.
       const focusVisible = !pointer || defaults.isEditable(play.ancestors(to))
-      handled = send(to, "focus", () => ({ focusVisible }), false) || handled
-      handled =
-        send(to, "focusin", (at) => ({ within: contains(at, from) }), true) ||
-        handled
+      fire(to, "focus", () => ({ focusVisible }))
+      fire(to, "focusin", (at) => ({ within: contains(at, from) }))
     }
     return handled
   }
   const host: Operations & TestHtmlHost = {
+    ...noopHost,
     focus: (element) => {
-      const node = element as unknown as TestHost.TestElement
-      if (canFocus(node)) move(node)
+      move(element as unknown as TestHost.TestElement)
     },
     blur: (element) => {
       if (activeElement() === (element as unknown)) move(undefined)
     },
-    scrollIntoView: () => {},
-    measure: () => empty,
-    select: () => {},
-    requestSubmit: () => false,
-    showPicker: () => false,
     ...overrides,
     activeElement
   }

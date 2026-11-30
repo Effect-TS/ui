@@ -5,8 +5,8 @@ import type * as TestHost from "../../testing/TestHost.ts"
  * What `HtmlPlay` drives on a `TestHtmlHost`: `active` is the element with
  * focus, `input` records whether
  * the user last acted with a pointer, so focus moved after a press shows no
- * focus ring. `move` moves focus as `focus` and `blur` do, and returns
- * whether a handler produced a message.
+ * focus ring. `move` moves focus as `focus` and `blur` do, to an element
+ * that can take it, and returns whether a handler produced a message.
  *
  * @internal
  */

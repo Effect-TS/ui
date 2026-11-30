@@ -95,23 +95,10 @@ export const isDisabled = (
 const natives: ReadonlySet<string> = new Set([
   "button",
   "iframe",
+  "input",
   "select",
   "textarea"
 ])
-
-/** Whether `node` is drawn: neither it nor an ancestor is `hidden`, a `template`, a closed dialog or a popover that isn't showing. */
-const isRendered = (path: ReadonlyArray<Locator.Node>): boolean =>
-  path.every((at) => {
-    if (flag(at, "hidden") || at.tag === "template") return false
-    if (at.tag === "dialog") {
-      const open = at.props?.open
-      if (open === undefined ? at.attrs?.open === undefined : open === false) {
-        return at.props?.popoverOpen === true
-      }
-    }
-    return at.attrs?.popover === undefined || at.tag === "dialog" ||
-      at.props?.popoverOpen === true
-  })
 
 /**
  * Whether the element first in `path`, followed by its ancestors, can take
@@ -133,13 +120,12 @@ export const isFocusable = (path: ReadonlyArray<Locator.Node>): boolean => {
   const focusable =
     (tabIndex !== undefined && !Number.isNaN(Number.parseInt(tabIndex, 10))) ||
     natives.has(tag) ||
-    tag === "input" ||
     ((tag === "a" || tag === "area") && node.attrs?.href !== undefined) ||
     ((tag === "audio" || tag === "video") && flag(node, "controls")) ||
     (tag === "summary" && path[1]?.tag === "details" &&
       path[1].children?.find((child) => child.tag === "summary") === node) ||
     editable === "" || editable === "true" || editable === "plaintext-only"
-  return focusable && !isDisabled(node, path) && isRendered(path) &&
+  return focusable && !isDisabled(node, path) && HtmlLocator.isRendered(path) &&
     !HtmlLocator.isInert(path)
 }
 

@@ -350,10 +350,7 @@ const htmlSteps = (
               : undefined
             if (forwarded !== undefined) {
               const control = forwarded.node as TestHost.TestElement
-              if (
-                defaults.isFocusable(internal.ancestors(control)) &&
-                focus?.move(control) === true
-              ) focused()
+              if (focus?.move(control) === true) focused()
               if (!send(control, "click")) apply(forwarded.plan)
             }
           }
@@ -461,7 +458,7 @@ const htmlSteps = (
             `HtmlPlay.focus: ${locator.description} can't take focus: it isn't focusable, or it is disabled or hidden`
           )
         }
-        control.input(false)
+        input(false)
         control.move(node)
         action.heard(true)
       })
@@ -680,19 +677,22 @@ const start = (start: Play.Start, caller: Function) =>
           yield* Effect.serviceOption(TestGlobalEvents.TestGlobalEvents)
         )
       )
-      const given = Option.getOrUndefined(
-        yield* Effect.serviceOption(Html.Host)
+      const html = Option.getOrElse(
+        yield* Effect.serviceOption(Html.Host),
+        () => TestHtmlHost.make()
       )
-      const own = given === undefined ? TestHtmlHost.make() : undefined
-      const focus = controls.get(given ?? own!)
+      const focus = controls.get(html)
       const provided = run.pipe(
         Effect.provideService(Services, { keys, focus }),
         Effect.provideService(Renderer.Renderer, { host: htmlHost(host) }),
-        Effect.provideService(HtmlSubscription.GlobalEvents, keys.source)
+        Effect.provideService(HtmlSubscription.GlobalEvents, keys.source),
+        Effect.provideService(Html.Host, html)
       )
-      return yield* own === undefined ? provided : provided.pipe(
-        Effect.provideService(Html.Host, own),
-        Effect.provideService(TestHtmlHost.TestHtmlHost, own)
+      return yield* focus === undefined ? provided : provided.pipe(
+        Effect.provideService(
+          TestHtmlHost.TestHtmlHost,
+          html as typeof html & TestHtmlHost.TestHtmlHost
+        )
       )
     })
   })

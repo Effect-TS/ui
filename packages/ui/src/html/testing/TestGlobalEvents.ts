@@ -138,6 +138,11 @@ export const make = (): HtmlSubscription.GlobalEvents & TestGlobalEvents => {
   ) =>
     globalEvents.dispatch((heard) =>
       fireGlobal.fire(event, payload, function*(capture) {
+        if (!capture && atTarget !== undefined) {
+          yield (_, preventDefault) => {
+            if (atTarget()) preventDefault()
+          }
+        }
         // Copied as the phase starts. A listener an earlier one's message removed is skipped.
         for (const entry of Array.from(entries)) {
           if (
@@ -148,7 +153,7 @@ export const make = (): HtmlSubscription.GlobalEvents & TestGlobalEvents => {
             yield entry.listener
           }
         }
-      }, atTarget)
+      })
     )
   const events: HtmlSubscription.GlobalEvents & TestGlobalEvents = {
     listen: (target, event, { capture }, listener) => {
