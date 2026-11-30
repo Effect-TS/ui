@@ -1289,13 +1289,14 @@ export interface StreamService<
   /**
    * An optimistic patch of one entry, applied over each element while the
    * run that declares it is queued or running. It implies invalidation of
-   * the entry.
+   * the entry, unless its stream is open: then the stream's next element
+   * confirms it.
    */
   patch(
     args: Args["Type"],
     f: (value: Success["Type"]) => Success["Type"]
   ): Patch<Query<Args["Type"], Success["Type"], Error["Type"]>>
-  /** An optimistic patch of every entry of the query that holds a Success. */
+  /** An optimistic patch of every entry of the query that holds a Success, as `patch` is of one. */
   patchAll(
     f: (value: Success["Type"], args: Args["Type"]) => Success["Type"]
   ): Patch<Query<Args["Type"], Success["Type"], Error["Type"]>>
@@ -1343,14 +1344,17 @@ export interface StreamService<
  *
  * - Under the default `idleTimeToLive` of 5 minutes, a subscription stays
  *   open 5 minutes after its last watcher leaves.
- * - When a run with an optimistic patch succeeds, the stream reopens and its
- *   first element drops the held patch, even if it predates the write. To
- *   avoid that, have the command record the version it wrote for each key,
- *   and filter out older elements in the stream function: the entry stays
- *   `waiting` with the patch until an element passes. If the source resets
- *   its versions, clear the key's version before the new sequence's first
- *   element, or clear it and `invalidate` the entry, as a filtered element
- *   isn't replayed.
+ * - A run that only patches an entry with an open stream doesn't reopen it:
+ *   the stream reports the write. A failure drops the patch, and after a
+ *   success the next element drops it, even one that predates the write,
+ *   such as a change to another row. To keep the write on screen, have the
+ *   command record what it wrote with its version, and have the stream
+ *   function show each record newer than its own row and forget it once the
+ *   stream catches up. Clear the records if the source resets its versions.
+ *   For a source that can't see the write, list the entry in `invalidates`,
+ *   which reopens the stream.
+ * - A stream that ends while it holds a patch reopens, if watched, and its
+ *   first element confirms the patch.
  * - An element that already holds the change can arrive while the patch is
  *   live, so write idempotent patches, such as setting a title rather than
  *   adding to a count.
@@ -1505,8 +1509,9 @@ export type Target = Query.Any | EntryTarget | Tag
  *
  * A patch is live while its run is queued or running: nothing fetches the
  * entry, and its watchers see the patched value. After the run succeeds the
- * patch is held until the entry settles or a write is stored. A failure, an
- * interrupt or a defect drops it at once.
+ * patch is held until the entry settles, a write is stored, or its open
+ * stream sends an element. A failure, an interrupt or a defect drops it at
+ * once.
  *
  * @stability experimental
  * @category models
@@ -4962,8 +4967,11 @@ const liveOps: LiveOps = {
           const value = chunk[env.settleOnce ? 0 : chunk.length - 1]
           const result = AsyncResult.success(value, { timestamp: env.now() })
           if (entry.live === fetch) {
-            // Only a new stream's first element confirms held patches, and an invalidation stays owed.
+            // Confirms held patches. An invalidation stays owed.
             entry.result = result
+            if (entry.patches.length > 0) {
+              entry.patches = entry.patches.filter((patch) => patch.live)
+            }
             env.emit(entry)
             return Effect.void
           }
@@ -5815,7 +5823,12 @@ const buildCache = (
     if (entry.live === fetch) {
       // Ended after its first element: completion keeps the last value, a failure settles as a fetch's does.
       entry.live = undefined
-      if (exit._tag === "Success") return afterFetch(entry, false, undefined)
+      if (exit._tag === "Success") {
+        afterFetch(entry, false, undefined)
+        // No element is left to confirm a patch: a watched entry reopens.
+        if (entry.patches.length > 0) invalidateEntry(entry)
+        return
+      }
     } else if (entry.fetch !== fetch) return
     entry.kept = false
     if (entry.def.list !== undefined) {
@@ -6516,6 +6529,13 @@ const buildCache = (
     const optimistic = runOptions.optimistic ?? []
     registerTargets(runOptions.invalidates)
     const targets = compileTargets(runOptions.invalidates, optimistic)
+    const declared = optimistic.length === 0
+      ? targets
+      : compileTargets(runOptions.invalidates)
+    // An open stream reports the run's write itself: a patch alone doesn't reopen it.
+    const onlyPatched = (entry: Entry): boolean =>
+      entry.live !== undefined &&
+      !targetsHit(declared, entry.def.name, entry.def.tags, entry.argsKey)
     // A patch over an entry with no Success isn't registered, silently.
     const planned: Array<{ readonly entry: Entry; readonly patch: Patch }> = []
     for (const patch of optimistic) {
@@ -6686,8 +6706,10 @@ const buildCache = (
             const hit = resolve(targets)
             for (const entry of skipped) hit.add(entry)
             for (const entry of hit) {
-              // Only a write stored fresh is left out of its run's own invalidation.
-              if (fresh.has(entry)) continue
+              // Only a write stored fresh, or an open stream only patched, is left out of its run's own invalidation.
+              if (
+                fresh.has(entry) || (!skipped.has(entry) && onlyPatched(entry))
+              ) continue
               if (run.issue > entry.reached) entry.reached = run.issue
               invalidateEntry(entry, "invalidation", run.span)
               invalidated.push(entry)
@@ -6715,6 +6737,7 @@ const buildCache = (
           if (exit._tag === "Failure" && !settleOnce) {
             // A failed run may still have landed its server write, so an older answer is no longer the latest.
             for (const entry of resolve(targets)) {
+              if (onlyPatched(entry)) continue
               if (run.issue > entry.reached) entry.reached = run.issue
               invalidateEntry(entry, "invalidation", run.span)
             }

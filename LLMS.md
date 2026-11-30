@@ -611,9 +611,66 @@ collected, `idleTimeToLive` after its last watcher leaves. A server render
 ships the first element, and the client opens the stream once hydration's
 fetch-free window closes.
 
-A stream query can derive from another entry: `Evens.toLayer(() =>
-Items.changes({}).pipe(...))` follows `Items`'s server value, and its Layer
-requires `Items`. Patches on `Items` don't reach `Evens`.
+For a collection of rows, such as a sync engine's, use one stream entry and
+filter and sort its rows in each view. One patch of that entry then reaches
+every view, and a server render ships the rows once. Fold the changes into a
+map that replaces only the changed row, so `h.lazy` skips unchanged rows. A
+run that only patches an open stream doesn't reopen it, and the stream's next
+element confirms the patch, even an element for another row. To keep a write
+on screen until its own echo arrives, the command records what it wrote, and
+the stream shows each record newer than its row:
+
+```ts
+// What this client wrote, by id, until the stream holds that version.
+const written = new Map<string, Issue>()
+
+const overlay = (rows: ReadonlyMap<string, Issue>) => {
+  if (written.size === 0) return rows
+  const next = new Map(rows)
+  for (const [id, row] of written) {
+    const current = rows.get(id)
+    if (current === undefined || current.version >= row.version) {
+      written.delete(id)
+    } else next.set(id, row)
+  }
+  return next
+}
+
+class Issues extends Query.StreamService<Issues>()("issues/Issues", {
+  args: { teamId: Schema.String },
+  success: Schema.ReadonlyMap(Schema.String, Issue)
+}) {
+  static readonly layer = this.toLayer(({ teamId }) =>
+    // `changes` streams Snapshot | Upsert | Delete, and `applyChange` folds one into the map.
+    changes(teamId).pipe(
+      Stream.mapAccum(
+        () => new Map() as ReadonlyMap<string, Issue>,
+        (rows, change) => {
+          const next = applyChange(rows, change)
+          return [next, [overlay(next)]] as const
+        }
+      )
+    )
+  )
+}
+
+class RenameIssue extends Command.Service<RenameIssue>()("issues/RenameIssue", {
+  args: { teamId: Schema.String, id: Schema.String, title: Schema.String },
+  success: Issue,
+  optimistic: ({ teamId, id, title }) => [
+    Issues.patch({ teamId }, (rows) => {
+      const row = rows.get(id)
+      return row === undefined ? rows : new Map(rows).set(id, { ...row, title })
+    })
+  ]
+}) {
+  static readonly layer = this.toLayer(({ id, title }) =>
+    rename(id, title).pipe(
+      Effect.tap((row) => Effect.sync(() => written.set(row.id, row)))
+    )
+  )
+}
+```
 
 In tests, `Story` steps such as `loaded("note", note)` take the query's
 name and write its result. To start from fetched data without sending
