@@ -3,8 +3,8 @@
  * `scrollIntoView`, `measure`, `select`, `requestSubmit`, `showPicker`,
  * `waitForAnimations`) and `waitForPaint`.
  *
- * Commands run after the render caused by the issuing `update` commits.
- * Synchronous ref operations (`focus`, `blur`, `scrollIntoView`, `measure`,
+ * The element operations run after the render caused by the issuing `update`
+ * commits. Synchronous ref operations (`focus`, `blur`, `scrollIntoView`, `measure`,
  * `select`, `requestSubmit` and `showPicker`) run in that same task, so the
  * next browser event sees their DOM updates.
  *
@@ -474,10 +474,9 @@ export const WaitForPaint: Command.Factory<{}, void> = Command.make(
  *
  * **Details**
  *
- * Like every Command, this starts after the render commit, then waits two
- * frames on `HtmlSubscription.AnimationFrames`: the renderer flushes in a
- * microtask rather than inside `requestAnimationFrame`, so the first frame
- * arrives before the commit's paint.
+ * It waits two frames on `HtmlSubscription.AnimationFrames`: the renderer
+ * flushes in a microtask rather than inside `requestAnimationFrame`, so the
+ * first frame arrives before the render's paint.
  *
  * **Gotchas**
  *

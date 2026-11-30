@@ -291,9 +291,8 @@ class Runs implements Kernel.Runs {
       }
     )
     let begun = now
-    const go = (now?: boolean) => {
+    const go = (inline: boolean, prevent?: boolean) => {
       if (run.done || inst.closed) return
-      begun = follow(tree, true)
       const context = Context.add(
         Context.add(ctx, Scope.Scope, scope),
         Refs,
@@ -301,22 +300,31 @@ class Runs implements Kernel.Runs {
       )
       const fiber = fork(
         tree,
-        now
+        prevent
           ? Context.add(context, Scheduler.PreventSchedulerYield, true)
           : context,
         Effect.onExit(program, (exit) => Scope.close(scope, exit)),
-        now
+        inline
       )
       run.fiber = fiber
       fiber.addObserver((exit) => {
-        follow(tree)(() => this.exited(run, exit, source))
+        follow(tree)(() => Kernel.enter(() => this.exited(run, exit, source)))
       })
     }
-    if (routed.has(tree) && isNavigation(command)) defer(tree, () => go(true))
+    const late = () => {
+      begun = follow(tree, true)
+      go(true, true)
+    }
+    if (routed.has(tree) && isNavigation(command)) defer(tree, late)
     else if (isOnCommit(command)) {
-      ;(tree.committed ??= []).push(() => go(true))
+      ;(tree.committed ??= []).push(late)
       Kernel.wake(tree)
-    } else go()
+    } else {
+      begun = follow(tree, true)
+      // Its sends are facts of their own, as from a task.
+      const apart = tree.apart ?? now
+      Kernel.later((inline) => apart(() => go(inline)))
+    }
   }
   exited(
     run: Run,

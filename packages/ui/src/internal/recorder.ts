@@ -11,6 +11,7 @@ export interface Recording {
   readonly step: <A>(f: () => A) => A
   readonly session: <A>(f: () => A) => A
   readonly follow: NonNullable<Kernel.Tree["follow"]>
+  readonly apart: NonNullable<Kernel.Tree["apart"]>
   readonly tree: (
     draft: { readonly _tag: string; readonly [field: string]: unknown }
   ) => void
@@ -201,6 +202,15 @@ export const make = (
       return from === undefined && opening === undefined ? step : (f) => {
         const cause = from ?? opening!.seq
         return cause === undefined ? step(f) : under(cause, f)
+      }
+    },
+    apart: (f) => {
+      const was = depth
+      depth = 0
+      try {
+        return under(undefined, f)
+      } finally {
+        depth = was
       }
     },
     tree: (draft) => {

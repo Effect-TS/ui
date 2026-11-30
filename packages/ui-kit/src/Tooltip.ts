@@ -172,7 +172,6 @@ import type * as Component from "@effect/ui/Component"
 import * as Html from "@effect/ui/html/Html"
 import * as Mount from "@effect/ui/Mount"
 import * as UiSchema from "@effect/ui/UiSchema"
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
@@ -187,6 +186,7 @@ import { elementOf, listenTrees } from "./internal/dom.ts"
 import { watchHoverArea } from "./internal/hoverArea.ts"
 import { onHover } from "./internal/interaction.ts"
 import { joinEscape } from "./internal/layers.ts"
+import { sleep } from "./internal/sleep.ts"
 import { layered } from "./internal/topLayer.ts"
 import * as Positioning from "./Positioning.ts"
 
@@ -373,7 +373,7 @@ const WaitBeforeOpening = Command.make(
   { args: { delay: Schema.Number }, mode: "switch" },
   ({ delay }) =>
     Effect.as(
-      Effect.sleep(Duration.millis(delay)),
+      sleep(delay),
       TooltipMessage.CompletedWaitBeforeOpening()
     )
 )
@@ -383,7 +383,7 @@ const WaitBeforeClosing = Command.make(
   { args: { delay: Schema.Number }, mode: "switch" },
   ({ delay }) =>
     Effect.as(
-      Effect.sleep(Duration.millis(delay)),
+      sleep(delay),
       TooltipMessage.CompletedWaitBeforeClosing()
     )
 )
@@ -555,7 +555,7 @@ const WaitBeforeCooling = Command.make(
   { args: { timeout: Schema.Number }, mode: "switch" },
   ({ timeout }) =>
     Effect.as(
-      Effect.sleep(Duration.millis(timeout)),
+      sleep(timeout),
       TooltipProviderMessage.CompletedWaitBeforeCooling()
     )
 )

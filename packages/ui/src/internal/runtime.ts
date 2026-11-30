@@ -522,7 +522,12 @@ export const mountDom = (
     options
   )
 
+// Init Commands start once the host is wired: after hydration ends and routing attaches.
 const start = (
+  ...args: Parameters<typeof startNow>
+): ReturnType<typeof startNow> => Kernel.enter(() => startNow(...args))
+
+const startNow = (
   component: Component.Any,
   path: string,
   props: unknown,
@@ -735,6 +740,7 @@ const start = (
           })
         },
         follow: recording.follow,
+        apart: recording.apart,
         report: reportTo(ctx, server?.failures),
         fallback: fallback === undefined ?
           undefined :

@@ -37,6 +37,43 @@
  * message in the first case, and the Command's own value in the second, where
  * `fail` takes its typed error and the mapping runs in the test.
  *
+ * A Command starts once the `update` that issued it is applied, Subscription
+ * changes included, and before whoever sent the message gets control back.
+ * For a DOM event, that is still inside the event's listener. The body runs
+ * in that task until its first wait, so a call that needs the event's user
+ * activation, such as a clipboard write, goes before anything the body waits
+ * for. `init`'s Commands start after the render that mounts the instance.
+ * The Commands of one `update` start in order. A body that ends without
+ * waiting has its message handled before the next Command starts, and a chain
+ * of such Commands yields after a hundred runs. Commands that need the
+ * rendered DOM, such as `HtmlCommand.focus`, wait for the render to commit
+ * instead.
+ *
+ * **Example** (Copying a link while the click still has user activation)
+ *
+ * ```ts import.meta.vitest
+ * import { Command, UiSchema } from "@effect/ui"
+ * import { Effect, Schema } from "effect"
+ *
+ * const Message = UiSchema.TaggedEnum({ Copied: {}, FailedCopy: {} })
+ *
+ * const CopyLink = Command.make(
+ *   "CopyLink",
+ *   { args: { url: Schema.String } },
+ *   // `writeText` runs as the body starts, inside the click's listener. The
+ *   // body's first wait is for the Promise it returns.
+ *   ({ url }) =>
+ *     Effect.tryPromise(() => navigator.clipboard.writeText(url)).pipe(
+ *       Effect.match({
+ *         onSuccess: () => Message.Copied(),
+ *         onFailure: () => Message.FailedCopy()
+ *       })
+ *     )
+ * )
+ *
+ * // `update` answers a click with `$.run(CopyLink.make({ url }))`.
+ * ```
+ *
  * **Example** (A Command service with a captured dependency)
  *
  * ```ts import.meta.vitest

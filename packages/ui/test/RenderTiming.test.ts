@@ -345,13 +345,13 @@ describe("TestHost.formatTimeline", () => {
 
 describe("TestHost.layer flush", () => {
   // A click's update issues a Command whose result is a second message: the render the click asked
-  // for runs before the Command's fiber or after it.
+  // for runs before the Command's fiber resumes or after it.
   const views = (host: Layer.Layer<TestHost.TestHost>) => {
     let count = 0
     const Again = Command.make(
       "Again",
       { args: {} },
-      () => Effect.succeed("again" as const)
+      () => Effect.as(Effect.yieldNow, "again" as const)
     )
     const Counter = Component.define({
       name: "Counter",

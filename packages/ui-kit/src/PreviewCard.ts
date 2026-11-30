@@ -209,7 +209,6 @@ import * as Mount from "@effect/ui/Mount"
 import * as UiSchema from "@effect/ui/UiSchema"
 import * as UiStruct from "@effect/ui/UiStruct"
 import * as View from "@effect/ui/View"
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
@@ -231,6 +230,7 @@ import { isHover, onHover, Point, pointOf } from "./internal/interaction.ts"
 import { joinEscape } from "./internal/layers.ts"
 import { listenOutside } from "./internal/outside.ts"
 import { makeTrackPresence, returningFocus } from "./internal/presence.ts"
+import { sleep } from "./internal/sleep.ts"
 import { layered, portalBox, portalStyle } from "./internal/topLayer.ts"
 import {
   statusOf,
@@ -521,7 +521,7 @@ const WaitBeforeOpening = Command.make(
   { args: { delay: Schema.Number }, mode: "switch" },
   ({ delay }) =>
     Effect.as(
-      Effect.sleep(Duration.millis(delay)),
+      sleep(delay),
       PreviewCardMessage.CompletedWaitBeforeOpening()
     )
 )
@@ -531,7 +531,7 @@ const WaitBeforeClosing = Command.make(
   { args: { delay: Schema.Number }, mode: "switch" },
   ({ delay }) =>
     Effect.as(
-      Effect.sleep(Duration.millis(delay)),
+      sleep(delay),
       PreviewCardMessage.CompletedWaitBeforeClosing()
     )
 )

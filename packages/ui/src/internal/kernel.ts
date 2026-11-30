@@ -234,6 +234,8 @@ export interface Tree {
     | undefined
   readonly schedule: (task: () => void) => void
   readonly follow?: ((late?: boolean) => <A>(f: () => A) => A) | undefined
+  /** Runs `f` as if from a task of its own, so what it logs follows from no current fact. */
+  readonly apart?: (<A>(f: () => A) => A) | undefined
   owned?: Set<Fiber.Fiber<unknown, unknown>> | undefined
   closing?: Set<Fiber.Fiber<any, any>> | undefined
   building?: Set<{ readonly flush: number }> | undefined
@@ -602,11 +604,76 @@ const orphans = (from: number): void => {
   born.length = from
 }
 
+let entered = 0
+const starts: Array<(inline: boolean) => void> = []
+
+// A drain starts this many Commands inline, and the rest after a yield, so a loop of synchronous Commands can't freeze the page.
+const inlineStarts = 100
+
+/**
+ * Runs `f` as an entry into the kernel. The Commands issued while any entry
+ * runs start in order when the outermost one returns.
+ *
+ * @internal
+ */
+export const enter = <A>(f: () => A): A => {
+  entered++
+  try {
+    return f()
+  } finally {
+    leave()
+  }
+}
+
+/**
+ * Queues a Command's start for when the outermost entry returns, or starts it
+ * now outside any. `inline` is whether it may run its body in this task.
+ *
+ * @internal
+ */
+export const later = (start: (inline: boolean) => void): void => {
+  entered++
+  starts.push(start)
+  leave()
+}
+
+const leave = (): void => {
+  if (entered > 1) {
+    entered--
+    return
+  }
+  let index = 0
+  try {
+    while (index < starts.length) {
+      const start = starts[index]!
+      start(index++ < inlineStarts)
+    }
+  } finally {
+    entered--
+    // After a throw, the rest still start, after a yield.
+    const rest = starts.splice(0).slice(index)
+    for (let at = 0; at < rest.length; at++) rest[at]!(false)
+  }
+}
+
 /** @internal */
 export const send = (
   inst: Instance,
   message: unknown,
   source?: unknown
+): void => {
+  entered++
+  try {
+    receive(inst, message, source)
+  } finally {
+    leave()
+  }
+}
+
+const receive = (
+  inst: Instance,
+  message: unknown,
+  source: unknown
 ): void => {
   const transitions = inst.tree.transitions
   if (transitions?.waits(inst)) {
@@ -770,6 +837,15 @@ export const flush = (
   tree: Tree,
   from = tree.slow?.flush && tree.slow.now()
 ): void => {
+  entered++
+  try {
+    flushNow(tree, from)
+  } finally {
+    leave()
+  }
+}
+
+const flushNow = (tree: Tree, from: bigint | undefined): void => {
   tree.scheduled = true
   tree.flushing = true
   for (;;) {
@@ -1794,12 +1870,21 @@ export interface Options {
   readonly onEmit?: Tree["onEmit"]
   readonly schedule?: Tree["schedule"] | undefined
   readonly follow?: Tree["follow"] | undefined
+  readonly apart?: Tree["apart"] | undefined
 }
 
 const initOf = (inst: Instance): Next => inst.component.init(inst.props)
 
 /** @internal */
 export const mount = (
+  component: Runnable,
+  props: unknown,
+  container: unknown,
+  host: Host,
+  options: Options
+): Root => enter(() => mountNow(component, props, container, host, options))
+
+const mountNow = (
   component: Runnable,
   props: unknown,
   container: unknown,
