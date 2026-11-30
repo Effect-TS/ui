@@ -18,7 +18,7 @@
  */
 import type * as Renderer from "@effect/ui/Renderer"
 import type * as Context from "effect/Context"
-import { focus, trackKeyboard } from "./internal/focus.ts"
+import { blurFocused, focus, trackKeyboard } from "./internal/focus.ts"
 import {
   commits,
   kinds,
@@ -35,7 +35,7 @@ import {
   surface
 } from "./internal/node.ts"
 import { operations } from "./internal/operations.ts"
-import { drop, fire, nearest, rectOf, route } from "./internal/touch.ts"
+import { drop, fire, nearest, rectOf, route, under } from "./internal/touch.ts"
 import * as Native from "./Native.ts"
 
 /**
@@ -246,6 +246,13 @@ export const make = (options: Options): {
   ) => {
     if (n.shadow !== undefined) ui.dispatchCommand(n.shadow, name, args)
   }
+  // Unmounting does not blur the input. Blur before unlinking so the mounted
+  // check in blurFocused still passes and native can dismiss the keyboard.
+  const leave = (n: NativeNode) => {
+    if (!under(focus.node, n)) return
+    blurFocused()
+    focus.node = undefined
+  }
   // The LayoutAnimation config for the next commit that changes the tree.
   let layout: object | undefined
   let completed = 0
@@ -436,6 +443,7 @@ export const make = (options: Options): {
       if (from?.kind === container && madeAt.get(from) !== completed) {
         ;(n.outer ?? n).parentTag = 0
       }
+      if (parent.kind === container) leave(n)
       if (n.parent !== undefined) unlink(n)
       if (n.kind.attach !== undefined) attach(parent, n)
       parent = contentOf(parent)
@@ -452,6 +460,7 @@ export const make = (options: Options): {
     },
     remove(n) {
       drop(n)
+      leave(n)
       unlink(n)
     },
     parentOf(n) {

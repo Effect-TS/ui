@@ -359,6 +359,48 @@ describe("NativeHost", () => {
     )
   })
 
+  it("blurs a focused input that leaves the tree, before native unmounts it", () => {
+    const fabric = FakeFabric.make()
+    const { host, root } = NativeHost.make({
+      ui: fabric.ui,
+      rootTag: 1,
+      device: FakeFabric.device()
+    })
+    const form = host.createElement("view", {})
+    const other = host.createElement("view", {})
+    host.insertBefore(form, host.createElement("input", {}), undefined)
+    host.insertBefore(root, form, undefined)
+    host.insertBefore(root, other, undefined)
+    host.commit!()
+    const blurs = () =>
+      fabric.commands.filter(([, name]) => name === "blur").length
+    const focus = () =>
+      fabric.emit(
+        FakeFabric.find(
+          fabric.committed(),
+          FakeFabric.byName("AndroidTextInput")
+        )!,
+        "topFocus",
+        {}
+      )
+
+    focus()
+    host.remove(other)
+    host.commit!()
+    assert.strictEqual(blurs(), 0)
+    // Parked by keep-alive.
+    host.insertBefore(host.createContainer!(), form, undefined)
+    host.commit!()
+    assert.strictEqual(blurs(), 1)
+
+    host.insertBefore(root, form, undefined)
+    host.commit!()
+    focus()
+    host.remove(form)
+    host.commit!()
+    assert.strictEqual(blurs(), 2)
+  })
+
   it("sets React Native's text and input defaults for the platform", () => {
     const props = (os: string) => {
       const fabric = FakeFabric.make()

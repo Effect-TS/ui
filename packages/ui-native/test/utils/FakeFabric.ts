@@ -133,6 +133,8 @@ export const make = () => {
       handler = h
     },
     dispatchCommand(node: any, command, args) {
+      // Native drops a command for a view it unmounted.
+      if (dead.has(node.tag)) return
       commands.push([node.tag, command, args])
     },
     getBoundingClientRect(node: any) {
