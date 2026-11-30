@@ -16,18 +16,27 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
   )
 
   // A press outside the popup would focus a focusable element the dialog is
-  // in, which inert can't cover.
-  await page.locator("[data-dialog-portal] input").focus()
-  await page.evaluate(() => (document.getElementById("root").tabIndex = -1))
-  await page.mouse.move(400, 300)
-  await page.mouse.down()
-  const focused = await page.evaluate(() => document.activeElement.localName)
-  await page.mouse.up()
-  expect(
-    focused === "input",
-    "A press outside a modal dialog's popup leaves focus in it",
-    focused
-  )
+  // in, which inert can't cover. A shadow host that takes focus from inside
+  // its root sends no focusin.
+  for (const query of ["", "?shadow"]) {
+    await page.goto(url + "dialog.html" + query)
+    await page.locator("[data-dialog-portal] input").focus()
+    await page.evaluate(() => (document.getElementById("root").tabIndex = -1))
+    await page.mouse.move(400, 300)
+    await page.mouse.down()
+    const held = await page.evaluate(() =>
+      (shadow ?? document).activeElement?.localName ?? null
+    )
+    await page.mouse.up()
+    await page.waitForTimeout(100)
+    const open = await page.locator("[data-dialog-portal]").count()
+    expect(
+      held === "input" && open === 0,
+      "A press outside a modal dialog's popup leaves focus in it, then closes it" +
+        query,
+      { held, open }
+    )
+  }
 
   // An exiting dialog is inert, so its portal leaves the page pressable.
   await page.goto(url + "dialog.html?holdExit")
@@ -43,17 +52,6 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
       === null
   })
   expect(hit, "A press passes through an exiting dialog to the page", hit)
-
-  await page.goto(url + "dialog.html?shadow")
-  await page.locator("[data-dialog-portal] input").waitFor()
-  await page.mouse.click(400, 300)
-  await page.waitForTimeout(100)
-  const openAfterPress = await page.locator("[data-dialog-portal]").count()
-  expect(
-    openAfterPress === 0,
-    "A press outside closes a modal dialog in a shadow root",
-    openAfterPress
-  )
 
   // A modal takes focus back from its host, so this needs trap-focus.
   await page.goto(url + "dialog.html?shadow&trapFocus")

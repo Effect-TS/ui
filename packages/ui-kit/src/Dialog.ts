@@ -921,8 +921,11 @@ const TrackDialog = Mount.makeStream(
           ) return
           handOff(popup())
         })
+      // A shadow host that takes focus from inside its root sends no
+      // `focusin`, so focus is taken back as it leaves.
       const onFocusOut = (event: FocusEvent) => {
         if (event.relatedTarget === null) recover()
+        else reclaim(event.relatedTarget as Node)
       }
       const observer = new MutationObserver(recover)
 
