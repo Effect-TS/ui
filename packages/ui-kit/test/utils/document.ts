@@ -4,13 +4,11 @@ const wait = (millis: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, millis))
 
 /**
- * Long enough for a mount, its first frame and the messages they send: 60
- * milliseconds, then event-loop turns until the document stays the same for
- * several in a row, so a slow machine can't cut a chain of tasks short.
+ * Extra turns let frame callbacks and their follow-up tasks run when load
+ * delays them past the initial timer.
  */
 export const tick = Effect.promise(async () => {
   await wait(60)
-  // Records reach the callback in a microtask, before the next turn starts.
   let changed = false
   const observer = new MutationObserver(() => (changed = true))
   observer.observe(document, {
