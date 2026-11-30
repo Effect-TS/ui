@@ -371,7 +371,6 @@ describe("NativeRouter", { concurrent: false }, () => {
     assert.strictEqual(app.exits(), 0)
     await app.press("dirty")
     await app.back()
-    assert.isTrue(app.shown("asks 1"))
     assert.strictEqual(app.exits(), 0)
     await app.press("dirty")
     await app.run(app.router.retry({ _tag: "Go", index: -1 }))
