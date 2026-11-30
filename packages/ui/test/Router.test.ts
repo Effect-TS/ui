@@ -1767,7 +1767,9 @@ describe("Router.prefetch", { concurrent: false }, () => {
         yield* TestHost.settle
         // A Layer build begun since the push failed: the whole check is skipped.
         yield* router.navigate("/failing")
-        yield* Effect.exit(TestHost.settle)
+        yield* TestHost.settle.pipe(
+          Effect.catchTag("ChildFailed", () => Effect.void)
+        )
         yield* TestHost.expectFailure("/App/Failing[/failing]")
         assert.deepStrictEqual(tags(yield* TestHost.problems), [])
       })

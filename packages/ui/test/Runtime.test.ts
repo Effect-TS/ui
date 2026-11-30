@@ -149,7 +149,9 @@ describe("Runtime", () => {
             Other(h, { key: "other", view: () => Reader(h, { key: "reader" }) })
         })
       yield* TestHost.mount(App, {})
-      yield* Effect.exit(TestHost.settle)
+      yield* TestHost.settle.pipe(
+        Effect.catchTag("ChildFailed", () => Effect.void)
+      )
       const [failed] = yield* TestHost.expectFailure(
         "/App/Provider[other]/Reader[reader]"
       )
@@ -1071,7 +1073,9 @@ describe("Runtime", () => {
         })
         // The Command dies as it starts, before mount returns.
         const root = yield* TestHost.mount(Parent, {})
-        yield* Effect.exit(TestHost.settle)
+        yield* TestHost.settle.pipe(
+          Effect.catchTag("ChildFailed", () => Effect.void)
+        )
         yield* TestHost.expectFailure("/Parent/Child[c]")
         assert.strictEqual(root.text(), "parent")
         const failed = root.log().find((entry) =>

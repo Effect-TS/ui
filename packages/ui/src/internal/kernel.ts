@@ -518,7 +518,13 @@ export const stand = (inst: Instance, cause: Cause.Cause<unknown>): Rec => {
       )
   } catch (error) {
     orphans(from)
-    inst.tree.report(inst.path, "fallback", Cause.die(error))
+    // A child's broken fallback handles nothing. A root's crash is reported already.
+    inst.tree.report(
+      inst.path,
+      "fallback",
+      Cause.die(error),
+      parent !== undefined
+    )
     return create(inst, emptyText)
   } finally {
     slot = outer

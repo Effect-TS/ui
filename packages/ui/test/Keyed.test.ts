@@ -887,7 +887,7 @@ describe("Keyed query fields", () => {
         const root = yield* TestHost.mount(app.List, {
           boards: ["a:1,boom", "b:1,2"]
         })
-        yield* Effect.exit(load)
+        yield* load.pipe(Effect.catchTag("ChildFailed", () => Effect.void))
         yield* TestHost.expectFailure("/List/Board[a]")
         assert.deepStrictEqual(app.db.batches, [3])
         assert.strictEqual(root.text(), "b: 1=Ann 2=Bea")
@@ -1061,7 +1061,9 @@ describe("Keyed results", () => {
       app.layer,
       Effect.gen(function*() {
         const root = yield* TestHost.mount(Host, {})
-        yield* Effect.exit(TestHost.settle)
+        yield* TestHost.settle.pipe(
+          Effect.catchTag("ChildFailed", () => Effect.void)
+        )
         assert.strictEqual(root.text(), "host")
         const [failed] = yield* TestHost.expectFailure("/Host/Bad[bad]")
         assert.strictEqual(failed.in, "subscription")

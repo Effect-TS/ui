@@ -82,7 +82,9 @@ const Bomb = Component.define({
   view: (h) => h.el("button").on("click", BombMessage.Armed()).children("Arm")
 })
 // The Bomb fails a second after "Arm", between steps.
-const bombPage = (handling: "none" | "onFailure" | "fallback") =>
+const bombPage = (
+  handling: "none" | "onFailure" | "fallback" | "brokenFallback"
+) =>
   Component.define({
     name: "Page",
     model: Schema.Number,
@@ -96,6 +98,13 @@ const bombPage = (handling: "none" | "onFailure" | "fallback") =>
           ? Bomb(h, { props: {}, onFailure: () => "BombFailed" })
           : handling === "fallback"
           ? Bomb(h, { props: {}, fallback: () => h.text("down") })
+          : handling === "brokenFallback"
+          // Two keyed siblings with one key: the fallback fails to render.
+          ? Bomb(h, {
+            props: {},
+            fallback: () =>
+              h.el("div").children(h.el("p").key("x"), h.el("p").key("x"))
+          })
           : Bomb(h, { props: {} }),
         h.el("p").children(`failures: ${failures}`)
       )
@@ -177,6 +186,19 @@ it.layer(TestHost.layer(), { buildPerTest: true })("Play", (it) => {
       assert.match(
         failureOf(atTheEnd),
         /ChildFailed: \/Page\/Bomb\[\] failed in update/
+      )
+      yield* TestHost.expectFailure("/Page/Bomb[]")
+
+      const broken = yield* Play.make(bombPage("brokenFallback"), {})
+      yield* broken.click("Arm")
+      yield* TestClock.adjust("1 second")
+      assert.match(
+        failureOf(
+          yield* Effect.exit(
+            broken.expect(Locator.tag("p")).toHaveText("failures: 0")
+          )
+        ),
+        /ChildFailed: \/Page\/Bomb\[\] failed in fallback/
       )
       yield* TestHost.expectFailure("/Page/Bomb[]")
     }))
