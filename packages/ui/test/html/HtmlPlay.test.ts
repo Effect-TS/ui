@@ -159,7 +159,11 @@ const roving = (follow: boolean) =>
         h.output(model.log.join("|"))
       ),
     subscriptions: () => [
-      HtmlSubscription.onDocument("keydown", ({ key }) => `doc:${key}`)
+      // Only ArrowRight: the other tests' keys reach the shared document too.
+      HtmlSubscription.onDocument(
+        "keydown",
+        ({ key }) => key === "ArrowRight" ? `doc:${key}` : undefined
+      )
     ]
   })
 
@@ -168,14 +172,16 @@ const tab = (name: string) => HtmlLocator.role("tab", { name })
 describe("HtmlPlay", () => {
   it.effect("focus follows a roving tab stop on TestHost alone, and toBeFocused catches a widget that only moves tabindex", () =>
     Effect.gen(function*() {
+      // Tests share the document and run concurrently, so another can take
+      // focus: the key goes to Tab 0 itself, and `focus:1` in the log shows
+      // where focus went.
       const browser = yield* inBrowser(roving(true), async (app) => {
-        HtmlLocator.getByRole(app, "tab", { name: "Tab 0" }).focus()
+        const first = HtmlLocator.getByRole(app, "tab", { name: "Tab 0" })
+        first.focus()
         await frame()
-        document.activeElement!.dispatchEvent(
+        first.dispatchEvent(
           new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
         )
-        await frame()
-        assert.strictEqual(document.activeElement!.textContent, "Tab 1")
       })
       yield* play(Effect.gen(function*() {
         const p = yield* HtmlPlay.make(roving(true), {})
@@ -183,6 +189,8 @@ describe("HtmlPlay", () => {
         yield* p.press("ArrowRight")
         yield* p.expect(tab("Tab 1")).toBeFocused()
         yield* p.expect(log).toHaveText(browser!)
+        yield* p.click("Tab 2")
+        yield* p.expect(tab("Tab 2")).toBeFocused()
         const unfocusable = yield* Effect.exit(p.focus(log))
         assert.match(
           Exit.isFailure(unfocusable) ? Cause.pretty(unfocusable.cause) : "",

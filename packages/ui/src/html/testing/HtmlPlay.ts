@@ -83,15 +83,17 @@ import * as Locator from "../../testing/Locator.ts"
 import * as Play from "../../testing/Play.ts"
 import * as TestHost from "../../testing/TestHost.ts"
 import type * as View from "../../View.ts"
-import type * as Html from "../Html.ts"
+import * as Html from "../Html.ts"
 import * as HtmlSubscription from "../HtmlSubscription.ts"
 import * as defaults from "../internal/defaults.ts"
 import { isCustomTag } from "../internal/elements.ts"
 import * as globalEvents from "../internal/globalEvents.ts"
 import { ownEvents } from "../internal/ownEvents.ts"
+import { type Control, controls } from "../internal/testFocus.ts"
 import * as HtmlLocator from "./HtmlLocator.ts"
 import type * as HtmlScene from "./HtmlScene.ts"
 import * as TestGlobalEvents from "./TestGlobalEvents.ts"
+import * as TestHtmlHost from "./TestHtmlHost.ts"
 
 /**
  * The assertions `expect(locator)` offers in an `HtmlPlay`: the Play's,
@@ -101,22 +103,28 @@ import * as TestGlobalEvents from "./TestGlobalEvents.ts"
  * @category models
  * @since 0.1.0
  */
-export type Expect = HtmlScene.Expect<Effect.Effect<void, Play.StepError>>
+export interface Expect
+  extends HtmlScene.Expect<Effect.Effect<void, Play.StepError>>
+{
+  /** Asserts that the element has focus, or doesn't with `false`. */
+  toBeFocused(focused?: boolean): Effect.Effect<void, Play.StepError>
+}
 
 type KeyDetails = Partial<Omit<Html.KeyPayload, "key">>
-type DocumentKeyDetails = Partial<
-  Omit<HtmlSubscription.GlobalPayload<Html.KeyPayload>, "key">
->
 
 /**
  * A cursor over an HTML tree on `TestHost`: the Play's steps, plus a step
  * per user action the browser host turns into an event. Each one is an
  * interaction.
  *
- * Simulated user actions (`click`, `type`, `change`, `keydown` on an element,
- * `submit`, `focus` and `drop`) throw on inert targets, regardless of how
- * they were found. Raw events (`fire`, `fireElement`) and `blur` still reach
- * inert targets.
+ * Simulated user actions (`click`, `type`, `change`, `keydown`, `submit`,
+ * `focus` and `drop`) throw on inert targets, regardless of how they were
+ * found. Raw events (`fire`, `fireElement`) and `blur` still reach inert
+ * targets.
+ *
+ * Focus is tracked by the `TestHtmlHost` provided, or one the Play makes
+ * when no `Html.Host` is provided. With another `Html.Host`, `focus`, `blur`
+ * and `toBeFocused` fail and `press` goes to the document.
  *
  * @stability experimental
  * @category models
@@ -134,9 +142,13 @@ export interface HtmlPlay<Model, Msg, Events, Props = never>
    * and the defaults. Cancelling
    * `pointerdown` skips `mousedown` and `mouseup` (not `pointerup` or `click`); cancelling
    * `mousedown` or `mouseup` skips nothing; only a cancelled `click` skips the
-   * defaults. A string means `Locator.text(target)`. Throws on a disabled
-   * control or an inert element, and when nothing handles any event of the
-   * click.
+   * defaults. After `mousedown`, focus moves to the element or the nearest
+   * ancestor that can take it, or away when there is none, unless
+   * `pointerdown` or `mousedown` was cancelled. A label's click focuses its
+   * control before clicking it. The step focuses a clicked button as Chromium
+   * and Firefox do, though Safari on macOS doesn't. A string means `Locator.text(target)`.
+   * Throws on a disabled control or an inert element, and when nothing
+   * handles any event of the click.
    */
   click(target: string | Locator.Locator): Effect.Effect<void, Play.StepError>
   /**
@@ -158,9 +170,10 @@ export interface HtmlPlay<Model, Msg, Events, Props = never>
     value: string | Partial<Html.InputPayload>
   ): Effect.Effect<void, Play.StepError>
   /**
-   * Presses `key`: sends `keydown` with `code`, the modifier keys, `composing`,
-   * `repeat` and selection given, defaulting to `""`, `false` or `null`.
-   * `editable` defaults from the matched element unless given.
+   * Sends `keydown` for `key` to the element `locator` matches only, with
+   * `code`, the modifier keys, `composing`, `repeat` and selection given,
+   * defaulting to `""`, `false` or `null`. `editable` defaults from the
+   * matched element unless given. `press` is the key a user presses.
    */
   keydown(
     locator: Locator.Locator,
@@ -168,28 +181,31 @@ export interface HtmlPlay<Model, Msg, Events, Props = never>
     details?: KeyDetails
   ): Effect.Effect<void, Play.StepError>
   /**
-   * Dispatches `keydown` on the document and settles the resulting UI work
-   * without advancing `TestClock`. With `TestGlobalEvents` provided, the key
-   * reaches every root sharing that source. Missing payload fields default
-   * as for an element keydown, with `editable` and `defaultPrevented` false
-   * and `timeStamp` `0`.
-   * Fails if no document keydown listener is registered, but only the fake
-   * created by `TestGlobalEvents.make` can report missing listeners.
+   * Presses `key` as a user does: `keydown` goes to the element with
+   * focus, then to the document's listeners, with `defaultPrevented` set
+   * when the element's handler cancelled it. With nothing focused it
+   * reaches the document only. Details default as for `keydown`, and the
+   * document's listeners get a `timeStamp` of `0`. With
+   * `TestGlobalEvents` provided, the key reaches every root sharing that
+   * source. Fails when nothing listens, but only the fake `TestGlobalEvents.make`
+   * creates can report that no document listener did.
    */
-  keydown(
-    target: "document",
-    key: string,
-    details?: DocumentKeyDetails
-  ): Effect.Effect<void, Play.StepError>
+  press(key: string, details?: KeyDetails): Effect.Effect<void, Play.StepError>
   /**
    * Submits the form `locator` matches, or the one the matched element is
    * in, as pressing Enter in it would: `submit` goes to the form with the
    * fields read from the tree. No button counts as the submitter.
    */
   submit(locator: Locator.Locator): Effect.Effect<void, Play.StepError>
-  /** Sends `focus` to the element `locator` matches, which must handle it. */
+  /**
+   * Moves focus to the element `locator` matches, as `HtmlCommand.focus`
+   * does, with `focusVisible` true. Throws when it can't take focus.
+   */
   focus(locator: Locator.Locator): Effect.Effect<void, Play.StepError>
-  /** Sends `blur` to the element `locator` matches, which must handle it. */
+  /**
+   * Takes focus away from the element `locator` matches, as
+   * `HtmlCommand.blur` does. Throws when it doesn't have focus.
+   */
   blur(locator: Locator.Locator): Effect.Effect<void, Play.StepError>
   /**
    * Drops `payload` on the element `locator` matches, as `HtmlScene.drop`
@@ -222,195 +238,284 @@ export interface HtmlPlay<Model, Msg, Events, Props = never>
 
 const htmlSteps = (
   driver: Play.Driver,
-  documentKeys: DocumentKeys
-) => ({
-  click(target: string | Locator.Locator): Effect.Effect<void, Play.StepError> {
-    const locator = typeof target === "string" ? Locator.text(target) : target
-    return driver.step("click", function*(action) {
-      let reached = false
-      let handled = false
-      let captured: TestHost.TestElement | undefined
-      const send = (
-        node: TestHost.TestElement,
-        event: string,
-        payload: unknown = scene.pointer
-      ): boolean => {
-        const fired = action.send(node, event, payload)
-        if (fired === undefined) return false
-        reached = true
-        handled ||= fired.handled
-        captured ??= fired.captured
-        return fired.prevented
-      }
-      const found = action.find(locator)
-      if (defaults.isClickDisabled(internal.ancestors(found))) {
-        throw new Error(`HtmlPlay.click: ${locator.description} is disabled`)
-      }
-      const skipMouse = send(found, "pointerdown")
-      if (!skipMouse) send(found, "mousedown", scene.mouse)
-      const node = captured ?? found
-      if (handled) yield
-      const container = driver.root.container
-      const path = internal.ancestors(node)
-      if (
-        path.includes(container) && !defaults.isClickDisabled(path) &&
-        !HtmlLocator.isInert(path)
-      ) {
-        const label = defaults.activatedLabel(container, path)
-        const plan = label === undefined
-          ? defaults.planClickDefaults(
-            container,
-            node,
-            path,
-            locator.description
-          )
-          : []
-        send(node, "pointerup")
-        if (!skipMouse) send(node, "mouseup", scene.mouse)
-        const apply = (plan: ReadonlyArray<defaults.ClickEvent>) => {
-          for (const { checks, event, node, payload } of plan) {
-            const element = node as TestHost.TestElement
-            if (checks !== undefined) {
-              for (const [other, checked] of checks()) {
-                const control = other as TestHost.TestElement
-                control.props.checked = checked
+  { focus, keys }: Services
+) => {
+  const tracked = (step: string): Control => {
+    if (focus === undefined) {
+      throw new Error(
+        `HtmlPlay.${step}: focus isn't tracked, as the Html.Host provided isn't a TestHtmlHost`
+      )
+    }
+    return focus
+  }
+  const input = (pointer: boolean) => focus?.input(pointer)
+  /** Moves focus to the innermost element on `path` that can take it, or away when none can. */
+  const focusFrom = (path: ReadonlyArray<TestHost.TestElement>): boolean => {
+    if (focus === undefined) return false
+    input(true)
+    const index = path.findIndex((_, i) => defaults.isFocusable(path.slice(i)))
+    return focus.move(index === -1 ? undefined : path[index])
+  }
+  return {
+    click(
+      target: string | Locator.Locator
+    ): Effect.Effect<void, Play.StepError> {
+      const locator = typeof target === "string" ? Locator.text(target) : target
+      return driver.step("click", function*(action) {
+        let reached = false
+        let handled = false
+        let captured: TestHost.TestElement | undefined
+        // A message from a focus handler counts as the click's.
+        const focused = () => {
+          reached = handled = true
+          action.heard(true)
+        }
+        const send = (
+          node: TestHost.TestElement,
+          event: string,
+          payload: unknown = scene.pointer
+        ): boolean => {
+          const fired = action.send(node, event, payload)
+          if (fired === undefined) return false
+          reached = true
+          handled ||= fired.handled
+          captured ??= fired.captured
+          return fired.prevented
+        }
+        const found = action.find(locator)
+        if (defaults.isClickDisabled(internal.ancestors(found))) {
+          throw new Error(`HtmlPlay.click: ${locator.description} is disabled`)
+        }
+        const skipMouse = send(found, "pointerdown")
+        if (!skipMouse && !send(found, "mousedown", scene.mouse)) {
+          if (focusFrom(internal.ancestors(found))) focused()
+        }
+        const node = captured ?? found
+        if (handled) yield
+        const container = driver.root.container
+        const path = internal.ancestors(node)
+        if (
+          path.includes(container) && !defaults.isClickDisabled(path) &&
+          !HtmlLocator.isInert(path)
+        ) {
+          const label = defaults.activatedLabel(container, path)
+          const plan = label === undefined
+            ? defaults.planClickDefaults(
+              container,
+              node,
+              path,
+              locator.description
+            )
+            : []
+          send(node, "pointerup")
+          if (!skipMouse) send(node, "mouseup", scene.mouse)
+          const apply = (plan: ReadonlyArray<defaults.ClickEvent>) => {
+            for (const { checks, event, node, payload } of plan) {
+              const element = node as TestHost.TestElement
+              if (checks !== undefined) {
+                for (const [other, checked] of checks()) {
+                  const control = other as TestHost.TestElement
+                  control.props.checked = checked
+                }
               }
+              // After the checks, so a form's fields read the new state.
+              const sent = payload(container, (node) => node)
+              if (event === "toggle") {
+                element.props.popoverOpen =
+                  (sent as Html.PopoverTogglePayload).open
+              }
+              send(element, event, sent)
             }
-            // After the checks, so a form's fields read the new state.
-            const sent = payload(container, (node) => node)
-            if (event === "toggle") {
-              element.props.popoverOpen =
-                (sent as Html.PopoverTogglePayload).open
+          }
+          if (!send(node, "click")) {
+            apply(plan)
+            const forwarded = label !== undefined &&
+                internal.ancestors(label as TestHost.TestElement).includes(
+                  container
+                )
+              ? defaults.labelledClick(container, label, locator.description)
+              : undefined
+            if (forwarded !== undefined) {
+              const control = forwarded.node as TestHost.TestElement
+              if (
+                defaults.isFocusable(internal.ancestors(control)) &&
+                focus?.move(control) === true
+              ) focused()
+              if (!send(control, "click")) apply(forwarded.plan)
             }
-            send(element, event, sent)
           }
         }
-        if (!send(node, "click")) {
-          apply(plan)
-          const forwarded = label !== undefined &&
-              internal.ancestors(label as TestHost.TestElement).includes(
-                container
-              )
-            ? defaults.labelledClick(container, label, locator.description)
-            : undefined
-          if (
-            forwarded !== undefined &&
-            !send(forwarded.node as TestHost.TestElement, "click")
-          ) apply(forwarded.plan)
+        if (!reached) {
+          throw new Error(
+            `HtmlPlay.click: nothing handles "click" at ${locator.description}`
+          )
         }
-      }
-      if (!reached) {
-        throw new Error(
-          `HtmlPlay.click: nothing handles "click" at ${locator.description}`
-        )
-      }
-    })
-  },
-  type(
-    locator: Locator.Locator,
-    value: string
-  ): Effect.Effect<void, Play.StepError> {
-    return driver.step("type", (action) => {
-      const node = action.find(locator)
-      const payload = defaults.inputPayload(node, value)
-      node.props.value = value
-      action.send(node, "input", payload)
-    })
-  },
-  change(
-    locator: Locator.Locator,
-    value: string | Partial<Html.InputPayload>
-  ): Effect.Effect<void, Play.StepError> {
-    return driver.step("change", (action) => {
-      const node = action.find(locator)
-      const payload = defaults.changePayload(node, value)
-      node.props.value = payload.value
-      if ("checked" in payload) node.props.checked = payload.checked
-      action.send(node, "change", payload)
-    })
-  },
-  keydown(
-    target: "document" | Locator.Locator,
-    key: string,
-    details?: DocumentKeyDetails
-  ): Effect.Effect<void, Play.StepError> {
-    return driver.step("keydown", (action) => {
-      if (target !== "document") {
-        const node = action.find(target)
+      })
+    },
+    type(
+      locator: Locator.Locator,
+      value: string
+    ): Effect.Effect<void, Play.StepError> {
+      return driver.step("type", (action) => {
+        const node = action.find(locator)
+        input(false)
+        const payload = defaults.inputPayload(node, value)
+        node.props.value = value
+        action.send(node, "input", payload)
+      })
+    },
+    change(
+      locator: Locator.Locator,
+      value: string | Partial<Html.InputPayload>
+    ): Effect.Effect<void, Play.StepError> {
+      return driver.step("change", (action) => {
+        const node = action.find(locator)
+        const payload = defaults.changePayload(node, value)
+        node.props.value = payload.value
+        if ("checked" in payload) node.props.checked = payload.checked
+        action.send(node, "change", payload)
+      })
+    },
+    keydown(
+      locator: Locator.Locator,
+      key: string,
+      details?: KeyDetails
+    ): Effect.Effect<void, Play.StepError> {
+      return driver.step("keydown", (action) => {
+        const node = action.find(locator)
+        input(false)
         action.send(
           node,
           "keydown",
           defaults.keyPayload(key, details, internal.ancestors(node))
         )
-        return
-      }
-      const handled = documentKeys.down({ ...details, key })
-      if (handled === undefined) {
-        throw new Error(
-          `HtmlPlay.keydown: nothing listens for "keydown" on the document`
+      })
+    },
+    press(
+      key: string,
+      details?: KeyDetails
+    ): Effect.Effect<void, Play.StepError> {
+      return driver.step("press", (action) => {
+        input(false)
+        const node = focus?.active()
+        const payload = defaults.keyPayload(
+          key,
+          details,
+          node === undefined ? [] : internal.ancestors(node)
         )
-      }
-      action.heard(handled)
-    })
-  },
-  submit(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
-    return driver.step("submit", (action) => {
-      const node = action.find(locator)
-      const container = driver.root.container
-      const form = defaults.formOf(internal.ancestors(node), container) as
-        | TestHost.TestElement
-        | undefined
-      if (form === undefined) {
-        throw new Error(
-          `HtmlPlay.submit: ${locator.description} isn't in a form`
+        const sent = node === undefined
+          ? undefined
+          : action.send(node, "keydown", payload)
+        const handled = keys.down({
+          ...payload,
+          defaultPrevented: sent?.prevented === true
+        })
+        if (handled !== undefined) action.heard(handled)
+        else if (sent === undefined) {
+          throw new Error(`HtmlPlay.press: nothing listens for "keydown"`)
+        }
+      })
+    },
+    submit(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
+      return driver.step("submit", (action) => {
+        const node = action.find(locator)
+        const container = driver.root.container
+        const form = defaults.formOf(internal.ancestors(node), container) as
+          | TestHost.TestElement
+          | undefined
+        if (form === undefined) {
+          throw new Error(
+            `HtmlPlay.submit: ${locator.description} isn't in a form`
+          )
+        }
+        action.send(
+          form,
+          "submit",
+          defaults.formFields(container, form, undefined)
         )
-      }
-      action.send(
-        form,
-        "submit",
-        defaults.formFields(container, form, undefined)
-      )
-    })
-  },
-  focus(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
-    return driver.step("focus", (action) => {
-      action.send(action.find(locator), "focus", {})
-    })
-  },
-  blur(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
-    return driver.step("blur", (action) => {
-      action.send(action.find(locator), "blur", {})
-    })
-  },
-  fireElement(
-    _element: unknown,
-    locator: Locator.Locator,
-    event: string,
-    detail: unknown
-  ): Effect.Effect<void, Play.StepError> {
-    return driver.step("fireElement", (action) => {
-      action.send(action.find(locator), event, { detail })
-    })
-  },
-  drop(
-    locator: Locator.Locator,
-    payload?: Partial<Html.DropPayload>
-  ): Effect.Effect<void, Play.StepError> {
-    const drop = defaults.drop(payload)
-    return driver.step("drop", (action) => {
-      const target = internal.ancestors(action.find(locator)).find((at) =>
-        Object.hasOwn(at.handlers, "drop") && drop.accepts(at.eventOptions.drop)
-      )
-      if (target === undefined) {
-        throw drop.noTarget("HtmlPlay.drop", locator.description)
-      }
-      action.send(target, "drop", drop.payload)
-    })
-  },
-  expect(locator: Locator.Locator): Expect {
-    return driver.expect(locator, defaults.matchers)
+      })
+    },
+    focus(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
+      return driver.step("focus", (action) => {
+        const node = action.find(locator)
+        const control = tracked("focus")
+        if (!defaults.isFocusable(internal.ancestors(node))) {
+          throw new Error(
+            `HtmlPlay.focus: ${locator.description} can't take focus: it isn't focusable, or it is disabled or hidden`
+          )
+        }
+        control.input(false)
+        control.move(node)
+        action.heard(true)
+      })
+    },
+    blur(locator: Locator.Locator): Effect.Effect<void, Play.StepError> {
+      return driver.step("blur", (action) => {
+        const node = action.find(locator)
+        const host = tracked("blur")
+        if (host.active() !== node) {
+          throw new Error(
+            `HtmlPlay.blur: ${locator.description} doesn't have focus`
+          )
+        }
+        host.move(undefined)
+        action.heard(true)
+      })
+    },
+    fireElement(
+      _element: unknown,
+      locator: Locator.Locator,
+      event: string,
+      detail: unknown
+    ): Effect.Effect<void, Play.StepError> {
+      return driver.step("fireElement", (action) => {
+        action.send(action.find(locator), event, { detail })
+      })
+    },
+    drop(
+      locator: Locator.Locator,
+      payload?: Partial<Html.DropPayload>
+    ): Effect.Effect<void, Play.StepError> {
+      const drop = defaults.drop(payload)
+      return driver.step("drop", (action) => {
+        const target = internal.ancestors(action.find(locator)).find((at) =>
+          Object.hasOwn(at.handlers, "drop") &&
+          drop.accepts(at.eventOptions.drop)
+        )
+        if (target === undefined) {
+          throw drop.noTarget("HtmlPlay.drop", locator.description)
+        }
+        action.send(target, "drop", drop.payload)
+      })
+    },
+    expect(locator: Locator.Locator): Expect {
+      return driver.expect(locator, {
+        ...defaults.matchers,
+        toBeFocused: (expected = true) =>
+          scene.single((node) => {
+            const active = tracked("expect").active()
+            if ((active === node) === expected) return undefined
+            return active === undefined
+              ? "nothing has focus"
+              : active === node
+              ? "it has focus"
+              : `focus is on ${describe(active)}`
+          })
+      })
+    }
   }
-})
+}
+
+const describe = (node: TestHost.TestElement): string => {
+  const path = internal.ancestors(node)
+  const name = HtmlLocator.nameOf(path[path.length - 1]!, node)
+  return `<${node.tag}>${name === "" ? "" : ` ${JSON.stringify(name)}`}`
+}
+
+interface Services {
+  readonly keys: DocumentKeys
+  readonly focus: Control | undefined
+}
 
 interface DocumentKeys {
   readonly source: HtmlSubscription.GlobalEvents
@@ -520,8 +625,8 @@ export const fromCase = <C extends Case.AnyComponent, R>(
   R | TestHost.TestHost | Scope.Scope
 > => start(c, fromCase) as any
 
-const Keys = Context.Service<DocumentKeys>(
-  "@effect/ui/html/testing/HtmlPlay/Keys"
+const Services = Context.Service<Services>(
+  "@effect/ui/html/testing/HtmlPlay/Services"
 )
 
 const start = (start: Play.Start, caller: Function) =>
@@ -533,7 +638,10 @@ const start = (start: Play.Start, caller: Function) =>
     refuse: (element, step) =>
       defaults.refusal(step, internal.ancestors(element)),
     steps: (driver) =>
-      Effect.map(Effect.service(Keys), (keys) => htmlSteps(driver, keys)),
+      Effect.map(
+        Effect.service(Services),
+        (services) => htmlSteps(driver, services)
+      ),
     around: Effect.fnUntraced(function*<A, R>(
       run: Effect.Effect<A, Play.StepError, R>
     ) {
@@ -544,10 +652,19 @@ const start = (start: Play.Start, caller: Function) =>
           yield* Effect.serviceOption(TestGlobalEvents.TestGlobalEvents)
         )
       )
-      return yield* run.pipe(
-        Effect.provideService(Keys, keys),
+      const given = Option.getOrUndefined(
+        yield* Effect.serviceOption(Html.Host)
+      )
+      const own = given === undefined ? TestHtmlHost.make() : undefined
+      const focus = controls.get(given ?? own!)
+      const provided = run.pipe(
+        Effect.provideService(Services, { keys, focus }),
         Effect.provideService(Renderer.Renderer, { host: htmlHost(host) }),
         Effect.provideService(HtmlSubscription.GlobalEvents, keys.source)
+      )
+      return yield* own === undefined ? provided : provided.pipe(
+        Effect.provideService(Html.Host, own),
+        Effect.provideService(TestHtmlHost.TestHtmlHost, own)
       )
     })
   })

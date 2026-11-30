@@ -70,6 +70,12 @@ export * as TestGlobalEvents from "./TestGlobalEvents.ts"
  * @stability experimental
  * @since 0.1.0
  */
+export * as TestHtmlHost from "./TestHtmlHost.ts"
+
+/**
+ * @stability experimental
+ * @since 0.1.0
+ */
 export * as TestImages from "./TestImages.ts"
 
 /**

@@ -2,4 +2,4 @@
 "@effect/ui": patch
 ---
 
-`HtmlPlay.keydown("document", key)` presses a key on the document and settles the resulting UI work without advancing `TestClock`. With `TestGlobalEvents.layer`, every root sharing it gets the key.
+`HtmlPlay.press(key)` presses a key as a user does: `keydown` goes to the focused element, then to the document's listeners, and the step settles without advancing `TestClock`. With `TestGlobalEvents.layer`, every root sharing it gets the key.

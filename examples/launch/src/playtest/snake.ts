@@ -20,20 +20,20 @@ type Play = Effect.Success<typeof mount>
  */
 const steps: ReadonlyArray<Step<Play, never>> = [
   {
-    source: "yield* play.keydown(\"document\", \" \")",
-    run: (play) => play.keydown("document", " ")
+    source: "yield* play.press(\" \")",
+    run: (play) => play.press(" ")
   },
   {
-    source: "yield* play.keydown(\"document\", \"ArrowUp\")",
-    run: (play) => play.keydown("document", "ArrowUp")
+    source: "yield* play.press(\"ArrowUp\")",
+    run: (play) => play.press("ArrowUp")
   },
   {
     source: "yield* TestClock.adjust(\"150 millis\")",
     run: () => TestClock.adjust("150 millis")
   },
   {
-    source: "yield* play.keydown(\"document\", \"ArrowRight\")",
-    run: (play) => play.keydown("document", "ArrowRight")
+    source: "yield* play.press(\"ArrowRight\")",
+    run: (play) => play.press("ArrowRight")
   },
   {
     source: "yield* TestClock.adjust(\"900 millis\")",
@@ -46,8 +46,8 @@ const steps: ReadonlyArray<Step<Play, never>> = [
     run: (play) => play.expect(scored).toExist()
   },
   {
-    source: "yield* play.keydown(\"document\", \" \")",
-    run: (play) => play.keydown("document", " ")
+    source: "yield* play.press(\" \")",
+    run: (play) => play.press(" ")
   },
   {
     source: "yield* TestClock.adjust(\"10 seconds\")",

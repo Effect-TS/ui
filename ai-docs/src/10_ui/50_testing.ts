@@ -8,7 +8,6 @@
  */
 // @vitest-environment happy-dom
 import { Component, Router } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene, ssr } from "@effect/ui/html/testing"
 import { Case, Locator, Scene, Story, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
@@ -357,6 +356,14 @@ it.layer(SaveNote.layer.pipe(Layer.provideMerge(Notes.layerMemory([note]))), {
 // test. `TestHost.layer()` provides the host. `TestHost.settle`, `setOnline`
 // and `expectProblem` work beside the Play.
 //
+// A Play tracks focus, so a test checks that focus follows the keys. The
+// `HtmlCommand.focus` a component issues moves it, as do `focus` and a
+// `click`. `press(key)` sends the key to the focused element, then to the
+// document, and `expect(locator).toBeFocused()` checks where focus is.
+// `keydown(locator, key)` sends a key to one element only. Provide
+// `TestHtmlHost.layer()` beside `TestHost.layer()` to track focus outside a
+// Play, or to fake `scrollIntoView` or `measure`.
+//
 // Provide the host beneath the test's Layers with `Layer.provideMerge`. The
 // host's scheduler then runs their fibers too, such as a backend's worker
 // that every root shares, and each step settles them with the tree. A Layer
@@ -399,35 +406,12 @@ it.layer(Notes.layerMemory([note]).pipe(Layer.provideMerge(TestHost.layer())), {
 // it maps in `onEmit` and the props it feeds back. Locate controls by ARIA
 // role and name. Test the part's keyboard navigation, highlight and typeahead
 // in the part itself. Omitting an `onEmit` handler is already a compile error.
-//
-// This test provides a no-op `Html.Host` for `Listbox`'s focus and scroll
-// commands. It checks wrapper state and events, not browser focus.
 const otherNote: Note = { id: "n2", title: "Recipes", body: "Soup" }
-
-const NoopHtmlHost = Layer.succeed(Html.Host, {
-  focus: () => {},
-  blur: () => {},
-  scrollIntoView: () => {},
-  measure: () => ({
-    x: 0,
-    y: 0,
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: 0,
-    height: 0
-  }),
-  select: () => {},
-  requestSubmit: () => false,
-  showPicker: () => false
-})
 
 it.layer(
   Layer.mergeAll(
     ListNotes.toLayer(() => Effect.succeed([note, otherNote])),
-    TestHost.layer(),
-    NoopHtmlHost
+    TestHost.layer()
   ),
   { buildPerTest: true }
 )(

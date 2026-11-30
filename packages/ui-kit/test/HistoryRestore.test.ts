@@ -11,6 +11,7 @@ import {
   Slider
 } from "@effect/ui-kit"
 import { BrowserHost, Html } from "@effect/ui/html"
+import { TestHtmlHost } from "@effect/ui/html/testing"
 import { Locator, TestHost } from "@effect/ui/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Redacted, Schema } from "effect"
@@ -290,27 +291,7 @@ describe("History restore", { concurrent: false }, () => {
     }).pipe(
       Effect.provide(Router.make({ routes: PageRoute, history })),
       Effect.provide(
-        Layer.merge(
-          TestHost.layer(),
-          Layer.succeed(Html.Host, {
-            focus: () => {},
-            blur: () => {},
-            scrollIntoView: () => {},
-            measure: () => ({
-              x: 0,
-              y: 0,
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              width: 0,
-              height: 0
-            }),
-            select: () => {},
-            requestSubmit: () => false,
-            showPicker: () => false
-          })
-        )
+        Layer.merge(TestHost.layer(), TestHtmlHost.layer())
       )
     )
   })
