@@ -22,6 +22,18 @@ const config = Effect.succeed({}) as Effect.Effect<{}, never, Config>
 const failing = Effect.fail("bad")
 declare const container: globalThis.Element
 
+const withProps = <P>(props: Schema.Codec<P, any>) =>
+  Html.component({
+    name: "WithProps",
+    props,
+    model: Schema.String,
+    message: Schema.Never
+  }).make({
+    init: () => "",
+    update: ($) => $.model,
+    view: (h) => h.p("props")
+  })
+
 /** Whether a mount needs `Config`, which only the props Effect adds. */
 declare const needs: <A>(
   mounted: A
@@ -84,5 +96,39 @@ describe("a component with no props takes plain props or an infallible Effect", 
     expect(Ssr.ssr).type.not.toBeCallableWith(Empty, failing)
     expect(needs(Ssr.ssr(Empty, {}))).type.toBe<never>()
     expect(needs(Ssr.ssr(Empty, config))).type.toBe<Config>()
+  })
+})
+
+describe("props of other shapes", () => {
+  it("nullable props take null and undefined plainly", () => {
+    const Nullable = withProps(Schema.NullOr(Schema.String))
+    expect(Play.make(Nullable, null)).type.not.toRaiseError()
+    expect(TestHost.mount(Nullable, "text")).type.not.toRaiseError()
+    expect(Play.make).type.not.toBeCallableWith(Nullable, undefined)
+    expect(Play.make).type.not.toBeCallableWith(Nullable, failing)
+    const Optional = withProps(Schema.UndefinedOr(Schema.Number))
+    expect(Play.make(Optional, undefined)).type.not.toRaiseError()
+  })
+
+  it("any or unknown props take any value but a failing Effect", () => {
+    const AnyProps = withProps(Schema.Any)
+    expect(Play.make(AnyProps, { a: 1 })).type.not.toRaiseError()
+    expect(Play.make(AnyProps, [1])).type.not.toRaiseError()
+    expect(Play.make(AnyProps, 1)).type.not.toRaiseError()
+    expect(Play.make(AnyProps, null)).type.not.toRaiseError()
+    expect(needs(Play.make(AnyProps, config))).type.toBe<Config>()
+    expect(Play.make).type.not.toBeCallableWith(AnyProps, failing)
+    const pad = { module: "Pad", caller: Play.custom, steps: () => ({}) }
+    expect(Play.custom).type.not.toBeCallableWith({
+      ...pad,
+      start: { component: AnyProps, props: failing }
+    })
+    expect(Play.custom).type.toBeCallableWith({
+      ...pad,
+      start: { component: AnyProps, props: { a: 1 } }
+    })
+    const UnknownProps = withProps(Schema.Unknown)
+    expect(TestHost.mount(UnknownProps, "text")).type.not.toRaiseError()
+    expect(TestHost.mount).type.not.toBeCallableWith(UnknownProps, failing)
   })
 })

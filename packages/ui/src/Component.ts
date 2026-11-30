@@ -2147,15 +2147,30 @@ export type Props<C> = C extends
 /**
  * The `props` a mount takes: the props, or an Effect that produces them.
  * Plain props can't be an Effect, so a failing Effect can't pass as a
- * component's `{}` props.
+ * component's `{}`, `any` or `unknown` props.
  *
  * @stability experimental
  * @category utility types
  * @since 0.1.0
  */
 export type PropsInput<Props, E = never, R = never> =
-  | (Props & { readonly [Effect.TypeId]?: never })
+  | (unknown extends Props ? NotEffect
+    : Props & (NotEffectObject | null | undefined))
   | Effect.Effect<Props, E, R>
+
+type NotEffectObject = { readonly [Effect.TypeId]?: never }
+
+/** Any value but an Effect, for props typed `any` or `unknown`. */
+type NotEffect =
+  | string
+  | number
+  | boolean
+  | bigint
+  | symbol
+  | null
+  | undefined
+  | (object & NotEffectObject)
+  | (NotEffectObject & { readonly [key: string]: unknown })
 
 /**
  * The events of a component.
