@@ -263,8 +263,10 @@ const htmlSteps = (
   }
   const input = (pointer: boolean) => focus?.input(pointer)
   /** Moves focus to the innermost element on `path` that can take it, or away when none can. */
-  const focusFrom = (path: ReadonlyArray<TestHost.TestElement>): boolean => {
-    if (focus === undefined) return false
+  const focusFrom = (
+    path: ReadonlyArray<TestHost.TestElement>
+  ): boolean | undefined => {
+    if (focus === undefined) return undefined
     input(true)
     const index = path.findIndex((_, i) => defaults.isFocusable(path.slice(i)))
     return focus.move(index === -1 ? undefined : path[index])
@@ -278,10 +280,12 @@ const htmlSteps = (
         let reached = false
         let handled = false
         let captured: TestHost.TestElement | undefined
-        // A message from a focus handler counts as the click's.
-        const focused = () => {
-          reached = handled = true
-          action.heard(true)
+        // A focus handler that hears the move counts as the click's.
+        const focused = (heard: boolean | undefined) => {
+          if (heard === undefined) return
+          reached = true
+          handled ||= heard
+          action.heard(heard)
         }
         const send = (
           node: TestHost.TestElement,
@@ -301,7 +305,7 @@ const htmlSteps = (
         }
         const skipMouse = send(found, "pointerdown")
         if (!skipMouse && !send(found, "mousedown", scene.mouse)) {
-          if (focusFrom(internal.ancestors(found))) focused()
+          focused(focusFrom(internal.ancestors(found)))
         }
         const node = captured ?? found
         if (handled) yield
@@ -350,7 +354,7 @@ const htmlSteps = (
               : undefined
             if (forwarded !== undefined) {
               const control = forwarded.node as TestHost.TestElement
-              if (focus?.move(control) === true) focused()
+              focused(focus?.move(control))
               if (!send(control, "click")) apply(forwarded.plan)
             }
           }

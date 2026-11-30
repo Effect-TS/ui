@@ -6,14 +6,15 @@ import type * as TestHost from "../../testing/TestHost.ts"
  * focus, `input` records whether
  * the user last acted with a pointer, so focus moved after a press shows no
  * focus ring. `move` moves focus as `focus` and `blur` do, to an element
- * that can take it, and returns whether a handler produced a message.
+ * that can take it, and returns whether a handler produced a message, or
+ * `undefined` when no handler heard it.
  *
  * @internal
  */
 export interface Control {
   readonly active: () => TestHost.TestElement | undefined
   readonly input: (pointer: boolean) => void
-  readonly move: (to: TestHost.TestElement | undefined) => boolean
+  readonly move: (to: TestHost.TestElement | undefined) => boolean | undefined
 }
 
 /** @internal */

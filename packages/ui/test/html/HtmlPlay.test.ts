@@ -192,7 +192,10 @@ const Fields = Html.component({
         "focus",
         ({ focusVisible }) => `name:${focusVisible}`
       ),
-      h.input.attr("type", "hidden").attr("tabindex", "0")
+      h.input.attr("type", "hidden").attr("tabindex", "0"),
+      h.button.on("focus", () => undefined).children("Quiet"),
+      h.details(h.summary("More"), h.button.children("Inside")),
+      h.dialog.attr("open", "").attr("id", "note").children("Note")
     )
 })
 
@@ -283,13 +286,24 @@ describe("HtmlPlay", () => {
       yield* p.click("Go")
       yield* p.click(HtmlLocator.role("textbox", { name: "Name" }))
       assert.deepStrictEqual(p.root.model()?.log, ["button:false", "name:true"])
-      const hidden = yield* Effect.exit(
-        p.focus(Locator.attr("type", "hidden"))
-      )
-      assert.match(
-        Exit.isFailure(hidden) ? Cause.pretty(hidden.cause) : "",
-        /focusable/
-      )
+      // A focus handler that sends nothing leaves the click ignored.
+      yield* p.click("Quiet")
+      yield* p.expectIgnored()
+      for (
+        const locator of [
+          Locator.attr("type", "hidden"),
+          HtmlLocator.role("button", { name: "Inside", hidden: true })
+        ]
+      ) {
+        const exit = yield* Effect.exit(p.focus(locator))
+        assert.match(
+          Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "",
+          /focusable/
+        )
+      }
+      yield* p.focus(Locator.text("More"))
+      yield* p.focus(Locator.attr("id", "note"))
+      yield* p.expect(Locator.attr("id", "note")).toBeFocused()
       yield* p.focus(go)
       // Two renders with no read of focus between them.
       p.root.send("off")

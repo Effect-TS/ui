@@ -111,18 +111,22 @@ const canFocus = (node: TestHost.TestElement): boolean => {
 
 /**
  * Sends `event` to `node`, or for one that bubbles to the innermost element
- * with a handler. Returns whether the handler produced a message.
+ * with a handler. Returns whether the handler produced a message, or
+ * `undefined` when there is none.
  */
 const send = (
   node: TestHost.TestElement,
   event: string,
   payload: (at: TestHost.TestElement) => object
-): boolean => {
+): boolean | undefined => {
   const target = (ownEvents.has(event) ? [node] : play.ancestors(node)).find((
     at
   ) => Object.hasOwn(at.handlers, event))
-  return target?.dispatch?.(event, target.handlers[event]!, payload(target)) ===
-    true
+  return target === undefined ? undefined : target.dispatch?.(
+    event,
+    target.handlers[event]!,
+    payload(target)
+  ) === true
 }
 
 const contains = (
@@ -155,17 +159,18 @@ export const make = (overrides?: Overrides): Operations & TestHtmlHost => {
     if (active !== undefined && !canFocus(active)) set(undefined)
     return active
   }
-  const move = (to: TestHost.TestElement | undefined): boolean => {
+  const move = (to: TestHost.TestElement | undefined): boolean | undefined => {
     const from = activeElement()
-    if (from === to || (to !== undefined && !canFocus(to))) return false
+    if (from === to || (to !== undefined && !canFocus(to))) return undefined
     set(to)
-    let handled = false
+    let handled: boolean | undefined
     const fire = (
       node: TestHost.TestElement,
       event: string,
       payload: (at: TestHost.TestElement) => object
     ) => {
-      handled = send(node, event, payload) || handled
+      const sent = send(node, event, payload)
+      if (sent !== undefined) handled = sent || handled === true
     }
     if (from !== undefined) {
       fire(from, "blur", () => ({ disabled: false }))

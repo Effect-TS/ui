@@ -996,16 +996,21 @@ export const popoverState = (node: unknown): "closed" | "open" =>
 
 /**
  * Whether the element first in `path` and its ancestors are drawn: none is
- * `hidden`, a `template`, a closed dialog or a popover that isn't showing.
+ * `hidden`, a `template`, a closed dialog, a popover that isn't showing,
+ * or in a closed `details` outside its first `summary`.
  *
  * @internal
  */
 export const isRendered = <N>(path: ReadonlyArray<N>): boolean => {
   if (path.length === 0) return true
   const reader = readerOf(path[0]) as Reader<N>
-  return path.every((at) =>
+  return path.every((at, i) =>
     !reader.flag(at, "hidden") && reader.tag(at) !== "template" &&
-    !notShown(reader, at)
+    !notShown(reader, at) &&
+    (i === 0 || reader.tag(at) !== "details" || reader.flag(at, "open") ||
+      reader.children(at).find((child) =>
+          reader.isElement(child) && reader.tag(child) === "summary"
+        ) === path[i - 1])
   )
 }
 

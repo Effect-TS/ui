@@ -94,6 +94,7 @@ export const isDisabled = (
 
 const natives: ReadonlySet<string> = new Set([
   "button",
+  "dialog",
   "iframe",
   "input",
   "select",
