@@ -1,9 +1,36 @@
 import { Effect } from "effect"
 
-/** Long enough for a mount, its first frame and the messages they send. */
-export const tick = Effect.promise(() =>
-  new Promise<void>((resolve) => setTimeout(resolve, 60))
-)
+const wait = (millis: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, millis))
+
+/**
+ * Long enough for a mount, its first frame and the messages they send: 60
+ * milliseconds, then event-loop turns until the document stays the same for
+ * several in a row, so a slow machine can't cut a chain of tasks short.
+ */
+export const tick = Effect.promise(async () => {
+  await wait(60)
+  // Records reach the callback in a microtask, before the next turn starts.
+  let changed = false
+  const observer = new MutationObserver(() => (changed = true))
+  observer.observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true
+  })
+  let focused = document.activeElement
+  let still = 0
+  for (let turns = 0; still < 5 && turns < 200; turns++) {
+    await wait(0)
+    const moved = changed || observer.takeRecords().length > 0 ||
+      document.activeElement !== focused
+    still = moved ? 0 : still + 1
+    changed = false
+    focused = document.activeElement
+  }
+  observer.disconnect()
+})
 
 /** An element in the document to mount in, removed as the scope closes. */
 export const container = Effect.acquireRelease(
