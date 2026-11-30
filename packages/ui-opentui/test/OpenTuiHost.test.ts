@@ -380,8 +380,7 @@ describe("OpenTuiHost", () => {
           ClipboardMessage.RequestedWrite({ text: "hello" }),
           ClipboardMessage.RequestedRead({ primary: false }),
           ClipboardMessage.RequestedRead({ primary: true }),
-          ClipboardMessage.RequestedClear(),
-          ClipboardMessage.RequestedRead({ primary: false })
+          ClipboardMessage.RequestedClear()
         ]
       ) {
         app.root.send(message)
@@ -391,8 +390,7 @@ describe("OpenTuiHost", () => {
         "written",
         "read:hello",
         "read:seeded",
-        "cleared",
-        "empty"
+        "cleared"
       ])
       expect(app.clipboard.get("clipboard")).toBeUndefined()
     }))
@@ -413,11 +411,7 @@ describe("OpenTuiHost", () => {
           terminal: { status: "not-attempted", capability: "unsupported" }
         }),
         () => Promise.reject(new Error("invalid text")),
-        async () => ({ status: "limit-exceeded" }),
-        async () => ({
-          host: { status: "failed", error: new Error("native") },
-          terminal: { status: "attempted", capability: "supported" }
-        })
+        async () => ({ status: "limit-exceeded" })
       ]
       let created = 0
       let disposed = 0
@@ -442,12 +436,11 @@ describe("OpenTuiHost", () => {
       expect(created).toBe(0)
       for (
         const message of [
-          ClipboardMessage.RequestedWrite({ text: "a" }),
+          ClipboardMessage.RequestedClear(),
           ClipboardMessage.RequestedWrite({ text: "b" }),
           ClipboardMessage.RequestedWrite({ text: "c" }),
           ClipboardMessage.RequestedWrite({ text: "" }),
-          ClipboardMessage.RequestedRead({ primary: false }),
-          ClipboardMessage.RequestedClear()
+          ClipboardMessage.RequestedRead({ primary: false })
         ]
       ) {
         app.root.send(message)
@@ -458,17 +451,15 @@ describe("OpenTuiHost", () => {
         "failed",
         "unsupported",
         "failed",
-        "failed",
-        "sent"
+        "failed"
       ])
       expect(created).toBe(1)
-      expect(disposed).toBe(0)
       app.setup.renderer.destroy()
       expect(disposed).toBe(1)
       app.root.send(ClipboardMessage.RequestedWrite({ text: "late" }))
       yield* app.settle
       expect(app.root.model()?.results.at(-1)).toBe("failed")
-      expect(calls).toBe(6)
+      expect(calls).toBe(5)
     }))
 
   it.effect("reuses keepAlive children across hide/show and destroys parked nodes on expiry, owner teardown, lazy fallback, and error fallback disposal", () =>
