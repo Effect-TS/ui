@@ -91,7 +91,7 @@ class Runs implements Kernel.Runs {
     }
     hold(inst, waits)
   }
-  // Its own update made the render that removes it, so a run that hasn't started never will.
+  // Its own update made the render that removes it, which ends its unfinished runs.
   warnDoomed(): void {
     const inst = this.inst
     const by = closedBy(inst)
@@ -99,12 +99,13 @@ class Runs implements Kernel.Runs {
     const path = inst.path
     const update = by.message === undefined ? "update" : `update ${by.message}`
     for (const run of this.list) {
-      if (run.span !== undefined) continue
       fork(
         inst.tree,
         inst.env.ctx ?? (Context.empty() as Context.Context<any>),
         Effect.logWarning(
-          `${path}: Command ${run.command.name} never started. ${path}'s ${update} re-rendered ${by.path}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${by.path}.`
+          `${path}: Command ${run.command.name} ${
+            run.span === undefined ? "never started" : "was interrupted"
+          }. ${path}'s ${update} re-rendered ${by.path}, which unmounted ${path}. A run ends with the instance that issued it, so issue the Command from a component that survives the render, such as ${by.path}.`
         )
       )
     }
