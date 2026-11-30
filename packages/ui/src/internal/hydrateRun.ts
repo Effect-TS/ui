@@ -10,7 +10,7 @@ import * as lazy from "./lazy.ts"
 import { segmentOf } from "./paths.ts"
 import * as queryCore from "./queryCore.ts"
 import { restored } from "./sharedRun.ts"
-import { type Decoded, reportedOf, stateCodecOf } from "./stateCodec.ts"
+import { type Decoded, decodePage } from "./stateCodec.ts"
 
 /** @internal */
 export interface Adopting<N = any> {
@@ -94,14 +94,20 @@ const shippedOf = (state: Renderer.State): Shipped => {
   })
 }
 
+// The Model with the owner's reports, so an owner adopts with what its readers last reported.
 const decode = (
   component: Kernel.Runnable | Component.Any,
-  encoded: unknown,
+  from: Saved,
+  path: string,
   shipped?: queryCore.ShippedContext | undefined
 ): Exit.Exit<Decoded, unknown> | Fiber.Fiber<Decoded, unknown> =>
   runCodec(
     Effect.provideService(
-      stateCodecOf(component as unknown as Component.Any).decode(encoded),
+      decodePage(
+        component as unknown as Component.Any,
+        from[path],
+        from["~reported"]?.[path]
+      ),
       queryCore.Shipped,
       shipped
     )
@@ -115,7 +121,7 @@ const decodeRoot = (
 ): Exit.Exit<Decoded, unknown> | Fiber.Fiber<Decoded, unknown> | undefined =>
   state["~deferred"]?.includes(path) === true || !Object.hasOwn(state, path)
     ? undefined
-    : decode(component, state[path], shipped)
+    : decode(component, state, path, shipped)
 
 const noEvents: ReadonlyArray<unknown> = []
 
@@ -257,7 +263,7 @@ export const make = (
       active?.has(path) === false
     const exit = behind || pending
       ? undefined
-      : decode(component, from[path], shipped()?.lookup)
+      : decode(component, from, path, shipped()?.lookup)
     if (exit !== undefined && Exit.isExit(exit) && !away) {
       if (!served && Exit.isFailure(exit)) {
         return fallback?.(owner, rec, at, component) === true
@@ -319,7 +325,7 @@ export const make = (
         if (rec.inst !== owner || page === undefined) {
           return go(Exit.interrupt())
         }
-        run(decode(page, from[path], shipped()?.lookup))
+        run(decode(page, from, path, shipped()?.lookup))
       }
       component.preload().then(loaded)
       drops.set(rec, [owner, loaded])
@@ -330,11 +336,7 @@ export const make = (
         if (!waiting) return
         waiting = false
         if (rec.inst !== owner || receiver!.closed) return go(Exit.interrupt())
-        const exit = decode(
-          component,
-          from[path],
-          shipped()?.lookup
-        )
+        const exit = decode(component, from, path, shipped()?.lookup)
         if (Exit.isExit(exit)) go(exit)
         else exit.addObserver(go)
       }
@@ -412,7 +414,7 @@ export const make = (
         got = decoded.get(path)
         decoded.delete(path)
       } else {
-        const exit = decode(inst.component, state[path], shipped()?.lookup)
+        const exit = decode(inst.component, state, path, shipped()?.lookup)
         if (Exit.isExit(exit) && Exit.isSuccess(exit)) got = exit.value
       }
       if (got === undefined) return undefined
@@ -424,13 +426,9 @@ export const make = (
         started.set(path, inst)
       }
       inst.results = got.results
-      const owning = reportedOf(
-        inst.component as unknown as Component.Any,
-        state["~reported"]?.[path],
-        true
-      )
-      if (owning !== undefined) {
-        inst.owning = owning
+      if (got.collected !== undefined) {
+        // Held until hydration ends, so readers that haven't adopted yet aren't missing from the reports.
+        inst.owning = { collected: got.collected, held: true }
         owners.push(inst)
       }
       return {

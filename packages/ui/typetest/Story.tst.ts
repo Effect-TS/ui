@@ -374,6 +374,35 @@ describe("Story.make and Scene.make", () => {
   })
 })
 
+describe("Story.fromLog", () => {
+  it("takes a headless owner, with its props and events typed", () => {
+    const OwnerMessage = UiSchema.TaggedEnum({ Pinged: {} })
+    const OwnerEvents = UiSchema.TaggedEnum({ Done: {} })
+    const Owner = Component.define({
+      name: "Owner",
+      props: Schema.Struct({ label: Schema.String }),
+      model: Schema.Number,
+      message: OwnerMessage,
+      events: OwnerEvents,
+      shares: {
+        value: ({ collected }) => collected.length,
+        receives: ["Pinged"],
+        collects: { schema: Schema.Boolean }
+      }
+    }).make({
+      init: () => 0,
+      update: ($) => $.model,
+      parts: () => ({})
+    })
+    const replay = Story.fromLog(Owner, [])
+    expect(replay.props).type.toBe<{ readonly label: string }>()
+    expect(replay.model).type.toBe<unknown>()
+    expect(replay.divergence).type.toBe<
+      Story.Divergence<unknown, unknown, typeof OwnerEvents.Type> | undefined
+    >()
+  })
+})
+
 describe("Story's re-exports of the Steps types", () => {
   it("resolve to the Steps types", () => {
     type Read = Query.Query<{ readonly id: string }, string, never>

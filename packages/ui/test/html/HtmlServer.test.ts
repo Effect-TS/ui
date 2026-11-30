@@ -466,9 +466,16 @@ describe("HtmlServer", { concurrent: false }, () => {
       Schema.Boolean,
       Schema.Redacted(Schema.String)
     ])
+    // A report schema whose decode suspends, as one that loads a module would.
+    const Late = Schema.Boolean.pipe(Schema.decode({
+      decode: SchemaGetter.transformEffect((on: boolean) =>
+        Effect.promise(() => Promise.resolve(on))
+      ),
+      encode: SchemaGetter.passthrough()
+    }))
     /** An owner that counts the messages its reports send, so a duplicate and a missed one both show. */
     const counting = (
-      report: typeof Plain | typeof Secret,
+      report: typeof Plain | typeof Secret | typeof Late,
       item?: (component: any) => any
     ) => {
       const Group = Component.define({
@@ -526,24 +533,36 @@ describe("HtmlServer", { concurrent: false }, () => {
         report: Secret,
         server: true,
         client: true,
-        count: 1
+        count: 1,
+        updates: 1
+      },
+      {
+        name:
+          "the same report, with a report schema that decodes asynchronously",
+        report: Late,
+        server: true,
+        client: true,
+        count: 1,
+        updates: 0
       },
       {
         name: "a report that changes on the client",
         report: Plain,
         server: true,
         client: false,
-        count: 2
+        count: 2,
+        updates: 1
       },
       {
         name: "the only reader gone on the client",
         report: Plain,
         server: true,
         client: null,
-        count: 2
+        count: 2,
+        updates: 1
       }
     ] as const
-    for (const { client, count, name, report, server } of cases) {
+    for (const { client, count, name, report, server, updates } of cases) {
       it.effect(`delivers each report once: ${name}`, () =>
         Effect.gen(function*() {
           const Page = counting(report)
@@ -570,13 +589,13 @@ describe("HtmlServer", { concurrent: false }, () => {
           )
           yield* tick
           expect(app.querySelector("p")!.textContent).toBe(`collected ${count}`)
-          // One on the client each: the Redacted owner is built fresh from 0, the others change.
+          // The Redacted owner is built fresh from 0, so it gets one, as a changed report does.
           expect(
             log.entries().filter((entry) =>
               entry._tag === "Update" && entry.source._tag === "Collected"
             )
           )
-            .toHaveLength(1)
+            .toHaveLength(updates)
         }).pipe(Effect.scoped))
     }
 

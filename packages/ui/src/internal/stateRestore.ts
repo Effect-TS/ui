@@ -15,8 +15,8 @@ import * as queryCore from "./queryCore.ts"
 import type * as services from "./services.ts"
 import {
   type Decoded,
+  decodePage,
   encodePage,
-  reportedOf,
   stateCodecOf
 } from "./stateCodec.ts"
 
@@ -333,7 +333,9 @@ export const make = (options: Options): StateRestore => {
     }
     const found = own === undefined ? restoreAt(path) : pageAt(own, path)
     if (found === undefined) return false
-    const decoded = runCodec(stateCodecOf(component).decode(found.state))
+    const decoded = runCodec(
+      decodePage(component, found.state, found.reported)
+    )
     if (Exit.isExit(decoded)) {
       taken.set(path, [found, decoded])
       return false
@@ -386,7 +388,7 @@ export const make = (options: Options): StateRestore => {
         : pageAt(own, inst.path)
       if (found === undefined) return first
       const exit = held?.[1] ?? Effect.runSyncExit(
-        stateCodecOf(component).decode(found.state)
+        decodePage(component, found.state, found.reported)
       )
       if (Exit.isFailure(exit)) {
         onDecodeFailure?.(inst, exit.cause)
@@ -394,7 +396,9 @@ export const make = (options: Options): StateRestore => {
       }
       restored.add(inst)
       inst.results = restoreQueries(inst, exit.value.results)
-      inst.owning = reportedOf(component, found.reported, false)
+      inst.owning = exit.value.collected === undefined
+        ? undefined
+        : { collected: exit.value.collected, held: false }
       return {
         model: exit.value.model,
         commands: first.commands,

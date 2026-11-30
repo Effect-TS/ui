@@ -6,7 +6,7 @@ import type * as Component from "../Component.ts"
 import type * as componentQueries from "./queries.ts"
 import * as queryCore from "./queryCore.ts"
 import { holdsRedacted } from "./schemaRedact.ts"
-import { reportsSchemaOf } from "./shared.ts"
+import { noReports, reportsSchemaOf } from "./shared.ts"
 
 interface JsonCodec {
   readonly encode: (value: unknown) => Effect.Effect<unknown, SchemaIssue.Issue>
@@ -60,6 +60,8 @@ interface StateCodec {
 export interface Decoded {
   readonly model: unknown
   readonly results: componentQueries.Results | undefined
+  /** An owner's reports, for one whose `shares` has `collects`: none when the page shipped none. */
+  readonly collected?: ReadonlyArray<unknown> | undefined
 }
 /** @internal */
 export const redactedIssue = new SchemaIssue.Forbidden({
@@ -154,24 +156,28 @@ export const encodePage = (
 }
 
 /** @internal */
-export const reportedOf = (
+export const decodePage = (
   component: Component.Any,
-  reported: unknown,
-  held: boolean
-):
-  | {
-    readonly collected: ReadonlyArray<unknown>
-    readonly held: boolean
+  state: unknown,
+  reported: unknown
+): Effect.Effect<Decoded, SchemaIssue.Issue> => {
+  const decoded = stateCodecOf(component).decode(state)
+  if (component.definition.collects === undefined) return decoded
+  if (reported === undefined) {
+    return Effect.mapEager(
+      decoded,
+      (decoded) => ({ ...decoded, collected: noReports })
+    )
   }
-  | undefined =>
-{
-  if (reported === undefined || component.definition.collects === undefined) {
-    return undefined
-  }
-  const exit = Effect.runSyncExit(
-    jsonCodecOf(reportsSchemaOf(component.definition)).decode(reported)
+  const collected = jsonCodecOf(reportsSchemaOf(component.definition)).decode(
+    reported
   )
-  return exit._tag === "Success"
-    ? { collected: exit.value as ReadonlyArray<unknown>, held }
-    : undefined
+  return Effect.flatMapEager(decoded, (decoded) =>
+    Effect.mapEager(
+      collected,
+      (collected) => ({
+        ...decoded,
+        collected: collected as ReadonlyArray<unknown>
+      })
+    ))
 }

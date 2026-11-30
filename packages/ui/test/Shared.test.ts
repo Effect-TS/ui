@@ -694,22 +694,10 @@ describe("optional owners, reports and onChange", () => {
       yield* TestHost.settle
       assert.strictEqual(root.text(), "clean [true]changepingreads clean")
       const log = root.log()
-      // `Story.fromLog` is typed for full components, and replays a headless one the same way.
-      const owner = Dirty as unknown as Component.Component<
-        string,
-        any,
-        any,
-        any,
-        any,
-        any,
-        any,
-        any,
-        any
-      >
       for (
         const replay of [
-          Story.fromLog(owner, log),
-          Story.fromLog(owner, log.map(MessageLog.makeEncoder().encode))
+          Story.fromLog(Dirty, log),
+          Story.fromLog(Dirty, log.map(MessageLog.makeEncoder().encode))
         ]
       ) {
         assert.isUndefined(replay.divergence)
