@@ -34,28 +34,31 @@ describe("NativeHttpClient", () => {
     async (platform) => {
       let body!: ReadableStreamDefaultController<Uint8Array>
       let cancelled = false
-      await run(platform, async () =>
-        // A body that ignores the request's signal, so only cancelling the
-        // reader stops it.
-        new Response(
-          new ReadableStream({
-            start: (controller) => void (body = controller),
-            cancel: () => void (cancelled = true)
+      // A body that ignores the request's signal, so only cancelling the
+      // reader stops it.
+      const stream = new ReadableStream<Uint8Array>({
+        start: (controller) => void (body = controller),
+        cancel: () => void (cancelled = true)
+      })
+      await run(
+        platform,
+        async () => new Response(stream),
+        (client) =>
+          Effect.gen(function*() {
+            const response = yield* client.get("https://api.test/rpc")
+            const first = yield* response.stream.pipe(
+              Stream.decodeText,
+              Stream.take(1),
+              Stream.runCollect,
+              Effect.forkChild
+            )
+            body.enqueue(new TextEncoder().encode("{\"id\":1}\n"))
+            assert.deepStrictEqual(yield* Fiber.join(first), ["{\"id\":1}\n"])
+            yield* Effect.sleep(1)
+            assert.isTrue(cancelled)
+            assert.isFalse(stream.locked)
           })
-        ), (client) =>
-        Effect.gen(function*() {
-          const response = yield* client.get("https://api.test/rpc")
-          const first = yield* response.stream.pipe(
-            Stream.decodeText,
-            Stream.take(1),
-            Stream.runCollect,
-            Effect.forkChild
-          )
-          body.enqueue(new TextEncoder().encode("{\"id\":1}\n"))
-          assert.deepStrictEqual(yield* Fiber.join(first), ["{\"id\":1}\n"])
-          yield* Effect.sleep(1)
-          assert.isTrue(cancelled)
-        }))
+      )
     }
   )
 
@@ -114,85 +117,102 @@ describe("NativeHttpClient", () => {
 
   it("reads whole bodies, as text or as exact bytes, and sends request bodies", async () => {
     const bytes = new Uint8Array([0xff, 0, 1])
-    await run("android", async (url, init) => {
-      switch (new URL(url as string).pathname) {
-        case "/echo":
-          return new Response(init!.body)
-        case "/form":
-          return Response.json(Object.fromEntries(init!.body as FormData))
-        case "/bytes":
-          return new Response(bytes, {
-            headers: { "content-type": "Application/Octet-Stream" }
-          })
-        default:
-          throw new Error("offline")
+    // Kept, to check the fake lets go of each body.
+    const responses: Array<Response> = []
+    const retain =
+      (fetch: typeof globalThis.fetch): typeof globalThis.fetch =>
+      async (url, init) => {
+        const response = await fetch(url, init)
+        responses.push(response)
+        return response
       }
-    }, (client) =>
-      Effect.gen(function*() {
-        const echo = (request: HttpClientRequest.HttpClientRequest) =>
-          Effect.flatMap(client.execute(request), (response) => response.json)
-        assert.deepStrictEqual(
-          yield* echo(
-            HttpClientRequest.post("https://api.test/echo").pipe(
-              HttpClientRequest.bodyJsonUnsafe({ a: 1 })
-            )
-          ),
-          { a: 1 }
-        )
-        assert.deepStrictEqual(
-          yield* echo(
-            HttpClientRequest.post("https://api.test/echo").pipe(
-              HttpClientRequest.bodyUint8Array(new TextEncoder().encode("[2]"))
-            )
-          ),
-          [2]
-        )
-        assert.deepStrictEqual(
-          yield* echo(
+    await run(
+      "android",
+      retain(async (url, init) => {
+        switch (new URL(url as string).pathname) {
+          case "/echo":
+            return new Response(init!.body)
+          case "/form":
+            return Response.json(Object.fromEntries(init!.body as FormData))
+          case "/bytes":
+            return new Response(bytes, {
+              headers: { "content-type": "Application/Octet-Stream" }
+            })
+          default:
+            throw new Error("offline")
+        }
+      }),
+      (client) =>
+        Effect.gen(function*() {
+          const echo = (request: HttpClientRequest.HttpClientRequest) =>
+            Effect.flatMap(client.execute(request), (response) => response.json)
+          assert.deepStrictEqual(
+            yield* echo(
+              HttpClientRequest.post("https://api.test/echo").pipe(
+                HttpClientRequest.bodyJsonUnsafe({ a: 1 })
+              )
+            ),
+            { a: 1 }
+          )
+          assert.deepStrictEqual(
+            yield* echo(
+              HttpClientRequest.post("https://api.test/echo").pipe(
+                HttpClientRequest.bodyUint8Array(
+                  new TextEncoder().encode("[2]")
+                )
+              )
+            ),
+            [2]
+          )
+          assert.deepStrictEqual(
+            yield* echo(
+              HttpClientRequest.post("https://api.test/form").pipe(
+                HttpClientRequest.bodyFormDataRecord({ name: "Ada" })
+              )
+            ),
+            { name: "Ada" }
+          )
+          // Native uploads a file part from its uri, which the fake can't read.
+          const photo = new FormData()
+          photo.append("name", "Ada")
+          photo.append("photo", {
+            uri: "file:///photo.jpg",
+            name: "photo.jpg",
+            type: "image/jpeg"
+          } as any)
+          const failed = yield* Effect.flip(client.execute(
             HttpClientRequest.post("https://api.test/form").pipe(
-              HttpClientRequest.bodyFormDataRecord({ name: "Ada" })
+              HttpClientRequest.bodyFormData(photo)
             )
-          ),
-          { name: "Ada" }
-        )
-        // Native uploads a file part from its uri, which the fake can't read.
-        const photo = new FormData()
-        photo.append("name", "Ada")
-        photo.append("photo", {
-          uri: "file:///photo.jpg",
-          name: "photo.jpg",
-          type: "image/jpeg"
-        } as any)
-        const failed = yield* Effect.flip(client.execute(
-          HttpClientRequest.post("https://api.test/form").pipe(
-            HttpClientRequest.bodyFormData(photo)
-          )
-        ))
-        assert.strictEqual(failed.reason._tag, "TransportError")
-        assert.include(String(failed.reason.cause), "file:///photo.jpg")
+          ))
+          assert.strictEqual(failed.reason._tag, "TransportError")
+          assert.include(String(failed.reason.cause), "file:///photo.jpg")
 
-        const get = (path: string) =>
-          Effect.flatMap(
-            client.get(`https://api.test${path}`),
-            (response) => response.arrayBuffer
-          )
-        assert.deepStrictEqual(
-          new Uint8Array(
-            yield* get("/bytes").pipe(
-              Effect.provideService(NativeHttpClient.ResponseType, "binary")
+          const get = (path: string) =>
+            Effect.flatMap(
+              client.get(`https://api.test${path}`),
+              (response) => response.arrayBuffer
             )
-          ),
-          bytes
-        )
-        assert.strictEqual(
-          (yield* Effect.flip(get("/bytes"))).reason._tag,
-          "DecodeError"
-        )
-        assert.strictEqual(
-          (yield* Effect.flip(get("/offline"))).reason._tag,
-          "TransportError"
-        )
-      }))
+          assert.deepStrictEqual(
+            new Uint8Array(
+              yield* get("/bytes").pipe(
+                Effect.provideService(NativeHttpClient.ResponseType, "binary")
+              )
+            ),
+            bytes
+          )
+          assert.strictEqual(
+            (yield* Effect.flip(get("/bytes"))).reason._tag,
+            "DecodeError"
+          )
+          assert.strictEqual(
+            (yield* Effect.flip(get("/offline"))).reason._tag,
+            "TransportError"
+          )
+        })
+    )
+    assert.isAbove(responses.length, 0)
+    for (const response of responses) assert.isFalse(response.body?.locked)
   })
 
   // Alone, as it changes globals the other tests use.

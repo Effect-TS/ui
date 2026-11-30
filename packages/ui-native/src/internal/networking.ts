@@ -39,52 +39,58 @@ export const make = (
       const reader = response.body?.getReader()
       const cancel = () => void reader?.cancel().catch(() => {})
       signal.addEventListener("abort", cancel)
-      if (signal.aborted) cancel()
-      signal.throwIfAborted()
-      emit("didReceiveNetworkResponse", [
-        id,
-        response.status,
-        Object.fromEntries(response.headers),
-        response.url
-      ])
-      const incremental = responseType === "text" && query.incrementalUpdates
-      let decoder = new TextDecoder("utf-8", { fatal: ios })
-      const chunks: Array<Uint8Array> = []
-      let loaded = 0
-      const total = Number(response.headers.get("content-length") ?? -1)
-      for (;;) {
-        const next = await reader?.read()
-        if (next === undefined || next.done) break
-        const bytes = next.value
-        loaded += bytes.length
-        if (!incremental) {
-          chunks.push(bytes)
-          continue
-        }
-        let text: string
-        try {
-          text = decoder.decode(bytes, { stream: true })
-        } catch {
-          decoder = new TextDecoder("utf-8", { fatal: true })
-          continue
-        }
-        if (text !== "") {
-          emit("didReceiveNetworkIncrementalData", [id, text, loaded, total])
-        }
-      }
-      signal.throwIfAborted()
-      if (!incremental) {
-        const bytes = new Uint8Array(loaded)
-        chunks.reduce((offset, chunk) => {
-          bytes.set(chunk, offset)
-          return offset + chunk.length
-        }, 0)
-        emit("didReceiveNetworkData", [
+      try {
+        if (signal.aborted) cancel()
+        signal.throwIfAborted()
+        emit("didReceiveNetworkResponse", [
           id,
-          responseType === "base64"
-            ? Base64.encode(bytes)
-            : new TextDecoder().decode(bytes)
+          response.status,
+          Object.fromEntries(response.headers),
+          response.url
         ])
+        const incremental = responseType === "text" && query.incrementalUpdates
+        let decoder = new TextDecoder("utf-8", { fatal: ios })
+        const chunks: Array<Uint8Array> = []
+        let loaded = 0
+        const total = Number(response.headers.get("content-length") ?? -1)
+        for (;;) {
+          const next = await reader?.read()
+          if (next === undefined || next.done) break
+          const bytes = next.value
+          loaded += bytes.length
+          if (!incremental) {
+            chunks.push(bytes)
+            continue
+          }
+          let text: string
+          try {
+            text = decoder.decode(bytes, { stream: true })
+          } catch {
+            decoder = new TextDecoder("utf-8", { fatal: true })
+            continue
+          }
+          if (text !== "") {
+            emit("didReceiveNetworkIncrementalData", [id, text, loaded, total])
+          }
+        }
+        signal.throwIfAborted()
+        if (!incremental) {
+          const bytes = new Uint8Array(loaded)
+          chunks.reduce((offset, chunk) => {
+            bytes.set(chunk, offset)
+            return offset + chunk.length
+          }, 0)
+          emit("didReceiveNetworkData", [
+            id,
+            responseType === "base64"
+              ? Base64.encode(bytes)
+              : new TextDecoder().decode(bytes)
+          ])
+        }
+      } finally {
+        // Unlocks the body for a test that keeps the response.
+        signal.removeEventListener("abort", cancel)
+        reader?.releaseLock()
       }
       complete(null)
     } catch (error) {
