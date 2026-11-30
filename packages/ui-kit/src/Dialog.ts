@@ -100,10 +100,8 @@
  * inside a dialog with `modal: true` or `modal: "trap-focus"`. With `modal: true`,
  * the dialog also takes focus back when an outside press or script focuses
  * an ancestor of its portal. These ancestors can't be `inert` without
- * disabling the dialog too.
- *
- * With `modal: true`, the dialog also takes back focus moved by a script
- * from the page or a popup iframe into an iframe behind it. Focus returns
+ * disabling the dialog too. It also takes back focus a script moves from
+ * the page or a popup iframe into an iframe behind it. Focus returns
  * to the last focused element in the dialog's own document, or to the popup.
  * It does not return to a field inside a popup iframe. When focus leaves a
  * cross-origin popup iframe, the dialog takes it back on the next animation

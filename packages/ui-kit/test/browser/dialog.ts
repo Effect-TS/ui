@@ -32,7 +32,7 @@ const Page = Html.component({
       view: (dialog) =>
         h.div(
           dialog.portal(h.div)?.children(
-            dialog.popup(h.div.key("popup")).children(
+            dialog.popup(h.div).children(
               h.input,
               // Preserve the check's iframes across renders in a shadow root.
               h.div,
