@@ -531,7 +531,7 @@ export const custom: {
     StartRequirements<S> | RA | TestHost.TestHost | Scope.Scope
   >
   <Steps extends object, S extends Start, RS = never>(
-    options: CustomOptions<Steps, S, RS>
+    options: CustomOptions<Steps, S, RS> & { readonly around?: never }
   ): Effect.Effect<
     Omit<Play<any, any, any, any>, keyof Steps> & Steps,
     StepError,

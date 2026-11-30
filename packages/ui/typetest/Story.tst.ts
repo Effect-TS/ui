@@ -528,6 +528,16 @@ describe("Case", () => {
     expect(Play.custom(needsConfig)).type.toBe<PadPlay<Config>>()
     expect<Play.AroundOptions<{}, typeof cases.provided, Config, never>>()
       .type.not.toBeAssignableFrom(needsConfig)
+    // An options value that may hold a wrapper matches neither signature.
+    const enabled = Math.random() > 0.5
+    const around = (run: Effect.Effect<any, Play.StepError, never>) =>
+      Effect.andThen(config, run)
+    const maybeWrapped = {
+      ...pad,
+      start: cases.provided,
+      ...(enabled ? { around } : {})
+    }
+    expect(Play.custom).type.not.toBeCallableWith(maybeWrapped)
   })
 })
 
