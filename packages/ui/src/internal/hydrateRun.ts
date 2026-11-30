@@ -397,6 +397,10 @@ export const make = (
         if (from === undefined || got === undefined) return undefined
         supplies.set(inst, from)
         inst.results = got.results
+        // Not held: it's first shown after hydration, and its readers mount with it.
+        if (got.collected !== undefined) {
+          inst.owning = { collected: got.collected, held: false }
+        }
         return {
           model: got.model,
           commands: first.commands,
