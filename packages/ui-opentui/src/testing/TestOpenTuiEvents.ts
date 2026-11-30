@@ -164,8 +164,7 @@ const textEncoder = new TextEncoder()
 
 /**
  * Creates an in-memory clipboard service over `contents`, so tests never
- * touch the real OS clipboard. Writes and clears report `written` and
- * `cleared`, and reads return the stored text.
+ * touch the OS clipboard. Writes and clears always succeed.
  *
  * @stability experimental
  * @category constructors
@@ -227,7 +226,7 @@ export interface TestOpenTuiHost {
   readonly actions: ReadonlyArray<RecordedHostAction>
   readonly rect: (rect: OpenTui.Rect) => void
   readonly clear: () => void
-  /** In-memory clipboard text by selection. Set entries to seed reads. */
+  /** In-memory clipboard text. Set entries to seed reads. */
   readonly clipboard: Map<OpenTui.ClipboardSelection, string>
 }
 

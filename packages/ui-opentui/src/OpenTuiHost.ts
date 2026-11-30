@@ -54,10 +54,9 @@ export interface MakeHostOptions {
     | undefined
   readonly onTitle?: ((title: string) => void) | undefined
   /**
-   * Creates the clipboard service behind the clipboard Commands, on the first
-   * clipboard Command. The host disposes it when `renderer` is destroyed.
-   * Defaults to OpenTUI's `createClipboard` over the native host clipboard
-   * and OSC 52.
+   * Creates the clipboard service on the first clipboard Command. It is
+   * disposed when `renderer` is destroyed. Defaults to OpenTUI's
+   * `createClipboard` over the host clipboard and OSC 52.
    */
   readonly clipboard?:
     | ((renderer: OT.CliRenderer) => OT.ClipboardService)

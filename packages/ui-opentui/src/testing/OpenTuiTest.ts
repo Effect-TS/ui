@@ -51,10 +51,7 @@ export interface MountedApp<out Model, in Msg, in Props = never> {
   readonly root: Renderer.Root<Model, Msg, Props>
   readonly setup: TestRendererSetup
   readonly titles: ReadonlyArray<string>
-  /**
-   * The in-memory clipboard text by selection, used unless `clipboard` is
-   * passed. Set entries to seed reads.
-   */
+  /** In-memory clipboard text, used unless `clipboard` is passed. */
   readonly clipboard: Map<OpenTui.ClipboardSelection, string>
   readonly settle: Effect.Effect<void>
   readonly render: Effect.Effect<string>
@@ -95,7 +92,7 @@ const acquireSetup = (
 /**
  * Provides an OpenTUI test renderer as `Renderer.Renderer`, `OpenTui.Host`,
  * and `OpenTuiSubscription.GlobalEvents`, cleaning it up when the Scope closes.
- * Clipboard Commands use `TestOpenTuiEvents.makeClipboard` unless `clipboard` is passed.
+ * Clipboard Commands use an in-memory clipboard unless `clipboard` is passed.
  *
  * @stability experimental
  * @category layers

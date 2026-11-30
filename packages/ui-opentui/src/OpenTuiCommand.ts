@@ -1,8 +1,7 @@
 /**
  * Imperative Commands for OpenTUI renderables and the terminal session:
- * `focus`, `blur`, `scrollTo`, `scrollBy`, `measure`, `quit`, and the
- * clipboard Commands `writeClipboardText`, `readClipboardText`, and
- * `clearClipboard`.
+ * `focus`, `blur`, `scrollTo`, `scrollBy`, `measure`, `quit`,
+ * `writeClipboardText`, `readClipboardText`, and `clearClipboard`.
  *
  * Commands run through `OpenTui.Host` and `Renderer.Refs`, both framework
  * services, so issuing them adds no requirements to a component.
@@ -386,10 +385,9 @@ export const quit = (): Command.Issued<
  *
  * **Details**
  *
- * In a local session the text goes to the host clipboard, falling back to the
- * terminal over OSC 52 when the host has none. Over SSH it goes to the
- * terminal, so it lands on the user's machine. Failures are reported as a
- * status, never as an error.
+ * Locally the text goes to the host clipboard, falling back to the terminal
+ * over OSC 52. Over SSH it goes to the terminal, so it reaches the user's
+ * machine.
  *
  * **Example** (Copying a URL)
  *
@@ -427,9 +425,8 @@ export const writeClipboardText = <Msg>(
   )
 
 /**
- * Reads text from the clipboard of the machine running the app. Terminals
- * offer no clipboard reads, so over SSH this reads the server's clipboard,
- * not the user's.
+ * Reads text from the clipboard of the machine running the app, so over SSH
+ * this is the server's clipboard, not the user's.
  *
  * @stability experimental
  * @category commands
@@ -453,8 +450,8 @@ export const readClipboardText = <Msg>(
   )
 
 /**
- * Clears the clipboard, choosing the destination as
- * {@link writeClipboardText} does.
+ * Clears the clipboard, choosing the destination as {@link writeClipboardText}
+ * does.
  *
  * @stability experimental
  * @category commands

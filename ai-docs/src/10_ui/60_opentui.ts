@@ -71,9 +71,8 @@ export const TaskBoard = OpenTui.component({
     ChangedSelection: ($, { index }) => $.evolve({ selectedIndex: index }),
     SwitchedFocus: ($) =>
       $.evolve({ focus: (f) => (f === "input" ? "list" : "input") }),
-    // `writeClipboardText` reports its outcome as a status instead of failing:
-    // `written` (host clipboard), `sent` (OSC 52, e.g. over SSH, unconfirmed),
-    // `unsupported`, or `failed`.
+    // `writeClipboardText` never fails. `written` is confirmed by the host
+    // clipboard, `sent` went to the terminal over OSC 52 unconfirmed.
     RequestedCopy: ($) =>
       $.run(
         OpenTuiCommand.writeClipboardText(
@@ -168,8 +167,7 @@ export const unitTest = Effect.gen(function*() {
 
 // Use `OpenTuiTest.mount` to mount onto `@opentui/core/testing` and assert on
 // rendered character frames (run Node with `--experimental-ffi`, or run on Bun).
-// Clipboard Commands use an in-memory clipboard exposed as `app.clipboard`,
-// so tests never touch the real OS clipboard.
+// Clipboard Commands use an in-memory clipboard, exposed as `app.clipboard`.
 export const frameTest = Effect.gen(function*() {
   const app = yield* OpenTuiTest.mount(TaskBoard, {}, {
     width: 54,

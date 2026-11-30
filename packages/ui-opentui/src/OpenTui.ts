@@ -42,8 +42,8 @@ export type ScrollPosition =
   | { readonly x: number; readonly y: number }
 
 /**
- * Which clipboard a clipboard Command uses. `"primary"` is the X11 / Wayland
- * primary selection and is only available on Linux.
+ * Which clipboard to use. `"primary"` is the X11 / Wayland primary
+ * selection, available only on Linux.
  *
  * @stability experimental
  * @category models
@@ -68,8 +68,8 @@ export interface ClipboardOptions {
  *
  * **Details**
  *
- * - `written`: the host clipboard confirmed the write.
- * - `sent`: queued for the terminal over OSC 52. The terminal never confirms.
+ * - `written`: confirmed by the host clipboard.
+ * - `sent`: sent to the terminal over OSC 52, unconfirmed.
  * - `unsupported`: no clipboard is reachable.
  * - `failed`: timeout, invalid text (empty, NUL, lone surrogate, over 8 MiB),
  *   or a native error.
@@ -83,8 +83,8 @@ export interface ClipboardWrite {
 }
 
 /**
- * Result of clearing the clipboard, with the same statuses as
- * {@link ClipboardWrite} except `cleared` for a confirmed clear.
+ * Result of clearing the clipboard. Statuses match {@link ClipboardWrite},
+ * with `cleared` in place of `written`.
  *
  * @stability experimental
  * @category models
@@ -126,10 +126,7 @@ export class Host extends Context.Service<Host, {
   ) => void
   readonly measure: (node: OT.Renderable) => Rect
   readonly quit: () => void
-  /**
-   * The clipboard service behind the clipboard Commands, created on first use.
-   * Throws once the renderer is destroyed.
-   */
+  /** Created on first use. Throws once the renderer is destroyed. */
   readonly clipboardService: () => OT.ClipboardService
 }>()("@effect/ui-opentui/OpenTui/Host") {}
 
