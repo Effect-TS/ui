@@ -383,6 +383,23 @@ describe("Menu in a document", { concurrent: false }, () => {
       assert.strictEqual(document.activeElement, trigger)
     }))
 
+  it.effect("keys pressed right after opening from the keyboard act on the highlighted item", () =>
+    Effect.gen(function*() {
+      const { log } = yield* mountPage()
+      byId("trigger").focus()
+      // Only microtasks run between keys, as between queued input events.
+      for (const key of ["ArrowDown", "ArrowDown", "ArrowDown", "Enter"]) {
+        keydown(document.activeElement!, key)
+        yield* Effect.promise(() => Promise.resolve())
+      }
+      yield* tick
+      assert.deepStrictEqual(log(), [
+        "root RequestedOpen list-navigation",
+        "root Picked paste",
+        "root RequestedClose item-press"
+      ])
+    }))
+
   it.effect("Escape gives focus back to the trigger as the close starts, and the popup is inert through its exit", () =>
     Effect.gen(function*() {
       yield* holdExits
