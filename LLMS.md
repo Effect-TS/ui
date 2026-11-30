@@ -850,9 +850,23 @@ the Model, key a Subscription on the prop with
 `Subscription.make(name, deps, build)`. If the work needs a host node, pass the
 prop as a mount argument and observe argument changes in the mount.
 
+To reset a draft when its source value changes, send a message from whatever
+changes that value. A keyed Subscription starts its Stream at mount and on
+each dependency change. If the Stream sends the current value, it sends at
+mount too, and its message can arrive after a view has run with the new prop
+and the old Model.
+
+- If the URL owns the value, list `Router.subscription` in the component that
+  holds the draft, with the route from its props, and build the message from
+  the route it passes.
+- Otherwise lift the draft into the component whose `update` changes the
+  value, so one `update` sets both.
+- Code that embeds a root calls `root.send` right after `root.setProps`. One
+  render shows both.
+
 The **Who owns the state** example has a controlled modal, a workflow started
-by a send, a provider that owns visibility, a seed, and three patterns that
-compile but shouldn't be written.
+by a send, a provider that owns visibility, a seed, a draft kept beside the
+value it follows, and three patterns that compile but shouldn't be written.
 
 ### Mounts
 
@@ -1260,8 +1274,9 @@ Known limits:
   an error from the server. A story and a scene read each field's state.
 - **[Who owns the state](./ai-docs/src/10_ui/27_state-ownership.ts)**:
   Compare a controlled modal, a workflow started by mounting it, and a provider
-  that owns visibility. Contrast an initial prop with a live prop and see
-  how competing routes for the same value or request can still compile.
+  that owns visibility. Contrast an initial prop with a live prop, keep a
+  draft beside the value it follows, and see how competing routes for the
+  same value or request can still compile.
 - **[Files](./ai-docs/src/10_ui/28_files.ts)**:
   Let the user choose a file and read it: a file input reports the `File`s
   the user chose, `HtmlFiles.pick` opens a picker from a keyboard shortcut,

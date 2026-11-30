@@ -2,8 +2,9 @@
  * @title Who owns the state
  *
  * Compare a controlled modal, a workflow started by mounting it, and a provider
- * that owns visibility. Contrast an initial prop with a live prop and see
- * how competing routes for the same value or request can still compile.
+ * that owns visibility. Contrast an initial prop with a live prop, keep a
+ * draft beside the value it follows, and see how competing routes for the
+ * same value or request can still compile.
  */
 // "Guaranteed" in a comment means the types or the runtime hold it whatever
 // you write. "Convention" means this file's choice, which the API doesn't
@@ -298,6 +299,47 @@ export const Counter = Html.component({
   view: (h, model) =>
     h.button.on("click", CounterMessage.ClickedIncrement()).children(
       String(model.count)
+    )
+})
+
+// ---------------------------------------------------------------------------
+// A draft that follows another value lives beside that value
+// ---------------------------------------------------------------------------
+
+const FilteredListMessage = UiSchema.TaggedEnum({
+  UpdatedDraft: { text: Schema.String },
+  SubmittedDraft: {},
+  ClickedSaved: { filter: Schema.String }
+})
+
+// Keep the draft here so one update can reset it when the filter changes.
+// An extracted field would receive the draft as a controlled prop, as
+// ConfirmDialog receives `open`; prop changes dispatch no messages.
+export const FilteredList = Html.component({
+  name: "FilteredList",
+  model: Schema.Struct({ filter: Schema.String, draft: Schema.String }),
+  message: FilteredListMessage
+}).make({
+  init: () => ({ filter: "", draft: "" }),
+  update: ($, message) =>
+    FilteredListMessage.match(message, {
+      UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
+      SubmittedDraft: () => $.evolve({ filter: $.model.draft }),
+      // Both values change before the next view; the input keeps its node and focus.
+      ClickedSaved: ({ filter }) => ({ filter, draft: filter })
+    }),
+  view: (h, model) =>
+    h.div(
+      h.button.on("click", FilteredListMessage.ClickedSaved({ filter: "open" }))
+        .children("Open issues"),
+      h.form.on("submit", FilteredListMessage.SubmittedDraft()).children(
+        h.input.attr("aria-label", "Filter").value(model.draft).on(
+          "input",
+          ({ value }) => FilteredListMessage.UpdatedDraft({ text: value })
+        ),
+        h.button.attr("type", "submit").children("Apply")
+      ),
+      h.p.children(`Showing "${model.filter}"`)
     )
 })
 

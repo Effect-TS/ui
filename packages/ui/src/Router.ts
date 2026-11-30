@@ -916,7 +916,8 @@ export const props = <U extends Routes>(
   Effect.map(currentRoute(routes), (route) => ({ route }))
 
 /**
- * The Subscription that feeds route changes into a root's `update`.
+ * Feeds route changes into the `update` of a root or a component whose Model
+ * follows the route.
  *
  * **Details**
  *
@@ -943,9 +944,66 @@ export const props = <U extends Routes>(
  * is. A navigation issued from `init` while the root mounts runs after it has
  * mounted.
  *
+ * To reset a draft on navigation, a component below the root supplies the
+ * route from its props as the held route. Nothing is delivered at mount while
+ * those props hold the Router's route. When the root and that component are
+ * the only subscribers, navigation reaches the component's `update` before
+ * its first view of the new route.
+ *
  * Use this helper rather than `Router.changes` directly: the browser Router
  * times scroll, announcements and focus from the flush in which the root
  * received the change.
+ *
+ * **Gotchas**
+ *
+ * Build the message from the route `f` is given, not from `$.props` in
+ * `update`. Subscribers hear a navigation in the order they started, so a
+ * component that mounted with the root hears it before the root does, while
+ * its props still hold the previous route.
+ *
+ * Only the subscriber receiving a navigation waits for its `update` before
+ * rendering. Delivery can render other subscribers through ancestors that
+ * already heard the navigation. For example: two forms mounted by an earlier
+ * navigation hear the next one after the root. The second form can run its
+ * view with the new route and its old Model, even in a separate wrapper.
+ * Its own `update` resets the draft before the flush commits.
+ *
+ * **Example** (A draft that follows the URL)
+ *
+ * ```ts import.meta.vitest
+ * import { Route, Router, UiSchema } from "@effect/ui"
+ * import { Html } from "@effect/ui/html"
+ * import { Schema } from "effect"
+ *
+ * const SearchRoute = Route.union({
+ *   Search: Route.make("/search", { search: { q: Schema.optional(Schema.String) } })
+ * })
+ *
+ * const Message = UiSchema.TaggedEnum({
+ *   Navigated: { q: Schema.String },
+ *   Typed: { text: Schema.String }
+ * })
+ *
+ * const SearchForm = Html.component({
+ *   name: "SearchForm",
+ *   props: Schema.Struct({ route: SearchRoute }),
+ *   model: Schema.Struct({ draft: Schema.String }),
+ *   message: Message
+ * }).make({
+ *   init: ($) => ({ draft: $.props.route.search.q ?? "" }),
+ *   update: (_, message) =>
+ *     Message.match(message, {
+ *       Navigated: ({ q }) => ({ draft: q }),
+ *       Typed: ({ text }) => ({ draft: text })
+ *     }),
+ *   subscriptions: ({ props }) => [
+ *     Router.subscription(SearchRoute, props.route, (route) =>
+ *       Message.Navigated({ q: route.search.q ?? "" }))
+ *   ],
+ *   view: (h, model) =>
+ *     h.input.value(model.draft).on("input", ({ value }) => Message.Typed({ text: value }))
+ * })
+ * ```
  *
  * @stability experimental
  * @category subscriptions
