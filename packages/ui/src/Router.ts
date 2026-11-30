@@ -209,6 +209,9 @@ export type SearchPatch<R> = [R] extends [{ readonly search: infer Q }] ?
  * forward to another entry of the same route emit the current location
  * again too, with that entry's `index`.
  *
+ * `settled` starts with the latest `Settled`, if any, then emits each
+ * navigation as it settles: see `Settled`.
+ *
  * @stability experimental
  * @category models
  * @since 0.1.0
@@ -217,6 +220,7 @@ export interface Router {
   readonly routes: Route.AnyUnion
   readonly location: () => Location
   readonly changes: Stream.Stream<Location>
+  readonly settled: Stream.Stream<Settled>
   readonly navigate: (
     href: string,
     options?: { readonly replace?: boolean | undefined }
@@ -1453,6 +1457,20 @@ export interface History {
  *
  * **Details**
  *
+ * Settled is the flush that commits the new page's DOM, before it is painted.
+ * It doesn't wait for queries: a page showing its loading state has settled.
+ *
+ * The initial location settles too, quietly and without scroll, at the first
+ * flush of the first root in which no Layer build is pending, hydration
+ * included. Its `seq` is `0` and `from` is `""`, so it ends a page-load
+ * span. A navigation that starts before then supersedes it, and it never
+ * settles.
+ *
+ * Navigations and settles don't pair one to one: a superseded navigation
+ * never settles, and a quiet one that supersedes a loud one settles under its
+ * own `seq`. A span for the navigation with `seq` `n` ends at the first
+ * `Settled` whose `location.seq` is `n` or more, or at the next change.
+ *
  * Every navigation settles. A quiet one stays on the page, and the host
  * neither announces it nor moves focus. These are quiet:
  *
@@ -1463,6 +1481,22 @@ export interface History {
  * A push to the same page, such as a `?page=2` link or a GET form, is loud.
  * A quiet navigation that supersedes a loud one before it settles is
  * settled loud, with it.
+ *
+ * **Example** (A span per page load and navigation)
+ *
+ * ```ts
+ * import { Effect, Stream } from "effect"
+ * import { Router } from "@effect/ui"
+ *
+ * const traceNavigations = Effect.gen(function*() {
+ *   const router = yield* Router.Router
+ *   yield* Stream.runForEach(router.settled, (settled) =>
+ *     Effect.log(
+ *       settled.location.seq === 0 ? "page load" : "navigation",
+ *       settled.location.url
+ *     ))
+ * })
+ * ```
  *
  * @stability experimental
  * @category models
@@ -1498,7 +1532,10 @@ export interface Settled {
 export interface Options {
   readonly routes: Route.AnyUnion
   readonly history: History
-  /** Called once per navigation, when it settles. */
+  /**
+   * Called once per navigation when it settles, before `Router.settled`
+   * emits it. Hosts use it for scroll, announcements and focus.
+   */
   readonly onSettled?: ((settled: Settled) => void) | undefined
   /**
    * Called for a change to the `#hash` alone within the same route, with the
@@ -1976,6 +2013,11 @@ const build = (
       readonly targets: ReadonlyArray<(location: Location) => void>
       readonly animated: boolean
     }> = []
+    const drain = () => {
+      while (wakes.length > 0) {
+        for (const wake of wakes.splice(0)) wake()
+      }
+    }
     let publishing = false
     const publish = (next: Location, animated: boolean = false) => {
       publishQueue.push({
@@ -1996,10 +2038,7 @@ const build = (
             for (const listener of targets) {
               if (listeners.has(listener)) listener(location)
             }
-            while (wakes.length > 0) {
-              const batch = wakes.splice(0)
-              for (const wake of batch) wake()
-            }
+            drain()
           } finally {
             if (marked !== undefined) {
               for (const root of marked) root.still(false)
@@ -2010,60 +2049,76 @@ const build = (
         publishing = false
       }
     }
-    const changes: Stream.Stream<Location> = Stream.fromChannel(
-      Channel.fromTransform((_, scope) =>
-        Effect.uninterruptible(
-          Effect.suspend(() => {
-            const pending: Array<Location> = [current]
-            let resume:
-              | ((
-                effect: Effect.Effect<readonly [Location, ...Array<Location>]>
-              ) => void)
-              | undefined
-            const wake = () => {
-              if (resume === undefined || pending.length === 0) return
-              const r = resume
-              resume = undefined
-              r(
-                Effect.succeed(
-                  pending.splice(0) as [Location, ...Array<Location>]
-                )
-              )
-            }
-            const listener = (next: Location) => {
-              pending.push(next)
-              if (resume !== undefined) wakes.push(wake)
-            }
-            listeners.add(listener)
-            const pull = Effect.callback<
-              readonly [Location, ...Array<Location>]
-            >((r) => {
-              if (pending.length > 0) {
+    /** A stream that starts with `first()`, if any, then emits what `set`'s listeners receive. */
+    const feed = <A>(
+      set: Set<(value: A) => void>,
+      first: () => A | undefined
+    ): Stream.Stream<A> =>
+      Stream.fromChannel(
+        Channel.fromTransform((_, scope) =>
+          Effect.uninterruptible(
+            Effect.suspend(() => {
+              const latest = first()
+              const pending: Array<A> = latest === undefined ? [] : [latest]
+              let resume:
+                | ((
+                  effect: Effect.Effect<readonly [A, ...Array<A>]>
+                ) => void)
+                | undefined
+              const wake = () => {
+                if (resume === undefined || pending.length === 0) return
+                const r = resume
+                resume = undefined
                 r(
                   Effect.succeed(
-                    pending.splice(0) as [Location, ...Array<Location>]
+                    pending.splice(0) as [A, ...Array<A>]
                   )
                 )
-                return
               }
-              resume = r
-              return Effect.sync(() => {
-                if (resume === r) resume = undefined
-              })
-            })
-            return Effect.as(
-              Scope.addFinalizer(
-                scope,
-                Effect.sync(() => {
-                  listeners.delete(listener)
+              const listener = (next: A) => {
+                pending.push(next)
+                if (resume !== undefined) wakes.push(wake)
+              }
+              set.add(listener)
+              const pull = Effect.callback<
+                readonly [A, ...Array<A>]
+              >((r) => {
+                if (pending.length > 0) {
+                  r(
+                    Effect.succeed(
+                      pending.splice(0) as [A, ...Array<A>]
+                    )
+                  )
+                  return
+                }
+                resume = r
+                return Effect.sync(() => {
+                  if (resume === r) resume = undefined
                 })
-              ),
-              pull
-            )
-          })
+              })
+              return Effect.as(
+                Scope.addFinalizer(
+                  scope,
+                  Effect.sync(() => {
+                    set.delete(listener)
+                  })
+                ),
+                pull
+              )
+            })
+          )
         )
       )
-    )
+    const changes = feed(listeners, () => current)
+    const settledListeners = new Set<(settled: Settled) => void>()
+    let lastSettled: Settled | undefined
+    const settled = feed(settledListeners, () => lastSettled)
+    const settle = (done: Settled) => {
+      lastSettled = done
+      options.onSettled?.(done)
+      for (const listener of Array.from(settledListeners)) listener(done)
+      drain()
+    }
     /** Whether a route at `url` is on the current page: the same tag and pathname. */
     const samePage = (route: { readonly _tag: string }, url: string) =>
       route._tag === current.route._tag &&
@@ -2347,6 +2402,8 @@ const build = (
         declarers.delete(declarer)
       }
     }
+    /** Whether the primary root has had a flush with no build pending: the initial location's settle. */
+    let loaded = false
     const hooks: services.RootHooks = {
       attach: (root) => {
         roots.add(root)
@@ -2377,7 +2434,24 @@ const build = (
         ),
       kernel: routeRun.make,
       afterFlush: (root, info) => {
-        if (info.buildsPendingSince(0) === 0) forgetRestoring(root)
+        if (info.buildsPendingSince(0) === 0) {
+          forgetRestoring(root)
+          if (!loaded && root === primary() && !info.hydrating()) {
+            loaded = true
+            // A navigation that started first superseded the initial location.
+            if (current.seq === 0) {
+              settle({
+                location: current,
+                from: "",
+                index,
+                container: root.container,
+                title: info.title,
+                quiet: true,
+                scroll: false
+              })
+            }
+          }
+        }
         if (
           pending === undefined || pending.since === undefined ||
           root !== primary()
@@ -2405,7 +2479,7 @@ const build = (
             })
           )
         }
-        options.onSettled?.({
+        settle({
           location: done.location,
           from: done.from,
           index: done.index,
@@ -2421,6 +2495,7 @@ const build = (
       routes,
       location: () => current,
       changes,
+      settled,
       navigate: (href, navigateOptions) =>
         Effect.sync(() =>
           navigate(href, navigateOptions?.replace === true, "href")
@@ -2633,6 +2708,7 @@ const static_ = (
           routes: options.routes,
           location: () => location,
           changes: Stream.succeed(location),
+          settled: Stream.empty,
           navigate: () => blocked,
           push: () => blocked,
           replace: () => blocked,

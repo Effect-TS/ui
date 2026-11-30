@@ -80,6 +80,8 @@ export interface FlushInfo {
   readonly title: string | undefined
   /** Provided Layer builds that began in `flush` or later and are still pending, tree-wide. */
   readonly buildsPendingSince: (flush: number) => number
+  /** Whether a part the root hydrates still waits for its Layer or its state to decode. */
+  readonly hydrating: () => boolean
 }
 
 /**

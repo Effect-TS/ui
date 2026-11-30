@@ -304,8 +304,9 @@ export const make = (
           }
         }
         range?.done()
-        Kernel.flush(tree)
+        // Resumed, so the flush that shows it doesn't count it as waiting.
         held.delete(rec)
+        Kernel.flush(tree)
         finish()
       })
     }

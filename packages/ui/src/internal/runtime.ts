@@ -622,6 +622,7 @@ const start = (
     hydrated: () =>
       kernelRoot !== undefined &&
       hydrating?.adopts(kernelRoot.instance) === true,
+    hydrating: () => hydrating !== undefined && hydrating.waiting().length > 0,
     static: hydrate?.static === true,
     navigated: () => {
       hydrating?.closeWindow()
