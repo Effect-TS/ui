@@ -251,20 +251,19 @@ await run("dialog", async ({ browser, expect, failures, url }) => {
     { onHostBox, pressedOpen }
   )
 
+  // Wait for initial focus, so only the host's focus event can take it back.
   await page.goto(url + "dialog.html?shadow=closed")
-  await page.waitForFunction(() =>
-    shadow.querySelector("[data-dialog-portal] input") !== null
-  )
-  const refocused = await page.evaluate(async () => {
-    shadow.activeElement?.blur()
+  await page.waitForFunction(() => shadow.activeElement?.localName === "input")
+  const refocused = await page.evaluate(() => {
+    shadow.activeElement.blur()
+    const blurred = document.activeElement === document.body
     const host = document.getElementById("root")
     host.tabIndex = 0
     host.focus()
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    return shadow.activeElement?.localName ?? null
+    return blurred && shadow.activeElement?.localName === "input"
   })
   expect(
-    refocused === "input",
+    refocused,
     "A modal dialog in a closed root takes focus back from its host",
     refocused
   )
