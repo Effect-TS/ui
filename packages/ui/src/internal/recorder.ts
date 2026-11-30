@@ -206,11 +206,16 @@ export const make = (
     },
     apart: (f) => {
       const was = depth
+      const wasOrigin = origin
+      const wasStarting = starting
       depth = 0
+      origin = starting = undefined
       try {
-        return under(undefined, f)
+        return f()
       } finally {
         depth = was
+        origin = wasOrigin
+        starting = wasStarting
       }
     },
     tree: (draft) => {

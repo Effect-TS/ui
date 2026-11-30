@@ -522,12 +522,7 @@ export const mountDom = (
     options
   )
 
-// Init Commands start once the host is wired: after hydration ends and routing attaches.
 const start = (
-  ...args: Parameters<typeof startNow>
-): ReturnType<typeof startNow> => Kernel.enter(() => startNow(...args))
-
-const startNow = (
   component: Component.Any,
   path: string,
   props: unknown,
@@ -741,6 +736,7 @@ const startNow = (
         },
         follow: recording.follow,
         apart: recording.apart,
+        unwired: true,
         report: reportTo(ctx, server?.failures),
         fallback: fallback === undefined ?
           undefined :
@@ -825,6 +821,8 @@ const startNow = (
       ? Effect.void
       : Effect.andThen(Fiber.awaitAll([...tree.owned]), awaitOwned)
   )
+  // Init Commands start once the host is wired: after hydration ends and routing attaches.
+  Kernel.leave(tree)
   return {
     root,
     deferred,

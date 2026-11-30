@@ -4008,11 +4008,20 @@ describe("Runtime", () => {
 
     it.effect("a run that ends as it starts sends its result as a fact of its own", () =>
       provideHost(Effect.gen(function*() {
-        const Message = UiSchema.TaggedEnum({ Clicked: {}, Done: {} })
+        const Message = UiSchema.TaggedEnum({
+          Clicked: {},
+          Done: {},
+          Finished: {}
+        })
         const Now = Command.make(
           "test/Now",
           { args: {} },
           () => Effect.succeed(Message.Done())
+        )
+        const Then = Command.make(
+          "test/Then",
+          { args: {} },
+          () => Effect.succeed(Message.Finished())
         )
         const Button = Component.define({
           name: "Button",
@@ -4021,20 +4030,29 @@ describe("Runtime", () => {
         }).make({
           init: () => 0,
           update: ($, message) =>
-            message._tag === "Clicked" ? $.run(Now.make()) : $.model + 1,
+            message._tag === "Clicked"
+              ? $.run(Now.make())
+              : message._tag === "Done"
+              ? $.set($.model + 1).run(Then.make())
+              : $.model + 1,
           view: (h, n) => h.text(String(n))
         })
         const root = yield* TestHost.mount(Button, {})
         root.send(Message.Clicked())
-        assert.strictEqual(root.model(), 1)
-        const [clicked, done] = root.log().filter((entry) =>
-          entry._tag === "Update"
-        )
-        const started = root.log().find((entry) =>
+        assert.strictEqual(root.model(), 2)
+        const updates = root.log().filter((entry) => entry._tag === "Update")
+        const starts = root.log().filter((entry) =>
           entry._tag === "CommandStarted"
-        )!
-        assert.strictEqual(started.causedBy, clicked!.seq)
-        assert.strictEqual(done!.causedBy, undefined)
+        )
+        assert.deepStrictEqual(starts.map((entry) => entry.causedBy), [
+          updates[0]!.seq,
+          updates[1]!.seq
+        ])
+        assert.deepStrictEqual(updates.map((entry) => entry.causedBy), [
+          undefined,
+          undefined,
+          undefined
+        ])
       })))
 
     it.effect("a run whose result fails its instance names itself in Failed, which is its end", () =>
@@ -6991,6 +7009,94 @@ describe("Runtime", () => {
       assert.include(error.message, "/Loop Update")
       assert.include(error.message, "Again")
     }).pipe(Effect.provide(TestHost.layer({ budget: 200 }))))
+
+  it.effect("a stream interrupted by the message it sends as it starts stops at its first wait", () =>
+    provideHost(Effect.gen(function*() {
+      const gate = yield* Deferred.make<void>()
+      const seen: Array<string> = []
+      const Message = UiSchema.TaggedEnum({ Start: {}, Said: {} })
+      class Talk extends Command.Service<Talk>()("test/Talk", {
+        args: {},
+        success: Message,
+        stream: true
+      }) {
+        static readonly layer = this.toLayer(() =>
+          Stream.concat(
+            Stream.make(Message.Said()),
+            Stream.fromEffect(
+              Effect.andThen(
+                Deferred.await(gate),
+                Effect.sync(() => {
+                  seen.push("resumed")
+                  return Message.Said()
+                })
+              )
+            )
+          ).pipe(Stream.ensuring(Effect.sync(() => seen.push("finalized"))))
+        )
+      }
+      const Talker = Component.define({
+        name: "Talker",
+        model: Schema.Number,
+        message: Message
+      }).make({
+        init: () => 0,
+        update: ($, message) =>
+          message._tag === "Start"
+            ? $.run(Talk.make())
+            : $.set($.model + 1).run(Command.interrupt(Talk)),
+        view: (h, n) => h.text(String(n))
+      }).pipe(Component.provide(Talk.layer))
+      const root = yield* TestHost.mount(Talker, {})
+      root.send(Message.Start())
+      yield* TestHost.settle
+      yield* Deferred.succeed(gate, undefined)
+      yield* TestHost.settle
+      assert.deepStrictEqual(seen, ["finalized"])
+      assert.strictEqual(root.model(), 1)
+    })))
+
+  it.effect("a Command that sends to another root starts that root's Commands before the send returns", () =>
+    provideHost(Effect.gen(function*() {
+      const seen: Array<string> = []
+      const Msg = UiSchema.TaggedEnum({ Go: {} })
+      const Mark = Command.make(
+        "test/Mark",
+        { args: {} },
+        () => Effect.sync(() => seen.push("other started"))
+      )
+      const Other = Component.define({
+        name: "Other",
+        model: Schema.Null,
+        message: Msg
+      }).make({
+        init: () => null,
+        update: ($) => $.run(Mark.make().pipe(Command.asNoop)),
+        view: (h) => h.text("")
+      })
+      const other = yield* TestHost.mount(Other, {})
+      const Forward = Command.make(
+        "test/Forward",
+        { args: {} },
+        () =>
+          Effect.sync(() => {
+            other.send(Msg.Go())
+            seen.push("sent")
+          })
+      )
+      const Sender = Component.define({
+        name: "Sender",
+        model: Schema.Null,
+        message: Msg
+      }).make({
+        init: () => null,
+        update: ($) => $.run(Forward.make().pipe(Command.asNoop)),
+        view: (h) => h.text("")
+      })
+      const sender = yield* TestHost.mount(Sender, {})
+      sender.send(Msg.Go())
+      assert.deepStrictEqual(seen, ["other started", "sent"])
+    })))
 
   it.effect("a loop of synchronous Commands yields after a bounded number of runs", () =>
     Effect.gen(function*() {

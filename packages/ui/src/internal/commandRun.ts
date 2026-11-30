@@ -303,12 +303,18 @@ class Runs implements Kernel.Runs {
         prevent
           ? Context.add(context, Scheduler.PreventSchedulerYield, true)
           : context,
-        Effect.onExit(program, (exit) => Scope.close(scope, exit)),
+        // Set as the body starts too, so a message it sends inline can interrupt it.
+        Effect.withFiber((fiber) => {
+          run.fiber = fiber
+          return Effect.onExit(program, (exit) => Scope.close(scope, exit))
+        }),
         inline
       )
       run.fiber = fiber
       fiber.addObserver((exit) => {
-        follow(tree)(() => Kernel.enter(() => this.exited(run, exit, source)))
+        follow(tree)(() =>
+          Kernel.enter(tree, () => this.exited(run, exit, source))
+        )
       })
     }
     const late = () => {
@@ -323,7 +329,7 @@ class Runs implements Kernel.Runs {
       begun = follow(tree, true)
       // Its sends are facts of their own, as from a task.
       const apart = tree.apart ?? now
-      Kernel.later((inline) => apart(() => go(inline)))
+      Kernel.later(tree, (inline) => apart(() => go(inline)))
     }
   }
   exited(

@@ -237,6 +237,9 @@ export interface Tree {
   /** Runs `f` as if from a task of its own, so what it logs follows from no current fact. */
   readonly apart?: (<A>(f: () => A) => A) | undefined
   owned?: Set<Fiber.Fiber<unknown, unknown>> | undefined
+  /** How many entries into the tree are running. Its Commands start when the outermost returns. */
+  entered: number
+  starts?: Array<(inline: boolean) => void> | undefined
   closing?: Set<Fiber.Fiber<any, any>> | undefined
   building?: Set<{ readonly flush: number }> | undefined
   flush?: (() => number) | undefined
@@ -604,42 +607,49 @@ const orphans = (from: number): void => {
   born.length = from
 }
 
-let entered = 0
-const starts: Array<(inline: boolean) => void> = []
-
 // A drain starts this many Commands inline, and the rest after a yield, so a loop of synchronous Commands can't freeze the page.
 const inlineStarts = 100
 
 /**
- * Runs `f` as an entry into the kernel. The Commands issued while any entry
- * runs start in order when the outermost one returns.
+ * Runs `f` as an entry into `tree`. The Commands issued while any entry
+ * into it runs start in order when the outermost one returns.
  *
  * @internal
  */
-export const enter = <A>(f: () => A): A => {
-  entered++
+export const enter = <A>(tree: Tree, f: () => A): A => {
+  tree.entered++
   try {
     return f()
   } finally {
-    leave()
+    leave(tree)
   }
 }
 
 /**
- * Queues a Command's start for when the outermost entry returns, or starts it
- * now outside any. `inline` is whether it may run its body in this task.
+ * Queues a Command's start for when the outermost entry into `tree` returns,
+ * or starts it now outside any. `inline` is whether it may run its body in
+ * this task.
  *
  * @internal
  */
-export const later = (start: (inline: boolean) => void): void => {
-  entered++
-  starts.push(start)
-  leave()
+export const later = (
+  tree: Tree,
+  start: (inline: boolean) => void
+): void => {
+  tree.entered++
+  ;(tree.starts ??= []).push(start)
+  leave(tree)
 }
 
-const leave = (): void => {
-  if (entered > 1) {
-    entered--
+/**
+ * Ends an entry into `tree`. The outermost starts the queued Commands.
+ *
+ * @internal
+ */
+export const leave = (tree: Tree): void => {
+  const starts = tree.starts
+  if (tree.entered > 1 || starts === undefined) {
+    tree.entered--
     return
   }
   let index = 0
@@ -649,10 +659,10 @@ const leave = (): void => {
       start(index++ < inlineStarts)
     }
   } finally {
-    entered--
+    tree.entered--
+    tree.starts = undefined
     // After a throw, the rest still start, after a yield.
-    const rest = starts.splice(0).slice(index)
-    for (let at = 0; at < rest.length; at++) rest[at]!(false)
+    for (; index < starts.length; index++) starts[index]!(false)
   }
 }
 
@@ -661,14 +671,7 @@ export const send = (
   inst: Instance,
   message: unknown,
   source?: unknown
-): void => {
-  entered++
-  try {
-    receive(inst, message, source)
-  } finally {
-    leave()
-  }
-}
+): void => enter(inst.tree, () => receive(inst, message, source))
 
 const receive = (
   inst: Instance,
@@ -836,14 +839,7 @@ const renderDirty = (inst: Instance): void => {
 export const flush = (
   tree: Tree,
   from = tree.slow?.flush && tree.slow.now()
-): void => {
-  entered++
-  try {
-    flushNow(tree, from)
-  } finally {
-    leave()
-  }
-}
+): void => enter(tree, () => flushNow(tree, from))
 
 const flushNow = (tree: Tree, from: bigint | undefined): void => {
   tree.scheduled = true
@@ -1871,20 +1867,14 @@ export interface Options {
   readonly schedule?: Tree["schedule"] | undefined
   readonly follow?: Tree["follow"] | undefined
   readonly apart?: Tree["apart"] | undefined
+  /** Keeps the mount's entry open, for the host to `leave` once it is wired. */
+  readonly unwired?: boolean | undefined
 }
 
 const initOf = (inst: Instance): Next => inst.component.init(inst.props)
 
 /** @internal */
 export const mount = (
-  component: Runnable,
-  props: unknown,
-  container: unknown,
-  host: Host,
-  options: Options
-): Root => enter(() => mountNow(component, props, container, host, options))
-
-const mountNow = (
   component: Runnable,
   props: unknown,
   container: unknown,
@@ -1902,7 +1892,8 @@ const mountNow = (
     dirty: [],
     scheduled: true,
     flushing: true,
-    closed: false
+    closed: false,
+    entered: 1
   }
   tree.transitions = host.transitions?.(tree)
   const ctx: Context.Context<any> = options.context ??
@@ -1922,6 +1913,7 @@ const mountNow = (
   }
   place(host, container, instance.rendered!, null)
   flush(tree, from)
+  if (options.unwired !== true) leave(tree)
   return {
     instance,
     send: (message, source) => send(instance, message, source),
