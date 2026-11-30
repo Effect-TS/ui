@@ -195,7 +195,7 @@ export const Drawer = <Msg, RD = never>(
 ): Native.ViewElement<Msg, RD, DrawerEvents, "drawer"> =>
   View.withFields(
     element as Native.ViewElement<Msg, never, DrawerEvents, "drawer">,
-    { props: { ...props, drawerBackgroundColor } }
+    { elementProps: { ...props, drawerBackgroundColor } }
   ).forward((built) => {
     // Two children required: main first, panel second, following final host props.
     const node = View.build(built, [])

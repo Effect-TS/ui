@@ -2350,6 +2350,14 @@ export interface CustomElementBuilder<
     name: K,
     value: Properties<P, Node>[K]
   ): this
+  /**
+   * Sets multiple properties, as one `prop` call per key.
+   *
+   * @since 0.1.0
+   */
+  props<A extends Partial<Properties<P, Node>>>(
+    properties: A & Record<Exclude<keyof A, keyof Properties<P, Node>>, never>
+  ): this
   disabled(
     this: Undeclared<P, "disabled">,
     disabled: boolean

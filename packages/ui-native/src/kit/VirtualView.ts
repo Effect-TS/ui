@@ -134,15 +134,19 @@ export const VirtualView = <
     // and `renderState`'s is 0 (unknown).
     return hidden === undefined
       ? View.withFields(node, {
-        props: { ...node.props, initialHidden: false, renderState: 1 }
+        elementProps: {
+          ...node.elementProps,
+          initialHidden: false,
+          renderState: 1
+        }
       }).children(options.children())
       : View.withFields(node, {
-        props: {
-          ...node.props,
+        elementProps: {
+          ...node.elementProps,
           initialHidden: true,
           renderState: 2,
-          minWidth: hidden.width ?? node.props.minWidth,
-          minHeight: hidden.height ?? node.props.minHeight
+          minWidth: hidden.width ?? node.elementProps.minWidth,
+          minHeight: hidden.height ?? node.elementProps.minHeight
         }
       })
   })

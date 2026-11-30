@@ -1482,17 +1482,19 @@ export class Element<
     let props: Record<string, unknown> | undefined
     for (const key in style) {
       const value = (style as Record<string, unknown>)[key]
-      props ??= { ...this.props }
+      props ??= { ...this.elementProps }
       if (value === undefined) delete props[key]
       else props[key] = value
     }
-    return props === undefined ? this : View.withFields(this, { props })
+    return props === undefined
+      ? this
+      : View.withFields(this, { elementProps: props })
   }
 }
 
 /**
- * Types `prop` by the element's `Props`. A name `Props` doesn't list takes
- * any value, for native props without a type.
+ * Types `prop` and `props` by the element's `Props`. A name `Props`
+ * doesn't list takes any value, for native props without a type.
  *
  * @stability experimental
  * @category models
@@ -1514,6 +1516,14 @@ export interface Element<
   prop<K extends (keyof Props & string) | (string & {})>(
     name: K,
     value: K extends keyof Props ? Props[K] : unknown
+  ): this
+  /**
+   * Sets multiple native props, as one `prop` call per key.
+   *
+   * @since 0.1.0
+   */
+  props<A extends object>(
+    properties: A & { readonly [K in keyof A & keyof Props]?: Props[K] }
   ): this
 }
 
@@ -1591,7 +1601,7 @@ export class ScrollElement<
    */
   contentContainerStyle(style: ViewStyle): this {
     return this.prop("contentContainerStyle", {
-      ...(this.props.contentContainerStyle as object),
+      ...(this.elementProps.contentContainerStyle as object),
       ...style
     })
   }

@@ -276,11 +276,11 @@ export const KeyboardAvoidingView = Native.component({
           const laidOut = view.on(
             "layout",
             Message.LaidOut({
-              percent: typeof paddingOf(view.props) === "string"
+              percent: typeof paddingOf(view.elementProps) === "string"
             })
           )
           return inset > 0
-            ? laidOut.style(adjusted(p.props, model, inset, view.props))
+            ? laidOut.style(adjusted(p.props, model, inset, view.elementProps))
             : laidOut
         }))
     }

@@ -347,7 +347,9 @@ export const style: {
     from?: Style<number>
   ) => {
     install()
-    const spec: Record<string, Layer> = { ...(self.props.animation as Spec) }
+    const spec: Record<string, Layer> = {
+      ...(self.elementProps.animation as Spec)
+    }
     for (const key in style) {
       const value = style[key as keyof Style]
       // A transform with no keys, such as `[]` or `[{}]`, animates nothing.

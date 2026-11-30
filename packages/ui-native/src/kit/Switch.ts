@@ -217,7 +217,7 @@ export const Switch = <Msg>(
   return View.withFields(
     switchBase,
     disabled || onToggle === undefined
-      ? { props: elementProps }
-      : { props: elementProps, handlers: { change: onToggle } }
+      ? { elementProps }
+      : { elementProps, handlers: { change: onToggle } }
   )
 }

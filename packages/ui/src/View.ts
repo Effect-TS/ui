@@ -761,7 +761,7 @@ const elementOf = <Msg, R>(
   attrs: builder.owned.length === 0
     ? builder.elementAttrs
     : withTokens(builder.elementAttrs, builder.owned),
-  props: builder.props,
+  props: builder.elementProps,
   handlers: builder.handlers,
   eventOptions: builder.eventOptions,
   refKey: builder.refKey,
@@ -1014,7 +1014,7 @@ export const withFields = <B extends ElementBuilder<any, any, any, any>>(
       ElementBuilder<unknown>,
       | "elementKey"
       | "elementAttrs"
-      | "props"
+      | "elementProps"
       | "handlers"
       | "eventOptions"
       | "refKey"
@@ -1058,7 +1058,7 @@ const copyBuilder = <B extends ElementBuilder<any, any, any, any>>(
 const builderFields = [
   "elementKey",
   "elementAttrs",
-  "props",
+  "elementProps",
   "handlers",
   "eventOptions",
   "refKey",
@@ -1097,7 +1097,7 @@ const makeCopier = (
   ) {
     this.elementKey = from.elementKey
     this.elementAttrs = from.elementAttrs
-    this.props = from.props
+    this.elementProps = from.elementProps
     this.handlers = from.handlers
     this.eventOptions = from.eventOptions
     this.refKey = from.refKey
@@ -1275,11 +1275,11 @@ export const makePart = (
   }
   const out = withFields(builder, {
     elementAttrs: attrs,
-    props: patch.props === noFields
-      ? builder.props
-      : builder.props === noFields
-      ? patch.props
-      : { ...builder.props, ...patch.props },
+    elementProps: patch.elementProps === noFields
+      ? builder.elementProps
+      : builder.elementProps === noFields
+      ? patch.elementProps
+      : { ...builder.elementProps, ...patch.elementProps },
     owned: [...builder.owned, layer]
   })
   // The part's children come after the ones the builder came with, and its
@@ -1375,10 +1375,25 @@ const put = <A>(record: Record<string, A>, name: string, value: A): void => {
 
 type Mutable<A> = { -readonly [K in keyof A]: A[K] }
 
+/** Calls `set` once per own entry, for a subclass that overrides it. */
+const eachOwn = <B extends ElementBuilder<any, any, any, any>>(
+  builder: B,
+  record: Readonly<Record<string, any>>,
+  set: "attr" | "prop"
+): B => {
+  let out: B | undefined
+  for (const name in record) {
+    if (Object.hasOwn(record, name)) {
+      out = (out ?? builder)[set](name, record[name])
+    }
+  }
+  return out ?? copyBuilder(builder)
+}
+
 const blankFields = {
   elementKey: undefined,
   elementAttrs: noFields,
-  props: noFields,
+  elementProps: noFields,
   handlers: noFields,
   eventOptions: noFields,
   refKey: undefined,
@@ -1473,11 +1488,11 @@ export class ElementBuilder<
    */
   readonly elementAttrs: Readonly<Record<string, string>> = noFields
   /**
-   * The properties set with `prop`.
+   * The properties set with `prop` or `props`.
    *
    * @since 0.1.0
    */
-  readonly props: Readonly<Record<string, unknown>> = noFields
+  readonly elementProps: Readonly<Record<string, unknown>> = noFields
   /**
    * The handlers set with `on`, by event name.
    *
@@ -1662,13 +1677,7 @@ export class ElementBuilder<
    */
   attrs(attributes: Readonly<Record<string, string | undefined>>): this {
     if (this.attr !== ElementBuilder.prototype.attr) {
-      let out: this | undefined
-      for (const name in attributes) {
-        if (Object.hasOwn(attributes, name)) {
-          out = (out ?? this).attr(name, attributes[name])
-        }
-      }
-      return out ?? copyBuilder(this)
+      return eachOwn(this, attributes, "attr")
     }
     const out = copyBuilder(this) as Mutable<this>
     const current = this.elementAttrs
@@ -1707,7 +1716,26 @@ export class ElementBuilder<
    */
   prop(name: string, value: unknown): this {
     const out = copyBuilder(this) as Mutable<this>
-    out.props = assoc(this.props, name, value)
+    out.elementProps = assoc(this.elementProps, name, value)
+    return out
+  }
+  /**
+   * Sets multiple properties, as one `prop` call per own key in order.
+   *
+   * @since 0.1.0
+   */
+  props(properties: Readonly<Record<string, unknown>>): this {
+    if (this.prop !== ElementBuilder.prototype.prop) {
+      return eachOwn(this, properties, "prop")
+    }
+    const out = copyBuilder(this) as Mutable<this>
+    let next: Record<string, unknown> | undefined
+    for (const name in properties) {
+      if (Object.hasOwn(properties, name)) {
+        put(next ??= { ...this.elementProps }, name, properties[name])
+      }
+    }
+    if (next !== undefined) out.elementProps = next
     return out
   }
   /**
