@@ -382,25 +382,27 @@ export const replace = <U extends Routes>(
  */
 export type Navigable<Routes extends Record<string, Route.Any>> =
   & {
-    readonly [K in keyof Routes & string]:
-      & Route.Union.Constructors<Routes>[K]
-      & {
-        /** Pushes a history entry for the route, as `push` does. */
-        readonly push: (
-          ...args: Parameters<Route.Union.Constructors<Routes>[K]>
-        ) => Command.Issued<Outcome, Push, Outcome, "Effect">
-        /** Replaces the current history entry with the route, as `replace` does. */
-        readonly replace: (
-          ...args: Parameters<Route.Union.Constructors<Routes>[K]>
-        ) => Command.Issued<Outcome, Replace, Outcome, "Effect">
-      }
+    readonly [K in keyof Routes & string]: NavigableConstructor<
+      Route.Union.Constructors<Routes>[K]
+    >
   }
   & {
     readonly subset: <const Tags extends keyof Routes & string>(
       tags: ReadonlyArray<Tags>
     ) => Navigable<{ readonly [K in Tags]: Routes[K] }>
   }
-  & Route.Union<Routes>
+  & Route.Union.Base<Routes>
+
+type NavigableConstructor<C extends (...args: any) => any> = C & {
+  /** Pushes a history entry for the route, as `push` does. */
+  readonly push: (
+    ...args: Parameters<C>
+  ) => Command.Issued<Outcome, Push, Outcome, "Effect">
+  /** Replaces the current history entry with the route, as `replace` does. */
+  readonly replace: (
+    ...args: Parameters<C>
+  ) => Command.Issued<Outcome, Replace, Outcome, "Effect">
+}
 
 /**
  * Wraps a route union so each constructor also has `push` and `replace`,
@@ -447,17 +449,22 @@ export type Navigable<Routes extends Record<string, Route.Any>> =
 export const navigable = <Routes extends Record<string, Route.Any>>(
   routes: Route.Union<Routes>
 ): Navigable<Routes> => {
-  const union = Object.create(routes)
+  // Own properties, so a frozen union can be wrapped too.
+  const members: PropertyDescriptorMap = {
+    subset: {
+      value: (tags: ReadonlyArray<any>) => navigable(routes.subset(tags))
+    }
+  }
   for (const tag of Object.keys(routes.routes)) {
     const make = (routes as any)[tag]
-    union[tag] = Object.assign((args?: object) => make(args), {
-      href: make.href,
-      push: (args?: object) => Push.make({ route: make(args) }),
-      replace: (args?: object) => Replace.make({ route: make(args) })
-    })
+    members[tag] = {
+      value: Object.assign((args?: object) => make(args), make, {
+        push: (args?: object) => Push.make({ route: make(args) }),
+        replace: (args?: object) => Replace.make({ route: make(args) })
+      })
+    }
   }
-  union.subset = (tags: ReadonlyArray<any>) => navigable(routes.subset(tags))
-  return union
+  return Object.create(routes, members)
 }
 
 /** A search patch: the args Schema of `PatchSearch`. The log encodes it structurally. */

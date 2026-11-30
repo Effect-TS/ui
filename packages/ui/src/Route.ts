@@ -339,20 +339,6 @@ export declare namespace Union {
    * It fills in `params`, `search` and decoding defaults, and validates, as
    * `make` does.
    *
-   * **Example** (Linking to a route)
-   *
-   * ```ts import.meta.vitest
-   * import { Route } from "@effect/ui"
-   * import { Schema } from "effect"
-   *
-   * const AppRoute = Route.union({
-   *   Home: Route.make("/"),
-   *   Person: Route.make("/people/:id", { params: { id: Schema.Number } })
-   * })
-   *
-   * AppRoute.Person.href({ params: { id: 1 } }) // => "/people/1"
-   * ```
-   *
    * @stability experimental
    * @category models
    * @since 0.1.0
@@ -962,10 +948,9 @@ const build = (
       throw new Error(`Route tag "${tag}" is reserved`)
     }
     const make = union.cases[tag]!.make
-    const constructor = (args?: object) => make((args ?? {}) as any)
-    result[tag] = Object.assign(constructor, {
-      href: (args?: object) => result.print(constructor(args))
-    })
+    const constructor: any = (args?: object) => make((args ?? {}) as any)
+    constructor.href = (args?: object) => result.print(constructor(args))
+    result[tag] = constructor
   }
   return result
 }

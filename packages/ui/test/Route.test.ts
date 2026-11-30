@@ -351,7 +351,7 @@ describe("Route", () => {
 
   it.effect("navigates from a wrapped union that behaves as the bare one", () => {
     const routes = makeRoutes()
-    const navigation = Router.navigable(routes)
+    const navigation = Router.navigable(Object.freeze(routes))
     const search = navigation.subset(["Search"])
     // Built before any Router Layer is provided.
     const push = navigation.Person.push({ params: { id: 1 } })
