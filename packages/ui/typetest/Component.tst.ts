@@ -719,6 +719,9 @@ describe("Component", () => {
       ])
       // @ts-expect-error Property 'fields' is missing
       Html.component(CounterLogic, { model: Either })
+      class Open extends Schema.Class<Open>("Open")({ open: Schema.Boolean }) {}
+      // @ts-expect-error Type 'typeof Open' is not assignable
+      Html.component(CounterLogic, { model: Open })
     })
   })
 })

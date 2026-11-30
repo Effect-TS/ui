@@ -294,4 +294,59 @@ describe("Definition.logic", () => {
       story.send(NoteMessage.Saved())
       assert.deepStrictEqual(story.model, { saves: 1, open: true })
     }))
+
+  it.effect("a host's fields come only from the host, a record runs only its own handlers, and a Class Model takes no fields", () =>
+    Effect.gen(function*() {
+      // A tag that names an inherited method of a record.
+      const Legacy = Schema.TaggedStruct("toString", {})
+      const LegacyLogic = Component.define({
+        name: "Legacy",
+        model: Schema.Struct({ count: Schema.Number }),
+        message: Legacy
+      }).logic({
+        // Each returns an `open` its Schema doesn't declare.
+        init: () => ({ count: 0, open: "legacy" }),
+        update: ($) => ({ count: $.model.count + 1, open: "legacy" })
+      })
+      const Closed = UiSchema.TaggedEnum({ Closed: {} })
+      const Host = Html.component(LegacyLogic, {
+        message: Closed,
+        model: Schema.Struct({ open: Schema.Boolean })
+      }).make({
+        init: () => ({ open: false }),
+        // The types reject a record beside a "toString" tag, since every object has one. JavaScript doesn't.
+        update: {
+          Closed: ($: { readonly model: unknown }) => $.model
+        } as never,
+        view: (h) => h.p("")
+      })
+      const story = yield* Story.make(Host, {})
+      assert.deepStrictEqual(story.model, { count: 0, open: false })
+      story.send(Legacy.make({}))
+      assert.deepStrictEqual(story.model, { count: 1, open: false })
+
+      class Totals
+        extends Schema.Class<Totals>("Totals")({ n: Schema.Number })
+      {
+        total() {
+          return this.n
+        }
+      }
+      const TotalsLogic = Component.define({
+        name: "Totals",
+        model: Totals,
+        message: Closed
+      }).logic({
+        init: () => new Totals({ n: 0 }),
+        update: { Closed: ($) => $.model }
+      })
+      assert.throws(() =>
+        Html.component(TotalsLogic, {
+          model: Schema.Struct({ open: Schema.Boolean })
+        }).make({
+          init: () => ({ open: false }),
+          view: (h) => h.p("")
+        })
+      )
+    }))
 })

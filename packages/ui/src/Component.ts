@@ -66,6 +66,7 @@ import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
 import * as Schema from "effect/Schema"
+import type * as SchemaAST from "effect/SchemaAST"
 import type * as Types from "effect/Types"
 import * as Command from "./Command.ts"
 import * as child from "./internal/child.ts"
@@ -3805,11 +3806,14 @@ export interface Define<V extends View.Elements> {
     logic: Logic<Name, Props, Model, Msg, Events, R, L, Sl, SR>,
     extra?: {
       readonly message?: Schema.Codec<HMsg, any> | undefined
-      // A Struct: the hosted Model is one Struct of the logic's fields and these.
+      // A Struct, not a Class: the hosted Model is one plain Struct of the logic's fields and these.
       readonly model?:
         | (
           & Schema.Codec<HModel, any>
-          & { readonly fields: Schema.Struct.Fields }
+          & {
+            readonly ast: SchemaAST.Objects
+            readonly fields: Schema.Struct.Fields
+          }
           & NewFields<HModel, Model>
         )
         | undefined
@@ -4319,18 +4323,27 @@ const host = (
   // Reflect.ownKeys, so a symbol field counts too.
   const keys = model ? Reflect.ownKeys(model.fields) : []
   const fields = keys.length > 0
-  if (fields && !("fields" in definition.model)) {
+  // A Class has `fields` too, but its instances would lose their methods in a plain Struct.
+  if (
+    fields &&
+    (definition.model.ast._tag !== "Objects" || model!.ast._tag !== "Objects")
+  ) {
     throw new Error(
       `${definition.name}: a host's Model fields need a Schema.Struct Model`
     )
   }
-  // `next` with each host field it lacks taken from `model`. Nothing else is taken, so a field the logic
-  // dropped stays dropped.
-  const keep = (model: any, next: any) => {
+  // `next` with the host's fields as `source` has them, whatever `next` says about them. Nothing else is
+  // taken from `source`, so a field the logic dropped stays dropped. Unchanged, `next` is returned as is.
+  const keep = (source: any, next: any) => {
+    let out = next
     for (const key of keys) {
-      if (key in model && !(key in next)) next = { ...next, [key]: model[key] }
+      if (out[key] !== source[key]) {
+        if (out === next) out = { ...next }
+        if (key in source) out[key] = source[key]
+        else delete out[key]
+      }
     }
-    return next
+    return out
   }
   const sharedUpdate = toUpdateFn(shared.update)
   const kept: AnyUpdate = ($, msg) => {
@@ -4368,7 +4381,7 @@ const host = (
         const a = toNext(shared.init($))
         const b = toNext(init($))
         return makeStep(
-          // The logic's Model has none of the host's fields, so this takes only those from the host's init.
+          // Only the host's fields, from the host's init.
           keep(b.model, a.model),
           [...a.commands, ...b.commands],
           [...a.events, ...b.events],
@@ -4379,7 +4392,12 @@ const host = (
       }
       : shared.init,
     update: ($, msg: any) => {
-      const after = typeof own === "function" ? own : own?.[msg?._tag]
+      // An own entry, so a tag such as "toString" doesn't find an inherited method.
+      const after = typeof own === "function"
+        ? own
+        : own && Object.hasOwn(own, msg?._tag)
+        ? own[msg._tag]
+        : undefined
       return isShared && !isShared(msg)
         ? after!($, msg)
         : after
