@@ -483,11 +483,16 @@ export const VirtualList = Native.component({
         const aimed = model.aimed
         const end = Math.max(0, message.content - message.viewport)
         const target = aimed?.to === -1 ? end : Math.min(aimed?.to ?? -1, end)
-        const leftTarget = target >= 0 &&
+        const away = target >= 0 && !Virtualizer.same(message.offset, target)
+        const leftTarget = away &&
           Virtualizer.same(model.content, message.content) &&
           Virtualizer.same(model.viewport, message.viewport) &&
-          Virtualizer.same(model.scrollOffset, target) &&
-          !Virtualizer.same(message.offset, target)
+          Virtualizer.same(model.scrollOffset, target)
+        // Short of a waiting request's target, aim again. Android runs a
+        // scroll before the mount it was aimed for, then anchors that
+        // mount's shift on top of it.
+        const missed = away && !leftTarget &&
+          Virtualizer.waitingOf(model, props) !== null
         const current = leftTarget
           ? Virtualizer.update(
             model,
@@ -501,7 +506,7 @@ export const VirtualList = Native.component({
           moved(
             {
               ...current,
-              aimed: leftTarget ? null : current.aimed,
+              aimed: leftTarget || missed ? null : current.aimed,
               scrollOffset: message.offset,
               viewport: message.viewport,
               content: message.content
