@@ -66,9 +66,30 @@ A child that the view stops declaring unmounts and loses its Model. When
 the user should find it as they left it after it goes out of view (a tab
 with a half-filled form, a wizard step, a list row that a filter hides),
 write it inside `h.keepAlive` and call it with the `s` that passes instead
-of `h`. Keeping is decided where the child is written, not where the
-component is defined, so one component can be kept in a tab panel and
-unmount as usual somewhere else.
+of `h`. Keeping is decided where the child is written, so one component
+can be kept in a tab panel and unmount as usual somewhere else.
+
+A component whose state shouldn't be lost to an unmount, such as a dialog
+with an upload in flight, can require its callers to keep it: define it with
+`keepAlive: true`, and calling it with `h` is a type error that says to
+write it inside `h.keepAlive`. The option only checks call sites. The
+component is kept because it's called with `s`, as any other is. It still
+mounts as the root, `Component.lazy` and `Component.provide` keep the check,
+and a helper that calls it takes `View.KeepAlive<Msg>`, not `View.Helper`.
+A headless component can't set it. A component that sets it isn't a
+`Component.Any`, which is callable with `h`.
+
+```ts
+const UploadDialog = Html.component({
+  name: "UploadDialog",
+  keepAlive: true,
+  model: Upload,
+  message: UploadMessage
+}).make({ init, update, view })
+
+// in the parent's view
+model.uploading && h.keepAlive((s) => UploadDialog(s, {}))
+```
 
 Every component called with `s` is kept. Pass `h` to anything in the block
 that should unmount when the view drops it. A headless component, or a

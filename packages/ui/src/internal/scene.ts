@@ -177,7 +177,7 @@ export const makeExpectation = <A>(
 
 /** A child a scene step names. */
 type ChildTarget =
-  | Component.Any
+  | Component.Mountable.Members<any, any, any>
   | Component.Headless.Any
   | Component.Lazy.Any
   | Feature.Any

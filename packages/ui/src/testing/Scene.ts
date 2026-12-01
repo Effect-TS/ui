@@ -265,7 +265,7 @@ export interface Steps<C extends AnyComponent, Parts = never, Report = never>
    */
   childEmit<
     Child extends
-      | Component.Any
+      | Component.Mountable.Members<any, any, any>
       | Component.Headless.Any
       | Component.Lazy.Any
       | Feature.Any
@@ -279,7 +279,7 @@ export interface Steps<C extends AnyComponent, Parts = never, Report = never>
    */
   childEmit<
     Child extends
-      | Component.Any
+      | Component.Mountable.Members<any, any, any>
       | Component.Headless.Any
       | Component.Lazy.Any
       | Feature.Any
@@ -297,7 +297,7 @@ export interface Steps<C extends AnyComponent, Parts = never, Report = never>
    */
   childFailure(
     child:
-      | Component.Any
+      | Component.Mountable.Members<any, any, any>
       | Component.Headless.Any
       | Component.Lazy.Any
       | Feature.Any,
@@ -309,7 +309,7 @@ export interface Steps<C extends AnyComponent, Parts = never, Report = never>
    */
   childFailure(
     child:
-      | Component.Any
+      | Component.Mountable.Members<any, any, any>
       | Component.Headless.Any
       | Component.Lazy.Any
       | Feature.Any,
@@ -329,7 +329,7 @@ export interface Steps<C extends AnyComponent, Parts = never, Report = never>
    */
   childPending(
     child:
-      | Component.Any
+      | Component.Mountable.Members<any, any, any>
       | Component.Headless.Any
       | Component.Lazy.Any
       | Feature.Any
@@ -339,7 +339,7 @@ export interface Steps<C extends AnyComponent, Parts = never, Report = never>
    */
   childPending(
     child:
-      | Component.Any
+      | Component.Mountable.Members<any, any, any>
       | Component.Headless.Any
       | Component.Lazy.Any
       | Feature.Any,
@@ -563,7 +563,9 @@ export const start: {
  */
 export const children = <Msg>(
   view: View.Node<Msg, any>,
-  component?: Component.Any | { readonly key: string }
+  component?: Component.Mountable.Members<any, any, any> | {
+    readonly key: string
+  }
 ): ReadonlyArray<View.Child<Msg, any>> => engine.children(view, component)
 
 /**
@@ -583,7 +585,7 @@ export const fallback: {
   <Msg>(
     view: View.Node<Msg, any>,
     child:
-      | Component.Any
+      | Component.Mountable.Members<any, any, any>
       | Component.Headless.Any
       | Component.Lazy.Any
       | Feature.Any,
@@ -594,7 +596,7 @@ export const fallback: {
   <Msg>(
     view: View.Node<Msg, any>,
     child:
-      | Component.Any
+      | Component.Mountable.Members<any, any, any>
       | Component.Headless.Any
       | Component.Lazy.Any
       | Feature.Any,
@@ -606,7 +608,7 @@ export const fallback: {
 } = <Msg>(
   view: View.Node<Msg, any>,
   component:
-    | Component.Any
+    | Component.Mountable.Members<any, any, any>
     | Component.Headless.Any
     | Component.Lazy.Any
     | Feature.Any,
