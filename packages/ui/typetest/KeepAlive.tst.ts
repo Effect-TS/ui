@@ -222,6 +222,36 @@ describe("keepAlive: true", () => {
     const either = condition ? Upload : Tooltip
     // @ts-expect-error This component is defined with keepAlive: true, so write it inside h.keepAlive
     either(h, { props: { id: "a" } })
+    // @ts-expect-error Argument of type
+    Upload<Message, never, never, true>(h, { props: { id: "a" } })
+  })
+
+  it("is required when it may be true", () => {
+    const options = {
+      name: "Widened",
+      keepAlive: true,
+      model: Schema.Null,
+      message: Schema.Never
+    }
+    const Widened = Html.component(options).make({
+      init: () => null,
+      update: ($) => $.model,
+      view: (h) => h.p()
+    })
+    // @ts-expect-error This component is defined with keepAlive: true, so write it inside h.keepAlive
+    Widened(h, {})
+    const Either = Component.lazy(
+      "Either",
+      async () => condition ? Upload : Component.provide(Upload, Layer.empty)
+    )
+    // @ts-expect-error This component is defined with keepAlive: true, so write it inside h.keepAlive
+    Either(h, { props: { id } })
+    const Mixed = Component.lazy(
+      "Mixed",
+      async () => condition ? Upload : Tooltip
+    )
+    // @ts-expect-error This component is defined with keepAlive: true, so write it inside h.keepAlive
+    Mixed(h, { props: { id } })
   })
 
   it("is kept by Html.component(logic), lazy and provide", () => {
@@ -266,6 +296,24 @@ describe("keepAlive: true", () => {
       // @ts-expect-error No overload matches this call
       parts: () => ({})
     })
+    const Owner = Component.define({
+      name: "Owner",
+      keepAlive: true,
+      model: Schema.Null,
+      message: Schema.Never,
+      shares: { value: () => 1, schema: Schema.Number }
+    })
+    // @ts-expect-error No overload matches this call
+    Owner.make({ init: () => null, update: ($) => $.model })
+  })
+
+  it("isn't callable with h once erased", () => {
+    const u: unknown = Upload
+    if (Component.isComponent(u)) {
+      expect(u).type.not.toBeCallableWith(h, { props: { id } })
+      expect(h.keepAlive((s) => u(s, { props: { id } }))).type.not
+        .toRaiseError()
+    }
   })
 
   it("mounts as a root, and is named by a page and a scene", () => {
@@ -275,7 +323,9 @@ describe("keepAlive: true", () => {
       {} as Element
     )
     expect(Story.make).type.toBeCallableWith(Upload, { id })
-    expect(Router.page).type.toBeCallableWith(Upload, { id })
+    const page = Router.page(Upload, { id })
+    // @ts-expect-error This expression is not callable
+    page.component(h, { props: { id } })
     expect(Scene.children).type.toBeCallableWith(
       {} as View.Node<Message>,
       Upload

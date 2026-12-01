@@ -2182,19 +2182,19 @@ type SlotRequirements<SC> = SC extends unknown ? View.Requirements<SC[keyof SC]>
  */
 export type Any = Mountable<any, any, any>
 
-// Whether a component was defined with `keepAlive: true`.
+// Whether a component was defined with `keepAlive: true`: `boolean` for a union where only some were.
 type KeepAliveOf<C> = C extends { readonly "~Ka"?: infer Ka } ?
-  [Ka] extends [true] ? true : false
+  [Ka] extends [false] ? false : true
   : false
 
-// What `keepAlive: true` adds to the helper a call takes: nothing for `s`, and for `h` (`Ends` is `never`) a
-// type nothing fits, so the error names the fix.
+// What a call takes when `keepAlive` may be true: `s`'s brand, which `h` lacks. Without an explicit `Ends`,
+// `h` infers `never` and meets a type nothing fits, so the error names the fix. `Ka` is the check type so the
+// `out` annotations on it hold.
 type KeepAliveOnly<Ka extends boolean, Ends extends boolean> = [Ka] extends
-  [true]
-  ? [Ends] extends [never] ?
+  [false] ? unknown
+  : [Ends] extends [never] ?
     "This component is defined with keepAlive: true, so write it inside h.keepAlive and call it with s: h.keepAlive((s) => Child(s, { ... }))"
-  : unknown
-  : unknown
+  : { readonly "~keepAlive": Ends }
 
 /**
  * The props of a component.
@@ -2553,7 +2553,9 @@ export type OnChange<S, M, Msg> = M extends Query.Query.Any ? (
  * @category guards
  * @since 0.1.0
  */
-export const isComponent = (u: unknown): u is Any =>
+export const isComponent = (
+  u: unknown
+): u is Mountable<any, any, any, never, boolean> =>
   Predicate.hasProperty(u, TypeId)
 
 // A component is a function, so the prototypes keep `call`, `apply` and `bind`.
@@ -2669,8 +2671,8 @@ export const isHeadless = (u: unknown): u is Headless.Any =>
   Predicate.hasProperty(u, HeadlessTypeId)
 
 // Only a headless component can own shared state: it wraps its readers with its `view` closure.
-type OwnersAreHeadless<SV, Ka = false> = [SV] extends [never]
-  ? Ka extends true ? { readonly parts?: NotHeadless } : unknown
+type OwnersAreHeadless<SV, Ka extends boolean = false> = [SV] extends [never]
+  ? true extends Ka ? { readonly parts?: NotHeadless } : unknown
   : {
     readonly "Only a headless component can share state: finish it without view":
       never
@@ -2681,8 +2683,10 @@ type OwnersAreHeadless<SV, Ka = false> = [SV] extends [never]
 type NotHeadless =
   "A headless component can't be kept alive: drop keepAlive, or set it on a component that wraps this one"
 
-type OnlyOwnersOmitParts<Sl, SV> = [Sl] extends [never]
-  ? [SV] extends [never] ? { readonly parts: never } : unknown
+type OnlyOwnersOmitParts<Sl, SV, Ka extends boolean> = [Sl] extends [never]
+  ? [SV] extends [never] ? { readonly parts: never }
+  : true extends Ka ? { readonly parts: NotHeadless }
+  : unknown
   : { readonly parts: never }
 
 // The owners `reads` lists: none when it's left out, and `SR` is still exactly its constraint. A map with
@@ -3079,7 +3083,7 @@ export interface Definition<
         /**
          * A headless component has no view to place slots in, so a definition with slots can't take `parts`.
          */
-        readonly parts: [Sl | (Ka extends true ? NotHeadless : never)] extends
+        readonly parts: [Sl | (true extends Ka ? NotHeadless : never)] extends
           [never] ? (
             p:
               & PartsHelper<Msg, Props, V>
@@ -3158,7 +3162,7 @@ export interface Definition<
           ) => ReadonlyArray<View.HeadEntry<V>>)
           | undefined
       }
-      & OnlyOwnersOmitParts<Sl, SV>
+      & OnlyOwnersOmitParts<Sl, SV, Ka>
       & SelfShares<SR, SV>
   ): Headless<
     Props,
