@@ -1200,13 +1200,13 @@ interface ErasedPage {
  * @category subscriptions
  * @since 0.1.0
  */
-export const page = <C extends Component.Any>(
+export const page = <C extends Component.Mountable.Members<any, any, any>>(
   component: C & PageInput<C>,
   ...props: {} extends Component.Props<C> ? [props?: Component.Props<C>]
     : [props: Component.Props<C>]
 ): Page<PageRequirements<C>> => ({
   [PageTypeId]: pageVariance,
-  component,
+  component: component as unknown as Component.Any,
   props: props[0] ?? {}
 })
 
