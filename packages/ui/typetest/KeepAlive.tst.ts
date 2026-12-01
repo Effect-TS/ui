@@ -326,6 +326,12 @@ describe("keepAlive: true", () => {
     const page = Router.page(Upload, { id })
     // @ts-expect-error This expression is not callable
     page.component(h, { props: { id } })
+    const Loaded = Component.lazy("Loaded", async () => page.component)
+    const Provided = Component.provide(page.component, Layer.empty)
+    // @ts-expect-error This component is defined with keepAlive: true, so write it inside h.keepAlive
+    Loaded(h, { props: { id } })
+    // @ts-expect-error This component is defined with keepAlive: true, so write it inside h.keepAlive
+    Provided(h, { props: { id } })
     expect(Scene.children).type.toBeCallableWith(
       {} as View.Node<Message>,
       Upload

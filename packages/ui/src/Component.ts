@@ -2182,10 +2182,11 @@ type SlotRequirements<SC> = SC extends unknown ? View.Requirements<SC[keyof SC]>
  */
 export type Any = Mountable<any, any, any>
 
-// Whether a component was defined with `keepAlive: true`: `boolean` for a union where only some were.
-type KeepAliveOf<C> = C extends { readonly "~Ka"?: infer Ka } ?
-  [Ka] extends [false] ? false : true
-  : false
+// Whether a call of `C` must take `s`: true when some member of a union may be flagged, or when the type has
+// no call signature to say, as `Mountable.Members` hasn't.
+type KeepAliveOf<C> = C extends { readonly "~Ka"?: false } ?
+  "~Ka" extends keyof C ? false : true
+  : true
 
 // What a call takes when `keepAlive` may be true: `s`'s brand, which `h` lacks. Without an explicit `Ends`,
 // `h` infers `never` and meets a type nothing fits, so the error names the fix. `Ka` is the check type so the
